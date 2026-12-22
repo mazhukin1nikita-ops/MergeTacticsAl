@@ -78,6 +78,7 @@ class LocalLoop(
     private companion object { const val FOREIGN = "foreign" }
     private var mergeCount = 0
     private var mergeRound = -1
+    private var fieldSoldRound = -1
     private class Held(val sig: Long?, val cost: Int?, val trait: String?, val troopId: String?, val boughtAt: Long = 0L)
     private class PendingBuy(val index: Int, val sig: Long, val cost: Int?, val trait: String?, val troopId: String?, val at: Long, val jid: Long = -1L)
     private class PendingPlace(val slot: Int, val cell: Int, val at: Long, val unit: PlacedUnit? = null)
@@ -172,7 +173,7 @@ class LocalLoop(
 
     fun start(scope: CoroutineScope) {
         stop()
-        memory.clear(); costTried.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null
+        memory.clear(); costTried.clear(); fieldSoldRound = -1; pendingBuy = null; pendingPlace = null; pendingSell = null
         pendingBoardSell = null; swapFails = 0; lastSwapAt = 0L; noVictimLogAt = 0L; boardFullHint = false; ignoreFullUntil = 0L
         tacticalMoveRound = -1
         pendingBoardMove = null; pendingRelocate = null; relocFails = 0; lastRelocAt = 0L; relocGiveUp.clear()
@@ -777,6 +778,29 @@ class LocalLoop(
         val sellSlot = knownSlot ?: if (!benchFull) null else sellPool.firstOrNull { u ->
             u != null && u.troopId == null && !u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) }
         }?.slot
+        // Empty bench and a merge card we cannot afford: sell the priciest unit on the field (once a round).
+        val wantedMerge = cards.filter { it.arrow && !it.affordable }
+        if (roundNo > 1 && sellSlot == null && fieldSoldRound != roundNo && bench.none { it } && wantedMerge.isNotEmpty()) {
+            val targets = wantedMerge.mapNotNull { it.troopId }.toSet()
+            val occupied = HexGrid.cells.indices.filter { PixelOps.cellOccupied(bmp, HexGrid.cells[it]) }
+            // Unknown units: the front row (tanks) is taken as the most expensive.
+            val victim = occupied.filter { board[it]?.troopId !in targets }
+                .sortedWith(compareByDescending<Int> { i -> board[i]?.let { k.troops[it.troopId]?.cost } ?: 0 }
+                    .thenBy { HexGrid.cells[it].row })
+                .firstOrNull()
+            if (victim != null && occupied.size >= 2) {
+                fieldSoldRound = roundNo
+                val vName = board[victim]?.let { unitName(k, it) } ?: "войско"
+                val remover = UnitRemover(AndroidRemoverIO(frame, screen, ocr), sellStore, journal, log)
+                val ok = act { remover.remove(RemoveRequest(victim, board[victim]?.troopId ?: "unknown", vName, unneeded = true)).success }
+                if (ok) {
+                    board.remove(victim); placeGate.reset(); counter = null; counterAt = 0L; ignoreFullUntil = now + 2500
+                    log("Продал с поля «$vName» — нужен эликсир на объединение")
+                }
+                return
+            }
+        }
+
         if (sellSlot != null && sellFails < 3) {
             val needMoney = cards.any { it.arrow && it.allowed && !it.affordable }
             val reason = when {
