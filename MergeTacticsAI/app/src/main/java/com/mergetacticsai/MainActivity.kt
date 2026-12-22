@@ -320,6 +320,7 @@ class MainActivity : ComponentActivity() {
             adaptBias = { adaptCtl.bias() },
             onRound = { adaptCtl.onRound(it) },
             journal = journalWriter,
+            sellStore = com.mergetacticsai.sell.SqliteSellStore(this),
             onUnknownCard = { sig, bmp ->
                 if (pendingCards.save(sig, bmp)) Logger.log("Новая карточка сохранена — назовите её в разделе «Обучение»")
                 bmp.recycle()

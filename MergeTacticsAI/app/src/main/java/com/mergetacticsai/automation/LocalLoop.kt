@@ -73,6 +73,7 @@ class LocalLoop(
     private val onRound: (Int) -> Unit = {},
     /** Журнал решений: что бот сделал, почему и чем кончилось. */
     private val journal: JournalWriter? = null,
+    private val sellStore: com.mergetacticsai.sell.SellStore? = null,
 ) {
     private companion object { const val FOREIGN = "foreign" }
     private var mergeCount = 0
@@ -98,7 +99,7 @@ class LocalLoop(
     private val active = setOf(AgentState.ANALYZING, AgentState.WAITING_FOR_BATTLE)
     private val memory = CardMemory()
     private val costs = CostCache()
-    private val costTried = mutableSetOf<Long>()
+    private val costTried = mutableMapOf<Long, Int>()
     private var pendingBuy: PendingBuy? = null
     private var pendingPlace: PendingPlace? = null
     private var pendingSell: PendingSell? = null
@@ -171,7 +172,7 @@ class LocalLoop(
 
     fun start(scope: CoroutineScope) {
         stop()
-        memory.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null
+        memory.clear(); costTried.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null
         pendingBoardSell = null; swapFails = 0; lastSwapAt = 0L; noVictimLogAt = 0L; boardFullHint = false; ignoreFullUntil = 0L
         tacticalMoveRound = -1
         pendingBoardMove = null; pendingRelocate = null; relocFails = 0; lastRelocAt = 0L; relocGiveUp.clear()
@@ -422,7 +423,7 @@ class LocalLoop(
      * Освобождает место на поле для [bu] из сборки: лишнего (не из сборки) убирает с поля —
      * на свободный слот скамейки, а если скамейка полна, продаёт. Результат проверяется на следующих кадрах.
      */
-    private fun trySwap(k: LoopKnowledge, build: Build, bu: BenchUnit, bench: BooleanArray, bmp: Bitmap, w: Int, h: Int, now: Long): Boolean {
+    private suspend fun trySwap(k: LoopKnowledge, build: Build, bu: BenchUnit, bench: BooleanArray, bmp: Bitmap, w: Int, h: Int, now: Long): Boolean {
         val tid = idOf(bu.troopId, bu.trait) ?: return false
         if (swapFails >= 3 || now - lastSwapAt < 2500) return false
         val occupied = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
@@ -469,11 +470,13 @@ class LocalLoop(
             }
             return ok
         }
-        val ok = act { GestureController.drag(cell.x * w, cell.y * h, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, 450) }
+        val remover = UnitRemover(AndroidRemoverIO(frame, screen, ocr), sellStore, journal, log)
+        val ok = act { remover.remove(RemoveRequest(victim.cellIndex, victim.unit.troopId, vName, unneeded = true)).success }
         if (ok) {
-            log("Поле и скамейка заполнены — продаю лишнего «$vName» ($where), чтобы поставить «$name» из сборки")
-            pendingBoardSell = PendingBoardSell(victim.cellIndex, now, victim.unit)
-        }
+            board.remove(victim.cellIndex); swapFails = 0; boardFullHint = false
+            placeGate.reset(); counter = null; counterAt = 0L; ignoreFullUntil = now + 2500
+            log("Продал с поля «$vName» ($where), чтобы поставить «$name» из сборки")
+        } else swapFails++
         return ok
     }
 
@@ -614,8 +617,8 @@ class LocalLoop(
             }
             val trait = troop?.trait?.takeIf { it.isNotEmpty() } ?: TraitIcons.classify(bmp, i)
             var cost = troop?.cost ?: costs.get(sigs[i])
-            if (cost == null && afford[i] && sigs[i] !in costTried) {
-                costTried += sigs[i]
+            if (cost == null && afford[i] && (costTried[sigs[i]] ?: 0) < 3) {
+                costTried[sigs[i]] = (costTried[sigs[i]] ?: 0) + 1
                 cost = ocr.readCost(bmp, i)?.also { costs.put(sigs[i], it) }
             }
             val pol = k.policy
@@ -770,7 +773,10 @@ class LocalLoop(
             roundNo > 1 && needMerge -> loose.sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
             else -> null
         }
-        val sellSlot = planSlot ?: CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot
+        val knownSlot = planSlot ?: CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot
+        val sellSlot = knownSlot ?: if (!benchFull) null else sellPool.firstOrNull { u ->
+            u != null && u.troopId == null && !u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) }
+        }?.slot
         if (sellSlot != null && sellFails < 3) {
             val needMoney = cards.any { it.arrow && it.allowed && !it.affordable }
             val reason = when {
