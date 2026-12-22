@@ -75,6 +75,8 @@ class LocalLoop(
     private val journal: JournalWriter? = null,
 ) {
     private companion object { const val FOREIGN = "foreign" }
+    private var mergeCount = 0
+    private var mergeRound = -1
     private class Held(val sig: Long?, val cost: Int?, val trait: String?, val troopId: String?, val boughtAt: Long = 0L)
     private class PendingBuy(val index: Int, val sig: Long, val cost: Int?, val trait: String?, val troopId: String?, val at: Long, val jid: Long = -1L)
     private class PendingPlace(val slot: Int, val cell: Int, val at: Long, val unit: PlacedUnit? = null)
@@ -755,10 +757,24 @@ class LocalLoop(
         val stuckSlot = if (!benchFull) null else safePool.filterNotNull()
             .filter { u -> !u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) } }
             .minByOrNull { it.cost ?: 3 }?.slot
-        val sellSlot = CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot
+        if (mergeRound != roundNo) { mergeRound = roundNo; mergeCount = 0 }
+        val goblins = benchUnits.count { it?.trait == "goblin" } + board.values.count { b ->
+            FieldFixer.traitOf(b.troopId) { id -> k.troops[id]?.trait } == "goblin"
+        }
+        val loose = safePool.filterNotNull().filter { u -> arrowSigs.none { close(it, u.sig ?: 0L) } }
+        // Round 1: sell even a build unit to get a second goblin. Later: fund merges, 2-star first, then the priciest.
+        val needGoblin = roundNo <= 1 && goblins < 2 && cards.any { it.trait == "goblin" && !it.affordable }
+        val needMerge = mergeCount < 5 && cards.any { it.arrow && !it.affordable }
+        val planSlot = when {
+            needGoblin -> loose.filter { it.trait != "goblin" }.maxByOrNull { it.cost ?: 3 }?.slot
+            roundNo > 1 && needMerge -> loose.sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
+            else -> null
+        }
+        val sellSlot = planSlot ?: CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot
         if (sellSlot != null && sellFails < 3) {
             val needMoney = cards.any { it.arrow && it.allowed && !it.affordable }
             val reason = when {
+                sellSlot == planSlot -> if (needGoblin) "раунд 1: продаю ради второго гоблина" else "продаю ради объединения (${mergeCount}/5)"
                 twoStar[sellSlot] -> "продаю 2★ — эликсир на прокрутку, соберу заново"
                 benchFull -> "скамейка полна — освобождаю слот для прокрутки"
                 needMoney -> "нужен эликсир для слияния — продаю"
@@ -876,11 +892,16 @@ class LocalLoop(
         }
         val spin = if (benchHasSpace)
             cards.filter { it.affordable && it.allowed }.minByOrNull { it.cost ?: 3 }?.let { cards.indexOf(it) } else null
-        val pick = dec.index ?: spin ?: return
+        // Merges beat everything, even cheaper cards.
+        val mergePick = cards.indexOfFirst { it.arrow && it.affordable }.takeIf { it >= 0 }
+        val goblinPick = if (roundNo <= 1 && goblins < 2 && benchHasSpace)
+            cards.indexOfFirst { it.trait == "goblin" && it.affordable && it.allowed }.takeIf { it >= 0 } else null
+        val pick = mergePick ?: goblinPick ?: dec.index ?: spin ?: return
         if (dec.index == null) log("Кручу магазин (v3)")
         val pc = cards[pick]
         val ok = act { GestureController.tap(ScreenRegions.cardX[pick] * w, ScreenRegions.CARD_Y * h) }
         if (ok) {
+            if (pc.arrow) mergeCount++
             log("Покупаю карточку ${pick + 1}" + (pc.troopId?.let { " «" + (k.troops[it]?.name ?: it) + "»" } ?: "") +
                 ": цена " + (pc.cost?.let { "$it эликсира" } ?: "не прочитана") +
                 (pc.trait?.let { ", свойство «${traitName(it, k)}»" } ?: "") + (if (pc.arrow) " (слияние)" else ""))
