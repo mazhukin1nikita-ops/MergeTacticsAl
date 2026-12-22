@@ -16,6 +16,7 @@ import com.mergetacticsai.strategy.UpgradeRules
 import com.mergetacticsai.odds.OddsParams
 import com.mergetacticsai.adapt.Seen
 import com.mergetacticsai.journal.JournalWriter
+import com.mergetacticsai.sell.SellStore
 import com.mergetacticsai.odds.tiersOf
 import com.mergetacticsai.strategy.BenchUnit
 import com.mergetacticsai.strategy.Build
@@ -73,19 +74,16 @@ class LocalLoop(
     private val onRound: (Int) -> Unit = {},
     /** Журнал решений: что бот сделал, почему и чем кончилось. */
     private val journal: JournalWriter? = null,
-    private val sellStore: com.mergetacticsai.sell.SellStore? = null,
+    /** Статистика способов продажи с поля: по ней удалитель ставит вперёд тот, что чаще срабатывает. */
+    private val sellStore: SellStore? = null,
 ) {
     private companion object { const val FOREIGN = "foreign" }
     private var mergeCount = 0
     private var mergeRound = -1
-    private var fieldSoldRound = -1
     private class Held(val sig: Long?, val cost: Int?, val trait: String?, val troopId: String?, val boughtAt: Long = 0L)
     private class PendingBuy(val index: Int, val sig: Long, val cost: Int?, val trait: String?, val troopId: String?, val at: Long, val jid: Long = -1L)
     private class PendingPlace(val slot: Int, val cell: Int, val at: Long, val unit: PlacedUnit? = null)
     private class PendingSell(val slot: Int, val at: Long, val held: Held?, val jid: Long = -1L)
-    /** Продажа лишнего войска прямо с поля (тянем клетку на зону продажи), чтобы освободить место для бойца сборки. */
-    private class PendingBoardSell(val cell: Int, val at: Long, val unit: PlacedUnit)
-
     /** Лишнее войско уходит с поля на свободный слот скамейки (когда она не полная). */
     private class PendingBoardMove(val cell: Int, val slot: Int, val at: Long, val unit: PlacedUnit)
     /** Боец сборки стоит не на своей клетке по карте — переставляем. */
@@ -100,11 +98,11 @@ class LocalLoop(
     private val active = setOf(AgentState.ANALYZING, AgentState.WAITING_FOR_BATTLE)
     private val memory = CardMemory()
     private val costs = CostCache()
-    private val costTried = mutableMapOf<Long, Int>()
+    /** Отпечаток карточки → (сколько раз пробовали прочитать цену, когда в последний раз). */
+    private val costTries = HashMap<Long, Pair<Int, Long>>()
     private var pendingBuy: PendingBuy? = null
     private var pendingPlace: PendingPlace? = null
     private var pendingSell: PendingSell? = null
-    private var pendingBoardSell: PendingBoardSell? = null
     private var pendingBoardMove: PendingBoardMove? = null
     private var pendingRelocate: PendingRelocate? = null
     private var relocFails = 0
@@ -173,8 +171,8 @@ class LocalLoop(
 
     fun start(scope: CoroutineScope) {
         stop()
-        memory.clear(); costTried.clear(); fieldSoldRound = -1; pendingBuy = null; pendingPlace = null; pendingSell = null
-        pendingBoardSell = null; swapFails = 0; lastSwapAt = 0L; noVictimLogAt = 0L; boardFullHint = false; ignoreFullUntil = 0L
+        memory.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null
+        costTries.clear(); swapFails = 0; lastSwapAt = 0L; noVictimLogAt = 0L; boardFullHint = false; ignoreFullUntil = 0L
         tacticalMoveRound = -1
         pendingBoardMove = null; pendingRelocate = null; relocFails = 0; lastRelocAt = 0L; relocGiveUp.clear()
         badCells.clear(); board.clear(); placeGate.reset(); pairSince.clear(); mergeTries.clear(); matchCache.clear()
@@ -471,14 +469,29 @@ class LocalLoop(
             }
             return ok
         }
-        val remover = UnitRemover(AndroidRemoverIO(frame, screen, ocr), sellStore, journal, log)
-        val ok = act { remover.remove(RemoveRequest(victim.cellIndex, victim.unit.troopId, vName, unneeded = true)).success }
-        if (ok) {
+        // Скамейка полна: продаём прямо с поля. UnitRemover сам пробует способы по очереди и проверяет результат.
+        var result: RemoveResult? = null
+        act {
+            log("Поле и скамейка заполнены — продаю лишнего «$vName» ($where), чтобы поставить «$name» из сборки")
+            val remover = UnitRemover(
+                AndroidRemoverIO(frame, screen, ocr), sellStore, journal, log,
+                alive = { controller.state.value == AgentState.EXECUTING },
+            )
+            result = remover.remove(RemoveRequest(victim.cellIndex, victim.unit.troopId, vName, unneeded = true))
+            result?.success == true
+        }
+        val r = result ?: return false
+        if (r.success) {
             board.remove(victim.cellIndex); swapFails = 0; boardFullHint = false
-            placeGate.reset(); counter = null; counterAt = 0L; ignoreFullUntil = now + 2500
-            log("Продал с поля «$vName» ($where), чтобы поставить «$name» из сборки")
-        } else swapFails++
-        return ok
+            placeGate.reset(); counter = null; counterAt = 0L; elixirCache = null
+            lastSwapAt = System.currentTimeMillis(); ignoreFullUntil = lastSwapAt + 2500
+            log("Убрал с поля «$vName» — место свободно")
+        } else if (!r.aborted) {
+            swapFails++
+            log("Не удалось убрать войско с поля (попытка $swapFails из 3)" + (r.blocked?.let { ": $it" } ?: ""))
+        }
+        // Жесты уже могли изменить экран: этот кадр дальше не используем.
+        return r.attempts > 0 || r.success
     }
 
     private suspend fun step(bmp: Bitmap) {
@@ -501,7 +514,7 @@ class LocalLoop(
                 wasDeploy = false
                 badCells.clear(); placeGate.reset(); pairSince.clear(); mergeTries.clear()
                 pendingBuy = null; pendingPlace = null; pendingSell = null
-                pendingBoardSell = null; swapFails = 0; boardFullHint = false; ignoreFullUntil = 0L
+                swapFails = 0; boardFullHint = false; ignoreFullUntil = 0L
                 pendingBoardMove = null; pendingRelocate = null; relocFails = 0; relocGiveUp.clear()
                 sellFails = 0; counter = null
             }
@@ -563,18 +576,6 @@ class LocalLoop(
             else if (now - p.at > 900) { journal?.outcome(p.jid, false, "слот не опустел за 0,9 с — продажа не подтверждена"); sellFails++; pendingSell = null }
             else return
         }
-        // Проверка продажи с поля: полоска здоровья над клеткой должна исчезнуть.
-        pendingBoardSell?.let { p ->
-            if (!PixelOps.cellOccupied(bmp, HexGrid.cells[p.cell])) {
-                board.remove(p.cell); pendingBoardSell = null; swapFails = 0; boardFullHint = false
-                placeGate.reset(); counter = null; counterAt = 0L; ignoreFullUntil = now + 2500; lastSwapAt = now
-                log("Убрал с поля «${unitName(knowledge(), p.unit)}» — место свободно")
-            } else if (now - p.at > 1500) {
-                swapFails++; pendingBoardSell = null
-                log("Не удалось убрать войско с поля (попытка $swapFails из 3)")
-            } else return
-        }
-
         // Проверка переноса лишнего с поля на скамейку: клетка пуста, слот скамейки занят.
         pendingBoardMove?.let { p ->
             val moved = !PixelOps.cellOccupied(bmp, HexGrid.cells[p.cell]) && bench[p.slot]
@@ -618,8 +619,10 @@ class LocalLoop(
             }
             val trait = troop?.trait?.takeIf { it.isNotEmpty() } ?: TraitIcons.classify(bmp, i)
             var cost = troop?.cost ?: costs.get(sigs[i])
-            if (cost == null && afford[i] && (costTried[sigs[i]] ?: 0) < 3) {
-                costTried[sigs[i]] = (costTried[sigs[i]] ?: 0) + 1
+            val tries = costTries[sigs[i]]
+            val nowCost = System.currentTimeMillis()
+            if (cost == null && afford[i] && (tries == null || (tries.first < 3 && nowCost - tries.second > 1000))) {
+                costTries[sigs[i]] = ((tries?.first ?: 0) + 1) to nowCost
                 cost = ocr.readCost(bmp, i)?.also { costs.put(sigs[i], it) }
             }
             val pol = k.policy
@@ -660,7 +663,7 @@ class LocalLoop(
         val wanted = slot?.let { benchUnits[it] }
         val wantedInBuild = wanted != null && CycleStrategy.inBuild(wanted.trait, wanted.troopId, build)
         // Боец сборки ждёт на скамейке, а поле полное — заменяем: лишнего продаём прямо с поля, затем ставим бойца сборки.
-        if (slot != null && wanted != null && wantedInBuild && now >= ignoreFullUntil && pendingBoardSell == null) {
+        if (slot != null && wanted != null && wantedInBuild && now >= ignoreFullUntil) {
             if (now - counterAt > 800) { counter = ocr.readCounter(bmp); counterAt = System.currentTimeMillis() }
             val cc = counter
             val full = if (cc != null) cc.first >= cc.second else boardFullHint
@@ -697,7 +700,7 @@ class LocalLoop(
 
         // 1б) Боец сборки стоит не на своей клетке по карте — переставляем на свободную клетку по плану.
         val planNow = position().plan
-        if (planNow.isNotEmpty() && pendingRelocate == null && pendingBoardSell == null && pendingBoardMove == null &&
+        if (planNow.isNotEmpty() && pendingRelocate == null && pendingBoardMove == null &&
             relocFails < 3 && now - lastRelocAt > 2500
         ) {
             val occ = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
@@ -717,7 +720,7 @@ class LocalLoop(
 
         // 1в) Тактическая перестановка: только в фазе расстановки, при полном наборе
         // проверенных вручную данных и заметном выигрыше модели. Не меняем бойца из карты сборки.
-        if (tacticalMoveRound != roundNo && pendingRelocate == null && pendingBoardSell == null && pendingBoardMove == null) {
+        if (tacticalMoveRound != roundNo && pendingRelocate == null && pendingBoardMove == null) {
             val occ = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
             board.keys.retainAll { it in occ.indices && occ[it] }
             val ownLayout = board.entries.associate { HexGrid.cells[it.key].toHex() to it.value }
@@ -774,33 +777,15 @@ class LocalLoop(
             roundNo > 1 && needMerge -> loose.sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
             else -> null
         }
-        val knownSlot = planSlot ?: CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot
-        val sellSlot = knownSlot ?: if (!benchFull) null else sellPool.firstOrNull { u ->
-            u != null && u.troopId == null && !u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) }
+        // Скамейка забита, а из опознанных продать некого: продаём неопознанную 1★ без пары и не из сборки,
+        // иначе скамейка заклинивает до конца матча.
+        val unknownSlot = if (!benchFull) null else benchUnits.filterNotNull().firstOrNull { u ->
+            val sig = u.sig
+            u.troopId == null && !u.twoStar && !CycleStrategy.inBuild(u.trait, u.troopId, build) &&
+                (sig == null || (arrowSigs.none { close(it, sig) } &&
+                    benchUnits.none { o -> o != null && o.slot != u.slot && o.sig?.let { close(it, sig) } == true }))
         }?.slot
-        // Empty bench and a merge card we cannot afford: sell the priciest unit on the field (once a round).
-        val wantedMerge = cards.filter { it.arrow && !it.affordable }
-        if (roundNo > 1 && sellSlot == null && fieldSoldRound != roundNo && bench.none { it } && wantedMerge.isNotEmpty()) {
-            val targets = wantedMerge.mapNotNull { it.troopId }.toSet()
-            val occupied = HexGrid.cells.indices.filter { PixelOps.cellOccupied(bmp, HexGrid.cells[it]) }
-            // Unknown units: the front row (tanks) is taken as the most expensive.
-            val victim = occupied.filter { board[it]?.troopId !in targets }
-                .sortedWith(compareByDescending<Int> { i -> board[i]?.let { k.troops[it.troopId]?.cost } ?: 0 }
-                    .thenBy { HexGrid.cells[it].row })
-                .firstOrNull()
-            if (victim != null && occupied.size >= 2) {
-                fieldSoldRound = roundNo
-                val vName = board[victim]?.let { unitName(k, it) } ?: "войско"
-                val remover = UnitRemover(AndroidRemoverIO(frame, screen, ocr), sellStore, journal, log)
-                val ok = act { remover.remove(RemoveRequest(victim, board[victim]?.troopId ?: "unknown", vName, unneeded = true)).success }
-                if (ok) {
-                    board.remove(victim); placeGate.reset(); counter = null; counterAt = 0L; ignoreFullUntil = now + 2500
-                    log("Продал с поля «$vName» — нужен эликсир на объединение")
-                }
-                return
-            }
-        }
-
+        val sellSlot = planSlot ?: CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot ?: unknownSlot
         if (sellSlot != null && sellFails < 3) {
             val needMoney = cards.any { it.arrow && it.allowed && !it.affordable }
             val reason = when {
