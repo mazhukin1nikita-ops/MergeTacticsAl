@@ -32,6 +32,12 @@ class AdaptController(
     @Volatile private var biasAt = 0L
     @Volatile private var lastAutoUnits: List<Seen>? = null
 
+    /** Silhouettes on each opponent's bench, counted by you from the game screen. */
+    var benchCounts by mutableStateOf(mapOf<String, Int>()); private set
+    fun setBench(l: String, n: Int) { benchCounts = benchCounts + (l to n.coerceIn(0, 5)) }
+    fun tracked(l: String): Tracked = PurchaseTracker.track(book.history(), l)
+    fun troop(id: String) = input().troops[id]
+
     fun labels(): List<String> = listOf("Соперник 1", "Соперник 2", "Соперник 3")
 
     private fun nowRound() = round().coerceAtLeast(0)
@@ -94,12 +100,12 @@ class AdaptController(
     }
 
     fun forget(l: String) {
-        book.forget(l); store.save(book.current()); snapshots = book.current(); recompute()
+        book.forget(l); benchCounts = benchCounts - l; store.save(book.current()); snapshots = book.current(); recompute()
         info = "Снимок «$l» удалён."
     }
 
     fun clearAll() {
-        book.clear(); store.save(book.current()); snapshots = book.current(); lastAutoUnits = null; recompute()
+        book.clear(); benchCounts = emptyMap(); store.save(book.current()); snapshots = book.current(); lastAutoUnits = null; recompute()
         info = "Все снимки удалены."
     }
 

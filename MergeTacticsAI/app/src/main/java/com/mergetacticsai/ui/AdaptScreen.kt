@@ -60,6 +60,7 @@ fun AdaptScreen(c: AdaptController, onBack: () -> Unit) {
                     c.info?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
             }
+            item { Column { ScoutSections(c) } }
             if (c.snapshots.isNotEmpty()) item {
                 Section("Видимые составы") {
                     for (s in c.snapshots) {
