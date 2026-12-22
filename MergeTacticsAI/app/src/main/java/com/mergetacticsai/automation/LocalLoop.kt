@@ -443,11 +443,6 @@ class LocalLoop(
         }
         // Поле занято войсками, которых бот не ставил (стояли раньше или поставлены вручную): при выбранной сборке снимаем и их.
         var foreign = false
-        if (found == null && strict && foreignRemoved < 3) {
-            val planCells = plan.keys.mapNotNull { it.toGrid() }.map { HexGrid.indexOf(it) }.toSet()
-            val ix = occupied.indices.filter { occupied[it] && it !in board && it !in badCells }.sortedBy { it in planCells }.firstOrNull()
-            if (ix != null) { found = FieldFixer.Victim(ix, PlacedUnit(FOREIGN, 1)); foreign = true }
-        }
         val victim = found
 
         val name = unitName(k, incoming)
@@ -629,7 +624,8 @@ class LocalLoop(
             }
             // Выбрана «сборка на 7 карт» — покупаем только её войск. Неопознанные карточки не берём: так эликсир не уходит на лишних.
             val inPick = k.placeSel.isEmpty() || (troop != null && troop.id in k.placeSel)
-            ShopCard(i, sigs[i], cost, trait, troop?.id, afford[i], arrow[i], allowed && inPick)
+            val filler = troop != null && bench.any { !it }
+            ShopCard(i, sigs[i], cost, trait, troop?.id, afford[i], arrow[i], arrow[i] || filler || (allowed && inPick))
         }
 
         // 0) Две одинаковые 1★ на скамейке не слились за 4 секунды — тянем один на другого.
@@ -654,7 +650,7 @@ class LocalLoop(
         pairSince.keys.retainAll(seenPairs)
 
         // 1) Выставляем со скамейки на поле по сетке: только на свободные клетки, не чаще раза в 20 с после неудачи.
-        val slot = CycleStrategy.pickPlacement(benchUnits, build, k.placeSel)
+        val slot = CycleStrategy.pickPlacement(benchUnits, build, if (roundNo in 1..3) emptySet() else k.placeSel)
         val wanted = slot?.let { benchUnits[it] }
         val wantedInBuild = wanted != null && CycleStrategy.inBuild(wanted.trait, wanted.troopId, build)
         // Боец сборки ждёт на скамейке, а поле полное — заменяем: лишнего продаём прямо с поля, затем ставим бойца сборки.
@@ -746,14 +742,25 @@ class LocalLoop(
         val benchFull = bench.all { it }
         val sellPool = if (benchFull) benchUnits else benchUnits.mapIndexed { i, u ->
             val at = held[i]?.boughtAt ?: 0L
-            if (u != null && at > 0L && now - at < 45000) null else u
+            if (u != null && at > 0L && now - at < 8000) null else u
         }
-        val sellSlot = CycleStrategy.pickSell(sellPool, arrowSigs, build)
+        val safePool = sellPool.map { u ->
+            if (u?.troopId == null) null else u
+        }
+        // Out of elixir: cash in a bench 2-star, even a build one. It can be rolled again later.
+        val broke = cards.none { it.affordable }
+        val cashSlot = if (!broke) null else safePool.indexOfFirst { u ->
+            u != null && u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) }
+        }.takeIf { it >= 0 }
+        val stuckSlot = if (!benchFull) null else safePool.filterNotNull()
+            .filter { u -> !u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) } }
+            .minByOrNull { it.cost ?: 3 }?.slot
+        val sellSlot = CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot
         if (sellSlot != null && sellFails < 3) {
             val needMoney = cards.any { it.arrow && it.allowed && !it.affordable }
             val reason = when {
-                twoStar[sellSlot] -> "2★ вне сборки — продаю, круг даёт эликсир"
-                benchFull -> "скамейка полна — продаю самого дорогого одиночку вне сборки"
+                twoStar[sellSlot] -> "продаю 2★ — эликсир на прокрутку, соберу заново"
+                benchFull -> "скамейка полна — освобождаю слот для прокрутки"
                 needMoney -> "нужен эликсир для слияния — продаю"
                 else -> null
             }
@@ -867,7 +874,10 @@ class LocalLoop(
             journal?.log("EVAL", "Оценка прокачки", "Плановая оценка войск: звёздность, копии, пул, шанс, цена, сила и контекст.",
                 top.joinToString("\n") { ContextEvaluator.describe(it) }, "INFO", dedupKey = "eval")
         }
-        val pick = dec.index ?: return
+        val spin = if (benchHasSpace)
+            cards.filter { it.affordable && it.allowed }.minByOrNull { it.cost ?: 3 }?.let { cards.indexOf(it) } else null
+        val pick = dec.index ?: spin ?: return
+        if (dec.index == null) log("Кручу магазин (v3)")
         val pc = cards[pick]
         val ok = act { GestureController.tap(ScreenRegions.cardX[pick] * w, ScreenRegions.CARD_Y * h) }
         if (ok) {
