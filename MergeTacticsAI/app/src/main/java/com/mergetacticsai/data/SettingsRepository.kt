@@ -43,6 +43,10 @@ class SettingsRepository(context: Context) {
     fun useGemini(): Boolean = p.getBoolean("useGemini", false)
     fun setUseGemini(v: Boolean) { p.edit().putBoolean("useGemini", v).apply() }
 
+    /** После катки самому нажимать «Выйти» и «Играть ещё». */
+    fun playOn(): Boolean = p.getBoolean("playOn", true)
+    fun setPlayOn(v: Boolean) { p.edit().putBoolean("playOn", v).apply() }
+
     fun ruler(): String = p.getString("ruler", "") ?: ""
     fun setRuler(id: String) { p.edit().putString("ruler", id).apply() }
     fun traits(): Set<String> = (p.getString("traits", "") ?: "").split("|").filter { it.isNotBlank() }.toSet()

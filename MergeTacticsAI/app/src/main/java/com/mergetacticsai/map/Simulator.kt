@@ -472,4 +472,7 @@ class Battle(seed: Long) {
         for (j in 0 until n) if (alive(j)) { if (side[j] == 0) x += hp[j] else y += hp[j] }
         return x / (x + y)
     }
+
+    /** Сколько войск стороны [s] выжило в последнем бою (призванные не считаются): столько же плюс 1 здоровья теряет проигравший правитель. */
+    fun survivors(s: Int): Int = (0 until n).count { side[it] == s && alive(it) && type[it] >= 0 }
 }

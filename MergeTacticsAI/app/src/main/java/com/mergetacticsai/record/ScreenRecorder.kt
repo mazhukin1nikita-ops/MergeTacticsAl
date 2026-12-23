@@ -22,7 +22,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Запись каток. Каждый матч пишется целиком: кадры экрана (JPEG) и хронология — что бот видел, решил и куда нажал.
- * Матч начинается и заканчивается сам, по арене на экране: лобби и другие приложения в запись не попадают.
+ * Матч начинается и заканчивается сам, по арене на экране. После матча пишем ещё 25 секунд (до 14 кадров) — итоги и кнопки.
  * Готовый архив сохраняется в «Загрузки/MergeTacticsBot», хранится [KEEP] последних. Уведомления поверх игры в кадр попадают.
  */
 object ScreenRecorder {
@@ -34,6 +34,9 @@ object ScreenRecorder {
     private const val HARD_BYTES = 40_000_000L
     /** Арены нет столько времени — матч закончился. */
     private const val GONE_MS = 5000L
+    /** Сколько ещё пишем после матча: экраны итогов и кнопок нужны для разбора. Кадр раз в полторы секунды, не больше [TAIL_FRAMES]. */
+    private const val TAIL_MS = 25_000L
+    private const val TAIL_FRAMES = 14
     private const val PREFS = "mt_record"
 
     @Volatile var enabled: Boolean = true
@@ -49,6 +52,8 @@ object ScreenRecorder {
         @Volatile var events = 0
         var lastArena = startedAt
         var skipped = 0
+        var tail = 0
+        var tailAt = 0L
     }
 
     private var root: File? = null
@@ -91,7 +96,15 @@ object ScreenRecorder {
         if (!enabled) return
         if (now - checkedAt > 300) { checkedAt = now; arena = ScreenState.arenaVisible(bmp); deploy = ScreenState.isDeploy(bmp) || ScreenState.rewardOpen(bmp) }
         var s = cur
-        if (!arena) { if (s != null && now - s.lastArena > GONE_MS) finish(); return }
+        if (!arena) {
+            if (s == null) return
+            val gone = now - s.lastArena
+            if (gone > TAIL_MS) finish()
+            else if (gone > 1500 && s.tail < TAIL_FRAMES && now - s.tailAt > 1500) { s.tail++; s.tailAt = now; write(s, bmp, now) }
+            return
+        }
+        // Арена вернулась после перерыва — это уже следующая катка.
+        if (s != null && now - s.lastArena > GONE_MS) { finish(); s = null }
         if (s == null) {
             s = Session(File(r, clock(now, "yyyyMMdd_HHmmss")).apply { mkdirs() }, now)
             cur = s
@@ -103,6 +116,10 @@ object ScreenRecorder {
         val every = (s.bytes / STEP_BYTES).toInt().coerceAtLeast(1)
         if (++s.skipped < every) return
         s.skipped = 0
+        write(s, bmp, now)
+    }
+
+    private fun write(s: Session, bmp: Bitmap, now: Long) {
         if (pending.get() >= 3) return
         val copy = runCatching { bmp.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
         pending.incrementAndGet()

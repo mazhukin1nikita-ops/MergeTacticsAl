@@ -72,7 +72,8 @@ object PositionEngine {
             if (radius != null) {
                 val depth = cell.row - HexMap.OWN_FIRST_ROW // 0 — линия соприкосновения
                 s += if (radius <= 1) depth * ROW_WEIGHT else (HexMap.ROWS - 1 - cell.row) * ROW_WEIGHT
-                s += abs(HexMap.centerPx(cell).first - HexMap.REF_W / 2f) / HexMap.REF_W * 2f
+                // От краёв к центру: кучей в середине войска ловят весь урон по площади.
+                s -= abs(HexMap.centerPx(cell).first - HexMap.REF_W / 2f) / HexMap.REF_W * 2f
             }
             // Опасность: сколько вражеских войск с известным радиусом достают до клетки.
             if (ctx.enemy.isNotEmpty() && ctx.radii.isNotEmpty()) {

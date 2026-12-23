@@ -327,6 +327,7 @@ class MainActivity : ComponentActivity() {
             journal = journalWriter,
             sellStore = com.mergetacticsai.sell.SqliteSellStore(this),
             onTrainingFrame = com.mergetacticsai.data.DatasetCollector(this)::onFrame,
+            playOn = { repo.playOn() },
             onUnknownCard = { sig, bmp ->
                 if (pendingCards.save(sig, bmp)) Logger.log("Новая карточка сохранена — назовите её в разделе «Обучение»")
                 bmp.recycle()
@@ -439,6 +440,7 @@ class MainActivity : ComponentActivity() {
                                 onShare = { shareRecord() },
                                 onClear = { com.mergetacticsai.record.ScreenRecorder.clear(); recNote = "Запись очищена" },
                                 onBack = { screen = "main" }, busy = recBusy, note = recNote,
+                                playOn = repo.playOn(), onPlayOn = { repo.setPlayOn(it) },
                             )
                             "diagnostics" -> DiagnosticsScreen(
                                 onBack = { screen = "settings" },

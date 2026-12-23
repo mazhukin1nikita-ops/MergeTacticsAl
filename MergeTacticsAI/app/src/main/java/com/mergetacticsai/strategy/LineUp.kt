@@ -15,8 +15,8 @@ object LineUp {
         fun kinds() = best.filter { it.goblin }.mapNotNull { it.id }.distinct()
         while (kinds().size < goblins) {
             val add = order.firstOrNull { it.goblin && it.id != null && it.id !in kinds() && it !in best } ?: break
-            // 3★ ради свойства не снимаем.
-            val out = best.lastOrNull { it.stars < 3 && (!it.goblin || best.count { b -> b.id == it.id } > 1) } ?: break
+            // 2★ и выше ради свойства не снимаем.
+            val out = best.lastOrNull { it.stars < 2 && (!it.goblin || best.count { b -> b.id == it.id } > 1) } ?: break
             best.remove(out); best.add(add)
         }
         val put = best.filter { !it.onField }.maxByOrNull { it.score } ?: return null

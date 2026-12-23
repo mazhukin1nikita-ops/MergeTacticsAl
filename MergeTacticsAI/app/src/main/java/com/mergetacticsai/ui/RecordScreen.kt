@@ -14,9 +14,11 @@ import kotlinx.coroutines.delay
 fun RecordScreen(
     enabled: Boolean, onToggle: (Boolean) -> Unit, stats: () -> Pair<Int, Int>,
     onShare: () -> Unit, onClear: () -> Unit, onBack: () -> Unit, busy: Boolean, note: String,
+    playOn: Boolean, onPlayOn: (Boolean) -> Unit,
 ) {
     var s by remember { mutableStateOf(stats()) }
     var on by remember { mutableStateOf(enabled) }
+    var again by remember { mutableStateOf(playOn) }
     LaunchedEffect(Unit) { while (true) { s = stats(); delay(1000) } }
     Scaffold(topBar = { TopAppBar(title = { Text("Запись каток") }, navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } }) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -27,8 +29,19 @@ fun RecordScreen(
                             Text("Записывать, пока бот работает", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Switch(checked = on, onCheckedChange = { on = it; onToggle(it) })
                         }
-                        Text("Каждая катка записывается сама, от начала до конца, пока бот работает: кадры экрана и всё, что бот видел, решил и куда нажал. После матча архив появляется в «Загрузки/MergeTacticsBot». Хранятся 10 последних.", style = MaterialTheme.typography.bodySmall)
+                        Text("Каждая катка записывается сама, от начала до конца, пока бот работает: кадры экрана и всё, что бот видел, решил и куда нажал. После матча пишутся ещё 25 секунд — итоги и кнопки, — затем архив появляется в «Загрузки/MergeTacticsBot». Хранятся 10 последних.", style = MaterialTheme.typography.bodySmall)
                         Text(if (s.first > 0) "Идёт запись: кадров ${s.first}, событий ${s.second}" else "Сейчас запись не идёт", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("После катки играть дальше", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Switch(checked = again, onCheckedChange = { again = it; onPlayOn(it) })
+                        }
+                        Text("Бот сам нажимает «Выйти», затем «Играть ещё».", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

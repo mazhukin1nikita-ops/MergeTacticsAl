@@ -65,6 +65,14 @@ object DigitReader {
         return g.fold(0) { a, x -> a * 10 + x.digit }
     }
 
+    /** Здоровье нашего правителя: число на синей полоске справа внизу. */
+    fun ownHp(bmp: Bitmap): Int? {
+        val g = glyphs(bmp, 0.885f, 0.692f, 0.995f, 0.716f, 165, 8, 15)
+        if (g.isEmpty() || g.size > 2 || g.any { it.dist > 0.27f }) return null
+        if (g.size == 2 && g[1].x - (g[0].x + g[0].w) > bmp.width / 540f * 5) return null
+        return g.fold(0) { a, x -> a * 10 + x.digit }.takeIf { it in 1..20 }
+    }
+
     /** Номер раунда: последняя цифра надписи «Раунд N» слева вверху. */
     fun round(bmp: Bitmap): Int? {
         val g = glyphs(bmp, 0.03f, 0.150f, 0.32f, 0.172f, 170, 11, 18)

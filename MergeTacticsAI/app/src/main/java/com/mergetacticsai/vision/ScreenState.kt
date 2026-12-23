@@ -237,6 +237,37 @@ object ScreenState {
     const val ITEM_Y = 0.8475f
     fun itemX(i: Int) = 0.241f + 0.089f * i
 
+    /** Картинка предмета на месте [i]: 8x8 средних цветов, для [com.mergetacticsai.strategy.ItemBook]. */
+    fun itemLook(bmp: Bitmap, i: Int): IntArray {
+        val s = 40f / 540f
+        val p = grab(bmp, itemX(i) - s / 2, ITEM_Y - 20f / 1200f, itemX(i) + s / 2, ITEM_Y + 20f / 1200f)
+        return IntArray(64) { q ->
+            val cy = q / 8; val cx = q % 8; var sr = 0; var sg = 0; var sb = 0; var n = 0
+            for (y in cy * p.h / 8 until (cy + 1) * p.h / 8) for (x in cx * p.w / 8 until (cx + 1) * p.w / 8) { val c = p.d[y * p.w + x]; sr += r(c); sg += g(c); sb += b(c); n++ }
+            if (n == 0) 0 else ((sr / n) shl 16) or ((sg / n) shl 8) or (sb / n)
+        }
+    }
+
+    /** Кнопки после катки. LEAVE — «Наблюдать / Выйти», AGAIN — «Играть ещё / OK». */
+    enum class End { NONE, LEAVE, AGAIN }
+    const val END_LEFT_X = 0.28f
+    const val END_RIGHT_X = 0.722f
+    const val END_Y = 0.92f
+
+    /**
+     * Экран после катки: жёлтая кнопка слева и синяя справа внизу. Две точки-странички над кнопками есть только на экране итогов,
+     * там жёлтая — «Играть ещё»; без точек жёлтая — «Наблюдать», а выход — синяя.
+     */
+    fun endScreen(bmp: Bitmap): End {
+        fun yellow(c: Int) = r(c) > 215 && g(c) in 130..215 && b(c) < 110
+        fun blue(c: Int) = b(c) > 200 && r(c) < 130 && g(c) in 120..205
+        val a = grab(bmp, 0.12f, 0.905f, 0.42f, 0.935f); val c = grab(bmp, 0.57f, 0.905f, 0.87f, 0.935f)
+        if (a.d.count { yellow(it) } < a.d.size * 0.4f || c.d.count { blue(it) } < c.d.size * 0.4f) return End.NONE
+        val d = grab(bmp, 0.42f, 0.80f, 0.58f, 0.865f)
+        val dots = d.d.count { yellow(it) }.toFloat() * 540 * 540 / (bmp.width.toFloat() * bmp.width)
+        return if (dots in 35f..400f) End.AGAIN else End.LEAVE
+    }
+
     /** Лежит ли над магазином предмет или метка на месте [i]: сравниваем с пустым местом. */
     fun itemAt(bmp: Bitmap, i: Int): Boolean {
         val s = 40f / 540f

@@ -3,8 +3,8 @@ package com.mergetacticsai.strategy
 /** Карточка магазина глазами прокрутки. cost — цена (3, если не прочитана). prefer — брать раньше других (гоблины в начале, сборка в конце). */
 data class SpinCard(val index: Int, val id: String?, val cost: Int, val affordable: Boolean, val arrow: Boolean, val inBuild: Boolean, val prefer: Int = 0)
 
-/** Войско на скамейке. pair — такая же карточка со стрелкой лежит в магазине: продавать его нельзя. keep — в круге не продаём. */
-data class SpinUnit(val slot: Int, val id: String?, val cost: Int, val stars: Int, val inBuild: Boolean, val pair: Boolean = false, val keep: Boolean = false)
+/** Войско на скамейке. pair — такая же карточка со стрелкой лежит в магазине: продавать его нельзя. keep — в круге не продаём, [loose] — кроме случая, когда без этого не хватит эликсира на слияние или круг встал. */
+data class SpinUnit(val slot: Int, val id: String?, val cost: Int, val stars: Int, val inBuild: Boolean, val pair: Boolean = false, val keep: Boolean = false, val loose: Boolean = false)
 
 sealed class SpinAction {
     abstract val reason: String
@@ -27,6 +27,9 @@ object SpinPlanner {
     /** Сколько эликсира вернёт продажа: стоимость всех копий минус 1. */
     fun refund(cost: Int, stars: Int): Int = cost * (1 shl (stars.coerceIn(1, 4) - 1)) - 1
 
+    /** Гоблин-копейщик продаётся дороже: +1 за каждую звезду (по записям каток: 1★ — 2, 2★ — 5). Крутить им бесплатно. */
+    fun refund(u: SpinUnit): Int = refund(u.cost, u.stars) + if (u.id == "spear_goblin") u.stars.coerceIn(1, 4) else 0
+
     /** Сколько слияний за матч закрывают задание целиком (3 → 20 → 45). */
     const val MERGE_GOAL = 45
 
@@ -42,7 +45,7 @@ object SpinPlanner {
         val arrows = cards.filter { it.arrow }
         arrows.filter { it.affordable }.maxWithOrNull(compareBy({ it.prefer }, { it.cost }))?.let { return SpinAction.Buy(it.index, "слияние") }
 
-        class S(val u: SpinUnit, val onField: Boolean) { val gain = refund(u.cost, u.stars) }
+        class S(val u: SpinUnit, val onField: Boolean) { val gain = refund(u) }
         val own = bench.filterNotNull().map { S(it, false) } + (if (saveField) emptyList() else field.map { S(it, true) })
         // 3★ не трогаем. Две одинаковые 2★ сами станут 3★, но и по отдельности 2★ — это деньги.
         val cash = own.filter { it.u.stars == 2 && !it.u.keep }
@@ -57,6 +60,8 @@ object SpinPlanner {
             val all = cash + singles
             if (all.isNotEmpty() && e + all.sumOf { it.gain } >= c.cost)
                 return sell(all.firstOrNull { e + it.gain >= c.cost } ?: all.maxByOrNull { it.gain }!!, "нужен эликсир на слияние")
+            // Без оберегаемого гоблина не хватает: слияние важнее.
+            own.filter { it.u.keep && it.u.loose && !it.u.pair && e + it.gain >= c.cost }.minByOrNull { it.gain }?.let { return sell(it, "нужен эликсир на слияние") }
         }
         val roll = cards.filter { it.affordable && !it.arrow }.minWithOrNull(compareBy({ -it.prefer }, { it.cost }, { !it.inBuild }))
         if (roll != null && free) return SpinAction.Buy(roll.index, "круг: ищу пару")
@@ -65,7 +70,8 @@ object SpinPlanner {
         singles.firstOrNull { !free || e + it.gain >= cheapest }?.let { return sell(it, "круг: меняю одиночку на новую карточку") }
         // Все три карточки дорогие, одной продажи мало: с четырьмя и более одиночками продаём две.
         if (deep && singles.size >= 4 && e + singles[0].gain + singles[1].gain >= cheapest) return sell(singles.take(2).maxByOrNull { it.gain }!!, "круг: коплю на новую карточку")
-        return null
+        // Встали, а время есть: отпускаем самое дешёвое 2★ сборки, у которого есть замена, — прокрутка принесёт больше.
+        return own.filter { it.u.keep && it.u.loose && it.u.stars == 2 && e + it.gain >= cheapest }.minByOrNull { it.gain }?.let { sell(it, "круг встал: продаю 2★ сборки") }
     }
 
     /**
@@ -88,9 +94,9 @@ object SpinPlanner {
         // Эликсир не прочитан — считаем, что осталось 2: лучше продать лишнего, чем стоять весь раунд.
         val e = elixir ?: 2
         // Лишние на поле: не из сборки и не половина пары, которая сейчас лежит в магазине. Сначала 2★ — они дают больше.
-        val idle = field.filter { !it.inBuild && !it.pair }.sortedWith(compareByDescending<SpinUnit> { it.stars }.thenBy { it.cost })
+        val idle = field.filter { !it.inBuild && !it.pair && !it.keep }.sortedWith(compareByDescending<SpinUnit> { it.stars }.thenBy { it.cost })
         val free = bench.count { it == null }
-        val spare = bench.filterNotNull().filter { !it.inBuild && !it.pair }
+        val spare = bench.filterNotNull().filter { !it.inBuild && !it.pair && !it.keep }
             // Сначала 2★ и выше (больше эликсира), затем дорогие одиночки: дешёвые чаще находят пару.
             .sortedWith(compareByDescending<SpinUnit> { it.stars }.thenByDescending { it.cost })
 
@@ -99,9 +105,9 @@ object SpinPlanner {
             ?.let { return SpinAction.Buy(it.index, "слияние") }
 
         // На слияние не хватает: продаём со скамейки (сначала лишних, затем сборку), если этого хватит за одну-две продажи.
-        val any = spare + bench.filterNotNull().filter { it.inBuild && !it.pair }.sortedWith(compareByDescending<SpinUnit> { it.stars }.thenByDescending { it.cost })
+        val any = spare + bench.filterNotNull().filter { it.inBuild && !it.pair && !it.keep }.sortedWith(compareByDescending<SpinUnit> { it.stars }.thenByDescending { it.cost })
         cards.filter { it.arrow }.minByOrNull { it.cost - (if (it.inBuild) 2 else 0) }?.let { c ->
-            if (any.isNotEmpty() && e + any.take(2).sumOf { refund(it.cost, it.stars) } >= c.cost)
+            if (any.isNotEmpty() && e + any.take(2).sumOf { refund(it) } >= c.cost)
                 return SpinAction.Sell(any.first().slot, "нужен эликсир на слияние")
         }
         // Со скамейки не хватает — добираем с поля. Войско должно окупиться: слитое сильнее проданного или нужно сборке.
@@ -112,11 +118,11 @@ object SpinPlanner {
                 val sell = idle.filter { it.cost * (1 shl (it.stars - 1)) < worth + (if (c.inBuild) 2 else 0) && (c.arrow || it.id != null) &&
                     // Эликсир неизвестен — рискуем только 2★ и только ради слияния: одиночка может не покрыть цену, и место останется пустым.
                     (elixir != null || (c.arrow && it.stars >= 2)) }
-                val fromBench = spare.sumOf { refund(it.cost, it.stars) }
-                if (sell.isNotEmpty() && e + fromBench + sell.take(2).sumOf { refund(it.cost, it.stars) } >= c.cost) {
+                val fromBench = spare.sumOf { refund(it) }
+                if (sell.isNotEmpty() && e + fromBench + sell.take(2).sumOf { refund(it) } >= c.cost) {
                     val why = if (c.arrow) "нужен эликсир на слияние" else "нужен эликсир на войско сборки"
                     // Одного лишнего хватает — берём самого дешёвого из подходящих.
-                    val one = sell.filter { e + refund(it.cost, it.stars) >= c.cost }.minByOrNull { refund(it.cost, it.stars) }
+                    val one = sell.filter { e + refund(it) >= c.cost }.minByOrNull { refund(it) }
                     if (one != null) return SpinAction.SellField(one.slot, why)
                     return if (spare.isNotEmpty()) SpinAction.Sell(spare.first().slot, why) else SpinAction.SellField(sell.first().slot, why)
                 }
@@ -131,7 +137,7 @@ object SpinPlanner {
         if (free == 0) {
             spare.firstOrNull()?.let { return SpinAction.Sell(it.slot, if (it.stars > 1) "продаю ${it.stars}★ не из сборки" else "скамейка полна — освобождаю место") }
             // На скамейке только сборка: жертвуем самой дешёвой одиночкой, иначе прокрутка встанет.
-            bench.filterNotNull().filter { it.stars == 1 && !it.pair }.minByOrNull { it.cost }
+            bench.filterNotNull().filter { it.stars == 1 && !it.pair && !it.keep }.minByOrNull { it.cost }
                 ?.let { return SpinAction.Sell(it.slot, "скамейка забита сборкой — освобождаю место") }
             return SpinAction.Wait("скамейка полна, продавать нечего")
         }
@@ -141,10 +147,10 @@ object SpinPlanner {
 
         // Ничего не купить. Продаём, только если вырученного хватит на самую дешёвую карточку.
         val cheapest = cards.minOfOrNull { it.cost } ?: return SpinAction.Wait("магазин не прочитан")
-        if (spare.isNotEmpty() && e + spare.sumOf { refund(it.cost, it.stars) } >= cheapest)
+        if (spare.isNotEmpty() && e + spare.sumOf { refund(it) } >= cheapest)
             return SpinAction.Sell(spare.first().slot, if (spare.first().stars > 1) "продаю ${spare.first().stars}★ не из сборки" else "эликсир на прокрутку")
         // 2★ с поля окупает прокрутку, а на его место встанет новое войско.
-        if (!late) idle.firstOrNull { it.stars >= 2 && it.id != null && it.cost * (1 shl (it.stars - 1)) <= 6 && e + refund(it.cost, it.stars) >= cheapest }
+        if (!late) idle.firstOrNull { it.stars >= 2 && it.id != null && it.cost * (1 shl (it.stars - 1)) <= 6 && e + refund(it) >= cheapest }
             ?.let { return SpinAction.SellField(it.slot, "продаю лишнего ${it.stars}★ с поля — эликсир на прокрутку") }
         return SpinAction.Wait("эликсир кончился")
     }

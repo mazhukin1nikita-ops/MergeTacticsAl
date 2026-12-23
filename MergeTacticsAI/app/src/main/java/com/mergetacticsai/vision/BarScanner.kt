@@ -33,6 +33,44 @@ object BarScanner {
         return b > 150 && r < 120 && g in 91..209 && b - r > 80
     }
 
+    /** Цвет полоски войска соперника. */
+    fun isFoe(c: Int): Boolean {
+        val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+        return r > 165 && g < 95 && b < 110 && r - g > 100
+    }
+
+    /** Полоска соперника: центр в пикселях эталона 1080x2400 и клетка его половины (ряды 0–3), если войско ещё стоит на ней. */
+    class FoeBar(val cx: Float, val cy: Float, val cell: HexCell?)
+
+    /** Полоски соперника на поле. В «Готовься сражаться!» войска стоят на клетках, в бою ходят. */
+    fun foes(px: IntArray, w: Int, h: Int): List<FoeBar> {
+        val sx = HexMap.REF_W / w; val sy = HexMap.REF_H / h
+        val top = (850f / sy).toInt(); val bottom = (1760f / sy).toInt().coerceAtMost(h - 1); val bh = bottom - top + 1
+        val l = (95f / sx).toInt(); val r = (985f / sx).toInt()
+        val m = BooleanArray(w * bh) { i -> i % w in l..r && isFoe(px[(i / w + top) * w + i % w]) }
+        val st = IntArray(m.size); val out = ArrayList<FoeBar>()
+        for (s0 in m.indices) {
+            if (!m[s0]) continue
+            var sp = 0; st[sp++] = s0; m[s0] = false
+            var a = w; var c = 0; var t = bh; var d = 0; var n = 0
+            while (sp > 0) {
+                val q = st[--sp]; val x = q % w; val y = q / w; n++
+                if (x < a) a = x; if (x > c) c = x; if (y < t) t = y; if (y > d) d = y
+                if (x > 0 && m[q - 1]) { m[q - 1] = false; st[sp++] = q - 1 }
+                if (x < w - 1 && m[q + 1]) { m[q + 1] = false; st[sp++] = q + 1 }
+                if (y > 0 && m[q - w]) { m[q - w] = false; st[sp++] = q - w }
+                if (y < bh - 1 && m[q + w]) { m[q + w] = false; st[sp++] = q + w }
+            }
+            val bw = (c - a + 1) * sx; val hh = (d - t + 1) * sy
+            if (bw < 30f || bw > 140f || hh < 8f || hh > 36f || bw < 1.6f * hh || n * sx * sy < bw * hh * 0.35f) continue
+            val cx = (a + c + 1) / 2f * sx; val cy = ((t + d + 1) / 2f + top) * sy
+            // У раненого войска красная только левая часть полоски; для клетки берём полную ширину.
+            val mid = if (bw < 75f) a * sx + 45f else cx
+            out += FoeBar(mid, cy, locate(mid, cy, 0 until HexMap.OWN_FIRST_ROW))
+        }
+        return out
+    }
+
     /** Строки кадра высотой [h], где могут быть полоски ваших юнитов (эталон y 1200..1740; ниже — полоски скамейки). */
     fun bandRows(h: Int): IntRange {
         val sy = 2400f / h
@@ -43,9 +81,9 @@ object BarScanner {
      * Клетка под полоской. У крупных войск (Гигант, Мегарыцарь) полоска висит до 180 px над клеткой, у мелких — около 100,
      * поэтому по одной высоте ряд не определить: соседние ряды сдвинуты на пол-клетки, и помогает ещё и колонка.
      */
-    private fun locate(cx: Float, cy: Float): HexCell? {
+    private fun locate(cx: Float, cy: Float, rows: IntRange = HexMap.OWN_FIRST_ROW until HexMap.ROWS): HexCell? {
         var best: HexCell? = null; var bestCost = Float.MAX_VALUE
-        for (row in HexMap.OWN_FIRST_ROW until HexMap.ROWS) {
+        for (row in rows) {
             val dy = ROW_Y0 + ROW_DY * row - cy
             if (dy < 80f || dy > 195f) continue
             val x0 = HexMap.centerPx(HexCell(row, 0)).first

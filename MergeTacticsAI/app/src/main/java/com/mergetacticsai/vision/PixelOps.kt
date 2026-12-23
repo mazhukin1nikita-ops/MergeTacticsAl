@@ -79,6 +79,49 @@ object PixelOps {
     }
 
     /**
+     * Жёлто-зелёная сфера с эликсиром: падает на поле в начале расстановки и лежит, пока её не тронут, — часто вплотную к войску.
+     * Узнаём по светлому ядру и тёмно-зелёному ободку сверху, поэтому соседние войска не мешают.
+     */
+    fun findElixirOrb(bmp: Bitmap): Point? {
+        val x0 = (0.05f * bmp.width).toInt(); val y0 = (0.38f * bmp.height).toInt()
+        val w = (0.87f * bmp.width).toInt(); val h = (0.39f * bmp.height).toInt()
+        val px = IntArray(w * h); bmp.getPixels(px, 0, w, x0, y0, w, h)
+        val s = (bmp.width / 270).coerceAtLeast(1); val gw = w / s; val gh = h / s
+        fun at(x: Int, y: Int) = px[(y * s) * w + x * s]
+        val m = BooleanArray(gw * gh) { i ->
+            val c = at(i % gw, i / gw); val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            g > 212 && r > 185 && b in 120..212 && g - b > 38 && r - g < 14
+        }
+        val st = IntArray(m.size); val k = 270f / (bmp.width / s)
+        for (q0 in m.indices) {
+            if (!m[q0]) continue
+            var sp = 0; st[sp++] = q0; m[q0] = false
+            var a = gw; var c = 0; var t = gh; var d = 0; var n = 0
+            while (sp > 0) {
+                val q = st[--sp]; val x = q % gw; val y = q / gw; n++
+                if (x < a) a = x; if (x > c) c = x; if (y < t) t = y; if (y > d) d = y
+                for (yy in maxOf(0, y - 1)..minOf(gh - 1, y + 1)) for (xx in maxOf(0, x - 1)..minOf(gw - 1, x + 1)) {
+                    val i = yy * gw + xx
+                    if (m[i]) { m[i] = false; st[sp++] = i }
+                }
+            }
+            val bw = (c - a + 1) * k; val bh = (d - t + 1) * k
+            if (bw !in 17f..32f || bh !in 11f..30f || n * k * k < bw * bh * 0.42f || bw < bh * 0.8f) continue
+            // Ободок: над ядром трава темнее обычной.
+            val cx = (a + c) / 2; val bot = d; var dark = 0; var all = 0
+            for (dy in 19..27) for (dx in -4..4) {
+                val y = bot - (dy / k).toInt(); val x = cx + (dx / k).toInt()
+                if (y !in 0 until gh || x !in 0 until gw) continue
+                val p = at(x, y); all++
+                if (((p shr 8) and 255) in 90..172 && ((p shr 16) and 255) < ((p shr 8) and 255) - 12) dark++
+            }
+            if (all == 0 || dark < all * 0.45f) continue
+            return Point((x0 + (cx + 0.5f) * s) / bmp.width, (y0 + (bot - 11 / k) * s) / bmp.height)
+        }
+        return null
+    }
+
+    /**
      * Ищет сферу любого цвета: на поле выделяются пятна, не похожие на траву, и берётся то из них,
      * что похоже на круг размером со сферу (юниты, цифры и контуры гексов под этот критерий не подходят).
      */
