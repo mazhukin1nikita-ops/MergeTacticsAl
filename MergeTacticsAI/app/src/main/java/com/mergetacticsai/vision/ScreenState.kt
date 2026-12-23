@@ -204,8 +204,61 @@ object ScreenState {
         val red = p.d.count { r(it) > 170 && g(it) < 80 && b(it) < 90 }.toFloat() / p.d.size
         val q = grab(bmp, 0.22f, 0.50f, 0.80f, 0.512f)
         val dark = q.d.count { maxOf(r(it), g(it), b(it)) < 110 && b(it) >= g(it) - 5 }.toFloat() / q.d.size
-        return red > 0.25f && dark > 0.6f
+        return red > 0.15f && dark > 0.6f
     }
+
+    /** Знак задания над правителем пожелтел: награда ждёт, нужно нажать на него. */
+    fun questReady(bmp: Bitmap): Boolean {
+        val a = grab(bmp, 0.905f, 0.632f, 0.965f, 0.638f); val c = grab(bmp, 0.955f, 0.64f, 0.972f, 0.655f)
+        fun gold(p: Px) = p.d.count { r(it) > 170 && g(it) > 120 && b(it) < 110 }
+        return (gold(a) + gold(c)) > (a.d.size + c.d.size) * 0.48f
+    }
+    const val QUEST_X = 0.933f
+    const val QUEST_Y = 0.645f
+
+    /**
+     * Какую из двух наград брать: 0 — верхнюю, 1 — нижнюю. По цвету плашки видно ступень (синяя, оранжевая, фиолетовая), по рамке — вид.
+     * 1-я: эликсир или снаряжение, 2-я: «эликсир за слияния», затем метка, 3-я: место в команде или войско 3★. Случайный новобранец — последним.
+     */
+    fun bestReward(bmp: Bitmap): Int {
+        fun score(i: Int): Int {
+            val y = rewardY[i]
+            val icon = grab(bmp, 0.21f, y - 0.03f, 0.34f, y + 0.03f)
+            val gray = icon.d.count { val mx = maxOf(r(it), g(it), b(it)); mx in 95..190 && mx - minOf(r(it), g(it), b(it)) < 22 }
+            if (gray > icon.d.size * 0.35f) return 0
+            val plate = grab(bmp, 0.65f, y - 0.028f, 0.76f, y - 0.018f)
+            val blue = plate.d.count { b(it) > r(it) + 60 && r(it) < 110 } > plate.d.size / 2
+            val framed = rewardFramed(bmp, i)
+            return if (framed != blue) 2 else 1
+        }
+        return if (score(1) > score(0)) 1 else 0
+    }
+
+    const val ITEM_Y = 0.8475f
+    fun itemX(i: Int) = 0.241f + 0.089f * i
+
+    /** Лежит ли над магазином предмет или метка на месте [i]: сравниваем с пустым местом. */
+    fun itemAt(bmp: Bitmap, i: Int): Boolean {
+        val s = 40f / 540f
+        val p = grab(bmp, itemX(i) - s / 2, ITEM_Y - 20f / 1200f, itemX(i) + s / 2, ITEM_Y + 20f / 1200f)
+        var diff = 0
+        for (cy in 0 until 8) for (cx in 0 until 8) {
+            var sr = 0; var sg = 0; var sb = 0; var n = 0
+            for (y in cy * p.h / 8 until (cy + 1) * p.h / 8) for (x in cx * p.w / 8 until (cx + 1) * p.w / 8) { val c = p.d[y * p.w + x]; sr += r(c); sg += g(c); sb += b(c); n++ }
+            if (n == 0) return false
+            val at = (cy * 8 + cx) * 6
+            val e = EMPTY_ITEM[i].substring(at, at + 6).toInt(16)
+            if (maxOf(abs(sr / n - r(e)), abs(sg / n - g(e)), abs(sb / n - b(e))) > 45) diff++
+        }
+        return diff > 38
+    }
+
+    /** Пустые места предметов, 8x8 цветов: медиана по трём записям матчей. */
+    private val EMPTY_ITEM = arrayOf(
+        "cdbc6092843a94873d9287418b86418c8836b6af4fe5c8596f64375d4f325f51345d51365b52395a513a5e5738919350635f4d6c6b616d6b616d6b616d6b616d6a63625f555d593776727675757976767a76767a76767a757579767578746f6ba7a4b3a6a4b1a6a4b1a6a4b1a6a4b1a6a4b1a7a4b1a69eada5a2b8a4a0b9a4a1b9a29fb5a3a0b2a4a1b3a6a2b1a59fa59e91a2a498aaa699aba69dafa19eb1a3a0b3a5a0b5a59bb66863746965746965746e6a7b7e7b8e8885988887a3727cb9",
+        "e3c254e4c053e4c154dec453d5c94edccd61af9b529483439998569a96559e99589f9a55a29c4d9e97515d522e564e3c5b57345b56345b57355a56355856365d594166625468685f726d69726d69726d6a726d69726c6c736c74746d79747478a79faea79faeaaa2b1aaa2aeaaa3ada89fb1a39bb1a9a7b4a69db1a59eaea6a2aca5a2aba5a0ada29dad9f9aaea5a5bba59dada69bb2a698b5a49ab5a19eb1a09db09d9aaf9ea0b98495b3919fb09f9eaea29bab9e9bae9e9bae9c99ae9d9fb8",
+        "e1ce63e5ce56e8d159e4d158dfd358dfd358e1d258e8d1598f89529e99529d98519d98519e97519e97519e98519d98515a56415d55385d55385c5636595834595834595834575933756f74756c70756b70726a6c726d69726d6a736d6a736e6aa9a7b7aaa6baa8a4b99f99aba59dadaaa2b1aba3b2ada5b4a3a4b9a3a4b9a4a4ba9a99aca39eafa8a3b3a8a4b3a9a5b1a0a2bba0a2bba2a4bd9797ad9f9cafa29fb2a29fb2a2a0af9ea0b99fa1ba9d9fb89797ae9d9aad9f9cafa09db0a09cb3",
+    )
 
     /** Награда [i] нарисована карточкой в рамке (войско, +1 к команде), а не предметом: предмет бот надеть не умеет. */
     fun rewardFramed(bmp: Bitmap, i: Int): Boolean {

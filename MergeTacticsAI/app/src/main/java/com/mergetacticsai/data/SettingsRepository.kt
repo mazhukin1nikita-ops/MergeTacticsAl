@@ -22,12 +22,14 @@ class SettingsRepository(context: Context) {
     fun apiKey(): String = p.getString("apiKey", "") ?: ""
     fun maxPerHour(): Int = p.getInt("maxPerHour", 120)
     fun minIntervalMs(): Long = p.getLong("minIntervalMs", 6000L)
-    fun timingBuy() = p.getLong("timingBuy", 100L)
-    fun timingPlace() = p.getLong("timingPlace", 150L)
-    fun timingSell() = p.getLong("timingSell", 200L)
+    /** Прежние значения по умолчанию заменяем новыми, быстрыми; свои настройки игрока не трогаем. */
+    private fun timing(key: String, old: Long, now: Long) = p.getLong(key, now).let { if (it == old) now else it }
+    fun timingBuy() = timing("timingBuy", 100L, 40L)
+    fun timingPlace() = timing("timingPlace", 150L, 100L)
+    fun timingSell() = timing("timingSell", 200L, 60L)
     fun timingMerge() = p.getLong("timingMerge", 300L)
     fun timingVerify() = p.getLong("timingVerify", 600L)
-    fun timingLoop() = p.getLong("timingLoop", 80L)
+    fun timingLoop() = timing("timingLoop", 80L, 30L)
     fun saveTimings(buy: Long, place: Long, sell: Long, merge: Long, verify: Long, loop: Long) {
         p.edit().putLong("timingBuy", buy.coerceIn(0L, 2500L))
             .putLong("timingPlace", place.coerceIn(0L, 2500L))

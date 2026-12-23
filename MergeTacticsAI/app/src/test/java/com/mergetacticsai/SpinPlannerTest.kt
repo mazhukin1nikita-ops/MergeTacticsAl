@@ -76,8 +76,8 @@ class SpinPlannerTest {
         val shop = listOf(card(0, "a", 3, on = false), card(1, "b", 4, on = false), card(2, "c", 5, on = false))
         val field = listOf(unit(1, "x", 4), unit(2, "pekka", 3, stars = 2, build = true), unit(3, "z", 5, stars = 3))
         assertEquals(2, (SpinPlanner.cycle(shop, empty, field, 0, false) as SpinAction.SellField).cell)
-        // Перед боем 2★ на поле бережём, крутим одиночкой.
-        assertEquals(1, (SpinPlanner.cycle(shop, empty, field, 0, false, saveField = true) as SpinAction.SellField).cell)
+        // Перед боем с поля не продаём: крутим тем, что на скамейке.
+        assertNull(SpinPlanner.cycle(shop, empty, field, 0, false, saveField = true))
         // 3★ не продаём никогда.
         assertNull(SpinPlanner.cycle(shop, empty, listOf(unit(3, "z", 5, stars = 3)), 0, false))
     }

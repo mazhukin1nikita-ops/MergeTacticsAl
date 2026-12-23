@@ -72,7 +72,7 @@ object PixelOps {
                 if (y < gh - 1 && m[q + gw]) { m[q + gw] = false; st[sp++] = q + gw }
             }
             val bw = (c - a + 1) * k; val bh = (d - t + 1) * k
-            if (bw in 22f..36f && bh in 20f..36f && n > (c - a + 1) * (d - t + 1) * 0.5f)
+            if (bw in 26f..33f && bh in 24f..32f && n > (c - a + 1) * (d - t + 1) * 0.48f)
                 return Point((x0 + (a + c + 1) * s / 2f) / bmp.width, (y0 + (t + d + 1) * s / 2f) / bmp.height)
         }
         return null

@@ -1,10 +1,10 @@
 package com.mergetacticsai.strategy
 
-/** Карточка магазина глазами прокрутки. cost — цена (3, если не прочитана). */
-data class SpinCard(val index: Int, val id: String?, val cost: Int, val affordable: Boolean, val arrow: Boolean, val inBuild: Boolean)
+/** Карточка магазина глазами прокрутки. cost — цена (3, если не прочитана). prefer — брать раньше других (гоблины в начале, сборка в конце). */
+data class SpinCard(val index: Int, val id: String?, val cost: Int, val affordable: Boolean, val arrow: Boolean, val inBuild: Boolean, val prefer: Int = 0)
 
-/** Войско на скамейке. pair — такая же карточка со стрелкой лежит в магазине: продавать его нельзя. */
-data class SpinUnit(val slot: Int, val id: String?, val cost: Int, val stars: Int, val inBuild: Boolean, val pair: Boolean = false)
+/** Войско на скамейке. pair — такая же карточка со стрелкой лежит в магазине: продавать его нельзя. keep — в круге не продаём. */
+data class SpinUnit(val slot: Int, val id: String?, val cost: Int, val stars: Int, val inBuild: Boolean, val pair: Boolean = false, val keep: Boolean = false)
 
 sealed class SpinAction {
     abstract val reason: String
@@ -34,21 +34,21 @@ object SpinPlanner {
      * Круг слияний для первых раундов: сборку ещё не бережём, главное — крутить магазин. Каждая покупка без пары теряет 1 эликсир
      * (карточка продаётся на 1 дешевле), каждая с парой приносит 1–2 и двигает задание. Поэтому держим как можно больше РАЗНЫХ одиночек:
      * с ними чаще выпадает пара, — а деньги берём с готовых 2★, и со скамейки, и с поля, даже из сборки.
-     * [saveField] — раунд скоро кончится: 2★ на поле уже не продаём, пусть дерутся. null — крутить больше нечем.
+     * [deep] — можно продать двух одиночек ради одной прокрутки (с 4-го раунда). [saveField] — раунд скоро кончится: с поля больше не продаём, иначе в бой выйдем неполным составом. null — крутить больше нечем.
      */
-    fun cycle(cards: List<SpinCard>, bench: List<SpinUnit?>, field: List<SpinUnit>, elixir: Int?, room: Boolean, saveField: Boolean = false): SpinAction? {
+    fun cycle(cards: List<SpinCard>, bench: List<SpinUnit?>, field: List<SpinUnit>, elixir: Int?, room: Boolean, saveField: Boolean = false, deep: Boolean = false): SpinAction? {
         val e = elixir ?: 0
         val free = room || bench.any { it == null }
         val arrows = cards.filter { it.arrow }
-        arrows.filter { it.affordable }.maxByOrNull { it.cost }?.let { return SpinAction.Buy(it.index, "слияние") }
+        arrows.filter { it.affordable }.maxWithOrNull(compareBy({ it.prefer }, { it.cost }))?.let { return SpinAction.Buy(it.index, "слияние") }
 
         class S(val u: SpinUnit, val onField: Boolean) { val gain = refund(u.cost, u.stars) }
-        val own = bench.filterNotNull().map { S(it, false) } + field.map { S(it, true) }
+        val own = bench.filterNotNull().map { S(it, false) } + (if (saveField) emptyList() else field.map { S(it, true) })
         // 3★ не трогаем. Две одинаковые 2★ сами станут 3★, но и по отдельности 2★ — это деньги.
-        val cash = own.filter { it.u.stars == 2 && !(saveField && it.onField) }
+        val cash = own.filter { it.u.stars == 2 && !it.u.keep }
             .sortedWith(compareBy({ it.u.inBuild }, { it.onField }, { -it.gain }))
         // Одиночки: сначала лишние и те, что мешают на скамейке. Пару из магазина не продаём.
-        val singles = own.filter { it.u.stars == 1 && !it.u.pair }
+        val singles = own.filter { it.u.stars == 1 && !it.u.pair && !it.u.keep }
             .sortedWith(compareBy({ it.u.inBuild }, { it.onField }, { -it.gain }))
         fun sell(s: S, why: String) = if (s.onField) SpinAction.SellField(s.u.slot, why) else SpinAction.Sell(s.u.slot, why)
 
@@ -58,12 +58,22 @@ object SpinPlanner {
             if (all.isNotEmpty() && e + all.sumOf { it.gain } >= c.cost)
                 return sell(all.firstOrNull { e + it.gain >= c.cost } ?: all.maxByOrNull { it.gain }!!, "нужен эликсир на слияние")
         }
-        val roll = cards.filter { it.affordable && !it.arrow }.minWithOrNull(compareBy({ it.cost }, { !it.inBuild }))
+        val roll = cards.filter { it.affordable && !it.arrow }.minWithOrNull(compareBy({ -it.prefer }, { it.cost }, { !it.inBuild }))
         if (roll != null && free) return SpinAction.Buy(roll.index, "круг: ищу пару")
         val cheapest = cards.minOfOrNull { it.cost } ?: return null
         cash.firstOrNull { !free || e + it.gain >= cheapest }?.let { return sell(it, "круг: продаю 2★ — эликсир на прокрутку") }
         singles.firstOrNull { !free || e + it.gain >= cheapest }?.let { return sell(it, "круг: меняю одиночку на новую карточку") }
+        // Все три карточки дорогие, одной продажи мало: с четырьмя и более одиночками продаём две.
+        if (deep && singles.size >= 4 && e + singles[0].gain + singles[1].gain >= cheapest) return sell(singles.take(2).maxByOrNull { it.gain }!!, "круг: коплю на новую карточку")
         return null
+    }
+
+    /**
+     * Продать 2★, не дожидаясь, пока после покупки вылетят новые карточки: деньги всё равно понадобятся, а это экономит до секунды.
+     */
+    fun quickCash(bench: List<SpinUnit?>, field: List<SpinUnit>): SpinAction? {
+        bench.filterNotNull().filter { it.stars == 2 && !it.keep }.minByOrNull { it.inBuild }?.let { return SpinAction.Sell(it.slot, "круг: продаю 2★ — эликсир на прокрутку") }
+        return field.filter { it.stars == 2 && !it.keep }.minByOrNull { it.inBuild }?.let { SpinAction.SellField(it.slot, "круг: продаю 2★ — эликсир на прокрутку") }
     }
 
     /**
