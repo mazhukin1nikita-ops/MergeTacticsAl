@@ -76,6 +76,8 @@ class LocalLoop(
     private val journal: JournalWriter? = null,
     /** Статистика способов продажи с поля: по ней удалитель ставит вперёд тот, что чаще срабатывает. */
     private val sellStore: SellStore? = null,
+    /** Кадр расстановки — для сбора обучающих картинок. Картинку не сохраняет у себя: после шага она освобождается. */
+    private val onTrainingFrame: (Bitmap) -> Unit = {},
 ) {
     private companion object { const val FOREIGN = "foreign" }
     private var mergeCount = 0
@@ -526,6 +528,7 @@ class LocalLoop(
             journal?.setRound(roundNo); runCatching { onRound(roundNo) }
         }
         wasDeploy = true
+        onTrainingFrame(bmp)
         if (!perms().canControlGame) return
 
         val now = System.currentTimeMillis()
@@ -762,8 +765,13 @@ class LocalLoop(
             u != null && u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) }
         }.takeIf { it >= 0 }
         val stuckSlot = if (!benchFull) null else safePool.filterNotNull()
-            .filter { u -> !u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) } }
-            .minByOrNull { it.cost ?: 3 }?.slot
+            .filter { u -> arrowSigs.none { close(it, u.sig ?: 0L) } }
+            // Сначала вне сборки, среди них 2★ (дают больше эликсира); 2★ из сборки — в самую последнюю очередь.
+            .minWithOrNull(compareBy<BenchUnit>(
+                { CycleStrategy.inBuild(it.trait, it.troopId, build) },
+                { if (CycleStrategy.inBuild(it.trait, it.troopId, build)) it.twoStar else !it.twoStar },
+                { it.cost ?: 3 },
+            ))?.slot
         if (mergeRound != roundNo) { mergeRound = roundNo; mergeCount = 0 }
         val goblins = benchUnits.count { it?.trait == "goblin" } + board.values.count { b ->
             FieldFixer.traitOf(b.troopId) { id -> k.troops[id]?.trait } == "goblin"
@@ -773,15 +781,16 @@ class LocalLoop(
         val needGoblin = roundNo <= 1 && goblins < 2 && cards.any { it.trait == "goblin" && !it.affordable }
         val needMerge = mergeCount < 5 && cards.any { it.arrow && !it.affordable }
         val planSlot = when {
-            needGoblin -> loose.filter { it.trait != "goblin" }.maxByOrNull { it.cost ?: 3 }?.slot
+            needGoblin -> loose.filter { it.trait != "goblin" }
+                .sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
             roundNo > 1 && needMerge -> loose.sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
             else -> null
         }
-        // Скамейка забита, а из опознанных продать некого: продаём неопознанную 1★ без пары и не из сборки,
+        // Скамейка забита, а из опознанных продать некого: продаём неопознанного без пары и не из сборки (сначала 2★),
         // иначе скамейка заклинивает до конца матча.
-        val unknownSlot = if (!benchFull) null else benchUnits.filterNotNull().firstOrNull { u ->
+        val unknownSlot = if (!benchFull) null else benchUnits.filterNotNull().sortedByDescending { it.twoStar }.firstOrNull { u ->
             val sig = u.sig
-            u.troopId == null && !u.twoStar && !CycleStrategy.inBuild(u.trait, u.troopId, build) &&
+            u.troopId == null && !CycleStrategy.inBuild(u.trait, u.troopId, build) &&
                 (sig == null || (arrowSigs.none { close(it, sig) } &&
                     benchUnits.none { o -> o != null && o.slot != u.slot && o.sig?.let { close(it, sig) } == true }))
         }?.slot

@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity() {
             onRound = { adaptCtl.onRound(it) },
             journal = journalWriter,
             sellStore = com.mergetacticsai.sell.SqliteSellStore(this),
+            onTrainingFrame = com.mergetacticsai.data.DatasetCollector(this)::onFrame,
             onUnknownCard = { sig, bmp ->
                 if (pendingCards.save(sig, bmp)) Logger.log("Новая карточка сохранена — назовите её в разделе «Обучение»")
                 bmp.recycle()
