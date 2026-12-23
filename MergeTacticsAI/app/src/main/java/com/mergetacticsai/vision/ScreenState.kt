@@ -37,6 +37,12 @@ object ScreenState {
         return n.toFloat() / p.d.size
     }
 
+    /** На поле есть место: счётчик N/M ярко-белый (около 0,37 точек), у заполненного поля он серый (0). */
+    fun hasRoom(bmp: Bitmap): Boolean {
+        val p = grab(bmp, 0.398f, 0.3875f, 0.4676f, 0.4271f)
+        return p.d.count { minOf(r(it), g(it), b(it)) > 200 } > p.d.size * 0.15f
+    }
+
     fun isDeploy(bmp: Bitmap): Boolean = deployIcon(bmp) in 0.2f..0.62f
 
     /** Доля синей ткани по краю места карточки: у готовой карточки её нет, при анимации видно фон магазина. */
@@ -121,6 +127,15 @@ object ScreenState {
             if (abs(ScreenRegions.benchX[i] - c) < 0.06f) stars(bmp, q.x0, q.y0, q.y1).let { if (it > 0) out[i] = it }
         }
         return out
+    }
+
+    /** Сколько времени фазы осталось, 0..1: голубая полоса у нижнего края экрана. */
+    fun timeLeft(bmp: Bitmap): Float {
+        val p = grab(bmp, 0f, 0.990f, 1f, 0.996f)
+        val y = p.h / 2
+        var last = -1
+        for (x in 0 until p.w) { val c = p.d[y * p.w + x]; if (b(c) > 190 && g(c) > 150 && r(c) < 130) last = x }
+        return (last + 1f) / p.w
     }
 
     /** Центры двух наград в окне задания, доли экрана. */

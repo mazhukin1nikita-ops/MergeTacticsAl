@@ -69,7 +69,7 @@ val spin: Policy = { m, b, _ ->
     when (val a = SpinPlanner.decide(cards, be, m.owned(), m.elixir)) {
         is SpinAction.Buy -> if (m.buy(a.index)) 1.3f else 0f
         is SpinAction.Sell -> { m.sell(a.slot); 0.8f }
-        is SpinAction.Wait -> 0f
+        is SpinAction.Wait, is SpinAction.SellField -> 0f
     }
 }
 

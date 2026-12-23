@@ -37,5 +37,27 @@ class SpinPlannerTest {
         val a = SpinPlanner.decide(listOf(card(0, "a", 4, on = false), card(1, "y", 5, on = false), card(2, "z", 5, on = false)), empty, emptyMap(), 1)
         assertTrue(a is SpinAction.Wait)
     }
+    /** Скриншот: эликсир 2, скамейка пуста, на поле Гоблин 2★, в магазине Босс-бандит за 5 со стрелкой. Бот стоял. */
+    @Test fun sellsGoblinFromFieldForAMerge() {
+        val shop = listOf(card(0, "boss_bandit", 5, on = false, arrow = true), card(1, "giant", 4, on = false), card(2, "magic_archer", 3, on = false))
+        val field = listOf(unit(2, "royal_ghost", 3), unit(3, "goblins", 2, stars = 2), unit(4, "boss_bandit", 5, pair = true))
+        for (late in listOf(false, true))
+            assertEquals(3, (SpinPlanner.decide(shop, empty, emptyMap(), 2, field, late) as SpinAction.SellField).cell)
+    }
+    @Test fun neverTradesStrongUnitForACheapCard() {
+        val shop = listOf(card(0, "bomber", 2, on = false, build = true), card(1, "giant", 4, on = false), card(2, "y", 3, on = false))
+        assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), 1, listOf(unit(4, "boss_bandit", 5, stars = 2))) is SpinAction.Wait)
+        assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), 1, listOf(SpinUnit(4, null, 2, 2, false))) is SpinAction.Wait)
+    }
+    @Test fun neverSellsBuildFromField() {
+        val shop = listOf(card(0, "x", 2, on = false), card(1, "giant", 4, on = false), card(2, "y", 3, on = false))
+        assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), 1, listOf(unit(3, "goblins", 2, stars = 2, build = true))) is SpinAction.Wait)
+    }
+    @Test fun idleTwoStarOnFieldPaysForRolls() {
+        val shop = listOf(card(0, "x", 2, on = false), card(1, "giant", 4, on = false), card(2, "y", 3, on = false))
+        val f = listOf(unit(3, "goblins", 2, stars = 2))
+        assertEquals(3, (SpinPlanner.decide(shop, empty, emptyMap(), 1, f) as SpinAction.SellField).cell)
+        assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), 1, f, late = true) is SpinAction.Wait)
+    }
     @Test fun refundMatchesTheGame() { assertEquals(2, SpinPlanner.refund(3, 1)); assertEquals(5, SpinPlanner.refund(3, 2)) }
 }

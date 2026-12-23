@@ -94,6 +94,8 @@ class LocalLoop(
     private class PendingPlace(val slot: Int, val cell: Int, val at: Long, val unit: PlacedUnit? = null)
     private class PendingSell(val slot: Int, val at: Long, val held: Held?, val jid: Long = -1L)
     /** Лишнее войско уходит с поля на свободный слот скамейки (когда она не полная). */
+    private class PendingFieldSell(val cell: Int, val at: Long, val name: String, val jid: Long)
+
     private class PendingBoardMove(val cell: Int, val slot: Int, val at: Long, val unit: PlacedUnit)
     /** Боец сборки стоит не на своей клетке по карте — переставляем. */
     private class PendingRelocate(val from: Int, val to: Int, val at: Long, val unit: PlacedUnit)
@@ -113,6 +115,9 @@ class LocalLoop(
     private var pendingPlace: PendingPlace? = null
     private var pendingSell: PendingSell? = null
     private var pendingBoardMove: PendingBoardMove? = null
+    private var pendingFieldSell: PendingFieldSell? = null
+    /** Сколько раз не вышло продать войско с этой клетки: после трёх неудач до конца раунда её не трогаем. */
+    private val fieldSellFails = HashMap<Int, Int>()
     private var pendingRelocate: PendingRelocate? = null
     private var relocFails = 0
     private var lastRelocAt = 0L
@@ -190,6 +195,7 @@ class LocalLoop(
         memory.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null
         costTries.clear(); swapFails = 0; lastSwapAt = 0L; noVictimLogAt = 0L; boardFullHint = false; ignoreFullUntil = 0L
         tacticalMoveRound = -1
+        pendingFieldSell = null; fieldSellFails.clear()
         pendingBoardMove = null; pendingRelocate = null; relocFails = 0; lastRelocAt = 0L; relocGiveUp.clear()
         badCells.clear(); board.clear(); placeGate.reset(); pairSince.clear(); mergeTries.clear(); matchCache.clear()
         buyFails = 0; sellFails = 0; counter = null
@@ -313,6 +319,7 @@ class LocalLoop(
 
     /** Сверяем память о поле с экраном. Вспышка слияния на миг прячет полоску, поэтому забываем войско не сразу. */
     private fun syncBoard(occupied: List<Boolean>) {
+        identifyMerged()
         val now = System.currentTimeMillis()
         for (ix in board.keys.toList()) {
             if (occupied.getOrElse(ix) { false }) {
@@ -321,6 +328,19 @@ class LocalLoop(
                 val u = board.getValue(ix)
                 if (seen > 0 && seen != u.stars) board[ix] = PlacedUnit(u.troopId, seen)
             } else if (now - missingSince.getOrPut(ix) { now } > 1500) { board.remove(ix); missingSince.remove(ix) }
+        }
+    }
+
+    /** Куплена карточка со стрелкой, а пары на скамейке нет: незнакомое войско на поле, у которого прибавилась звезда, — оно и есть. */
+    private class Guess(val id: String, val before: Map<HexCell, Int>, val at: Long)
+    private var guess: Guess? = null
+
+    private fun identifyMerged() {
+        val g = guess ?: return
+        if (System.currentTimeMillis() - g.at > 3000) { guess = null; return }
+        for ((ix, c) in HexGrid.cells.withIndex()) {
+            val s = fieldNow[c.toHex()] ?: continue; val was = g.before[c.toHex()] ?: continue
+            if (ix !in board && was in 1..3 && s == was + 1) { board[ix] = PlacedUnit(g.id, s); guess = null; return }
         }
     }
 
@@ -521,9 +541,34 @@ class LocalLoop(
      * Освобождает место на поле для [bu] из сборки: лишнего (не из сборки) убирает с поля —
      * на свободный слот скамейки, а если скамейка полна, продаёт. Результат проверяется на следующих кадрах.
      */
-    private suspend fun trySwap(k: LoopKnowledge, build: Build, bu: BenchUnit, bench: BooleanArray, bmp: Bitmap, w: Int, h: Int, now: Long): Boolean {
+    private suspend fun sellFromField(ix: Int, name: String, reason: String, w: Int, h: Int): Boolean {
+        val c = HexGrid.cells[ix]
+        // Берёмся за тело войска, оно чуть выше центра клетки.
+        val x = c.x * w; val y = (c.y - 0.012f) * h
+        val tries = fieldSellFails[ix] ?: 0
+        val ok = act {
+            if (tries == 0) GestureController.drag(x, y, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, 350)
+            // Быстрое перетаскивание не сработало: сначала удерживаем, потом тянем медленнее.
+            else GestureController.holdDrag(x, y, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, 150L * tries, 400, 120)
+        }
+        if (!ok) return false
+        log("Продаю с поля «$name» (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1}): $reason")
+        val jid = journal?.log("SELL", "Продажа с поля: «$name»", reason, planDetails, "PLANNED") ?: -1L
+        pendingFieldSell = PendingFieldSell(ix, System.currentTimeMillis(), name, jid)
+        delay(Timing.sellDelayMs)
+        return true
+    }
+
+    /** Клетки с войсками, которых бот не узнал: 1★ и 2★, если это не может быть половиной пары из магазина. 3★ не трогаем. */
+    private fun strangers(occupied: List<Boolean>, arrowInShop: Boolean): List<Int> = occupied.indices.filter { ix ->
+        val s = fieldNow[HexGrid.cells[ix].toHex()] ?: 0
+        occupied[ix] && ix !in board && (fieldSellFails[ix] ?: 0) < 3 && (s == 2 || (s == 1 && !arrowInShop))
+    }
+
+    private suspend fun trySwap(k: LoopKnowledge, build: Build, bu: BenchUnit, bench: BooleanArray, bmp: Bitmap, w: Int, h: Int, now: Long, pairs: Set<String>): Boolean {
         val tid = idOf(bu.troopId, bu.trait) ?: return false
-        if (swapFails >= 3 || now - lastSwapAt < 2500) return false
+        if (swapFails >= 3 && now - lastSwapAt > 5000) swapFails = 0
+        if (swapFails >= 3 || now - lastSwapAt < 700) return false
         val occupied = occupiedCells(bmp)
         syncBoard(occupied)
         val plan = positionNow().plan
@@ -535,7 +580,11 @@ class LocalLoop(
         // Сначала те, кто заведомо не нужен сборке; если таких нет — слабее входящего по важности (прежнее правило).
         // Выбрана «сборка на 7 карт» — войска из неё с поля не убираем никогда (прежнее правило «слабее входящего» отключено).
         val strict = k.placeSel.isNotEmpty()
-        var found: FieldFixer.Victim? = FieldFixer.pickUnneeded(board, occupied, build, plan, troopTrait, costOf, badCells)
+        var found: FieldFixer.Victim? = FieldFixer.pickUnneeded(board, occupied, build, plan, troopTrait, costOf, fieldSellFails.filterValues { it >= 3 }.keys, pairs)
+        // Точно лишнего продаём сразу: и место, и эликсир. Узнанных нет — берём незнакомого.
+        val name0 = unitName(k, incoming)
+        found?.let { lastSwapAt = now; return sellFromField(it.cellIndex, unitName(k, it.unit), "место для «$name0» из сборки", w, h) }
+        strangers(occupied, pairs.isNotEmpty()).firstOrNull()?.let { lastSwapAt = now; return sellFromField(it, "незнакомое войско", "место для «$name0» из сборки", w, h) }
         if (found == null && !strict) {
             found = SwapPlanner.pickVictim(
                 board.filterValues { !FieldFixer.isPseudo(it.troopId) || FieldFixer.isUnneeded(it, build, plan, troopTrait) },
@@ -618,6 +667,7 @@ class LocalLoop(
                 badCells.clear(); placeGate.reset(); pairSince.clear(); mergeTries.clear()
                 pendingBuy = null; pendingPlace = null; pendingSell = null
                 swapFails = 0; boardFullHint = false; ignoreFullUntil = 0L
+                pendingFieldSell = null; fieldSellFails.clear()
                 pendingBoardMove = null; pendingRelocate = null; relocFails = 0; relocGiveUp.clear()
                 sellFails = 0; counter = null
             }
@@ -683,6 +733,20 @@ class LocalLoop(
             else if (now - p.at > 900) { journal?.outcome(p.jid, false, "слот не опустел за 0,9 с — продажа не подтверждена"); sellFails++; pendingSell = null }
             else return
         }
+        // Проверка продажи с поля: полоска над клеткой должна исчезнуть.
+        pendingFieldSell?.let { p ->
+            if (!occupiedCells(bmp)[p.cell]) {
+                journal?.outcome(p.jid, true, "клетка опустела — продано")
+                board.remove(p.cell); missingSince.remove(p.cell); fieldSellFails.remove(p.cell); pendingFieldSell = null
+                elixirCache = null; swapFails = 0; boardFullHint = false; placeGate.reset(); counter = null; counterAt = 0L
+                log("Продано с поля: «${p.name}»")
+            } else if (now - p.at > 1100) {
+                val n = (fieldSellFails[p.cell] ?: 0) + 1
+                fieldSellFails[p.cell] = n; pendingFieldSell = null
+                journal?.outcome(p.jid, false, "войско осталось на клетке")
+                log("«${p.name}» с поля не продалось (попытка $n из 3)")
+            } else return
+        }
         // Проверка переноса лишнего с поля на скамейку: клетка пуста, слот скамейки занят.
         pendingBoardMove?.let { p ->
             val moved = !occupiedCells(bmp)[p.cell] && bench[p.slot]
@@ -722,7 +786,7 @@ class LocalLoop(
         val stars = ScreenState.benchStars(bmp)
         val twoStar = BooleanArray(5) { stars[it] >= 2 || (stars[it] == 0 && PixelOps.benchTwoStar(bmp, it)) }
         // Белый счётчик — на поле есть место, серый — поле заполнено.
-        val boardFull = PixelOps.deployIconFraction(bmp) < 0.2f
+        val boardFull = !ScreenState.hasRoom(bmp)
         val benchUnits: List<BenchUnit?> = (0 until 5).map { i ->
             if (!bench[i]) null else BenchUnit(i, held[i]?.sig, held[i]?.cost, held[i]?.trait, held[i]?.troopId, twoStar[i])
         }
@@ -782,7 +846,7 @@ class LocalLoop(
         // Боец сборки ждёт на скамейке, а поле полное — заменяем: лишнего продаём прямо с поля, затем ставим бойца сборки.
         if (slot != null && wanted != null && wantedInBuild && now >= ignoreFullUntil) {
             val full = boardFull
-            if (full && trySwap(k, build, wanted, bench, bmp, w, h, now)) { delay(200); return }
+            if (full && trySwap(k, build, wanted, bench, bmp, w, h, now, cards.filter { it.arrow }.mapNotNull { it.troopId }.toSet())) { delay(200); return }
         }
         if (slot != null && !boardFull && placeGate.canTry()) {
             run {
@@ -883,6 +947,12 @@ class LocalLoop(
                 top.joinToString("\n") { ContextEvaluator.describe(it) }, "INFO", dedupKey = "eval")
         }
         val arrowIds = cards.filter { it.arrow }.map { it.troopId ?: repKey(it.sig) }.toSet()
+        val occNow = occupiedCells(bmp)
+        syncBoard(occNow)
+        val fieldUnits = board.filter { (ix, _) -> occNow[ix] && (fieldSellFails[ix] ?: 0) < 3 }.map { (ix, u) ->
+            val t = k.troops[u.troopId]
+            SpinUnit(ix, u.troopId, t?.cost ?: 3, u.stars, CycleStrategy.inBuild(fieldTrait(u, k), u.troopId, buildNow), u.stars == 1 && u.troopId in arrowIds)
+        } + strangers(occNow, arrowIds.isNotEmpty()).map { ix -> SpinUnit(ix, null, 2, fieldNow[HexGrid.cells[ix].toHex()] ?: 1, false) }
         val move = SpinPlanner.decide(
             cards.map { SpinCard(it.index, it.troopId ?: repKey(it.sig), it.cost ?: 3, it.affordable, it.arrow, CycleStrategy.inBuild(it.trait, it.troopId, buildNow)) },
             benchUnits.map { u -> u?.let {
@@ -890,7 +960,7 @@ class LocalLoop(
                 SpinUnit(it.slot, key, it.cost ?: 3, stars[it.slot].coerceAtLeast(if (it.twoStar) 2 else 1),
                     CycleStrategy.inBuild(it.trait, it.troopId, buildNow), !it.twoStar && key in arrowIds)
             } },
-            ownCopies, env.elixir,
+            ownCopies, env.elixir, fieldUnits, ScreenState.timeLeft(bmp) < 0.15f,
         )
         planDetails = "Эликсир: ${env.elixir ?: "не прочитан"}\nСборка: " + buildNow.troops.joinToString { k.troops[it]?.name ?: it }
         planReason = move.reason
@@ -910,6 +980,9 @@ class LocalLoop(
                 }
                 delay(Timing.sellDelayMs); return
             }
+            is SpinAction.SellField -> {
+                sellFromField(move.cell, board[move.cell]?.let { unitName(k, it) } ?: "незнакомое войско", move.reason, w, h); return
+            }
             is SpinAction.Buy -> move.index
         }
         val pc = cards[pick]
@@ -922,6 +995,7 @@ class LocalLoop(
                 planReason,
                 "Цена: ${pc.cost?.let { "$it эликсира" } ?: "не прочитана"}\nСвойство: ${pc.trait?.let { traitName(it, k) } ?: "не определено"}\nСлияние: ${pc.arrow}\n" + planDetails, "PLANNED") ?: -1L
             boughtShop = sigs
+            if (pc.arrow && pc.troopId != null && held.none { it?.troopId == pc.troopId }) guess = Guess(pc.troopId, fieldNow, System.currentTimeMillis())
             pendingBuy = PendingBuy(pick, sigs[pick], pc.cost, pc.trait, pc.troopId, System.currentTimeMillis(), jid)
         }
         delay(Timing.buyDelayMs)
