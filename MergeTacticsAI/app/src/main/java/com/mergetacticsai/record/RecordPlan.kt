@@ -8,7 +8,7 @@ class RecordPlan(
     private val idleMs: Long = 700L,
     private val burstEveryMs: Long = 250L,
 ) {
-    companion object { const val BURST_MS = 2500L }
+    companion object { const val BURST_MS = 2500L; const val SLOW_MS = 1500L }
 
     private var lastSaved = 0L
     private var burstUntil = 0L
@@ -17,8 +17,9 @@ class RecordPlan(
     fun onEvent(now: Long) { burstUntil = maxOf(burstUntil, now + BURST_MS) }
 
     /** true — кадр на момент [now] нужно сохранить (и считается сохранённым). */
-    fun shouldSave(now: Long): Boolean {
-        val gap = if (now < burstUntil) burstEveryMs else idleMs
+    fun shouldSave(now: Long, slow: Boolean = false): Boolean {
+        // В бою бот не действует: кадры реже.
+        val gap = if (slow) SLOW_MS else if (now < burstUntil) burstEveryMs else idleMs
         if (lastSaved != 0L && now - lastSaved < gap) return false
         lastSaved = now
         return true

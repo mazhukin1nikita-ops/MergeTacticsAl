@@ -129,6 +129,17 @@ object ScreenState {
         return out
     }
 
+    /** Видна ли арена: скамейка соперника вверху есть и в расстановке, и в бою, а в лобби и других приложениях её нет. */
+    fun arenaVisible(bmp: Bitmap): Boolean {
+        val p = grab(bmp, 0.287f, 0.31f, 0.843f, 0.343f)
+        var n = 0
+        for (c in p.d) {
+            val mx = maxOf(r(c), g(c), b(c)); val d = mx - minOf(r(c), g(c), b(c))
+            if (r(c) > g(c) && g(c) > b(c) && mx > 100 && d * 10 > mx * 2 && d * 100 < mx * 72) n++
+        }
+        return n > p.d.size / 5
+    }
+
     /** Сколько времени фазы осталось, 0..1: голубая полоса у нижнего края экрана. */
     fun timeLeft(bmp: Bitmap): Float {
         val p = grab(bmp, 0f, 0.990f, 1f, 0.996f)

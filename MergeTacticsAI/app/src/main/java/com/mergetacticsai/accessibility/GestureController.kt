@@ -8,18 +8,20 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
 object GestureController {
+    private fun note(text: String, ok: Boolean) = com.mergetacticsai.record.ScreenRecorder.note(text + if (ok) "" else " — система не приняла жест")
+
     fun tap(x: Float, y: Float): Boolean {
         val s = GameAccessibilityService.instance ?: return false
         val p = Path().apply { moveTo(x, y) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, Timing.TAP_MS)).build()
-        return s.dispatchGesture(g, null, null)
+        return s.dispatchGesture(g, null, null).also { note("НАЖАТИЕ ${x.toInt()},${y.toInt()}", it) }
     }
 
     fun drag(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long = Timing.dragMs): Boolean {
         val s = GameAccessibilityService.instance ?: return false
         val p = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
         val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, durationMs)).build()
-        return s.dispatchGesture(g, null, null)
+        return s.dispatchGesture(g, null, null).also { note("ПЕРЕТАСКИВАНИЕ ${x1.toInt()},${y1.toInt()} → ${x2.toInt()},${y2.toInt()} за $durationMs мс", it) }
     }
 
     /**
@@ -37,7 +39,7 @@ object GestureController {
         val drag = hold.continueStroke(move, 0, dragMs.coerceAtLeast(1), true)
         if (!dispatchStroke(s, drag)) return false
         val drop = drag.continueStroke(end, 0, dwellMs.coerceAtLeast(1), false)
-        return dispatchStroke(s, drop)
+        return dispatchStroke(s, drop).also { note("ПЕРЕТАСКИВАНИЕ с удержанием ${x1.toInt()},${y1.toInt()} → ${x2.toInt()},${y2.toInt()}", it) }
     }
 
     private suspend fun dispatchStroke(s: AccessibilityService, stroke: GestureDescription.StrokeDescription): Boolean =

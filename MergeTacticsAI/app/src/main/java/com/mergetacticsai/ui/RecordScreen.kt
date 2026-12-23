@@ -18,7 +18,7 @@ fun RecordScreen(
     var s by remember { mutableStateOf(stats()) }
     var on by remember { mutableStateOf(enabled) }
     LaunchedEffect(Unit) { while (true) { s = stats(); delay(1000) } }
-    Scaffold(topBar = { TopAppBar(title = { Text("Запись экрана") }, navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(title = { Text("Запись каток") }, navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } }) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Card(Modifier.fillMaxWidth()) {
@@ -27,8 +27,8 @@ fun RecordScreen(
                             Text("Записывать, пока бот работает", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                             Switch(checked = on, onCheckedChange = { on = it; onToggle(it) })
                         }
-                        Text("Это не видео, а кадры экрана (пишутся только пока бот запущен и включён захват экрана) и хронология действий бота: что он купил, поставил, продал и почему. Кадры пишутся чаще сразу после действий. Хранятся последние 300 кадров.", style = MaterialTheme.typography.bodySmall)
-                        Text("Сохранено кадров: ${s.first}, событий: ${s.second}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Каждая катка записывается сама, от начала до конца, пока бот работает: кадры экрана и всё, что бот видел, решил и куда нажал. После матча архив появляется в «Загрузки/MergeTacticsBot». Хранятся 10 последних.", style = MaterialTheme.typography.bodySmall)
+                        Text(if (s.first > 0) "Идёт запись: кадров ${s.first}, событий ${s.second}" else "Сейчас запись не идёт", style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
@@ -36,15 +36,15 @@ fun RecordScreen(
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onShare, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (busy) "Собираю архив…" else "Отправить запись")
+                            Text(if (busy) "Собираю архив…" else "Отправить последнюю катку")
                         }
-                        OutlinedButton(onClick = onClear, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Очистить запись") }
+                        OutlinedButton(onClick = onClear, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Удалить все записи") }
                         if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
             item {
-                Text("Запись видит весь экран, включая уведомления поверх игры, и лежит только на телефоне, пока вы сами её не отправите. После разбора нажмите «Очистить запись».", style = MaterialTheme.typography.labelSmall)
+                Text("Пишется только сам матч, но уведомления поверх игры тоже попадут в кадр. Записи лежат только на телефоне, пока вы сами их не отправите.", style = MaterialTheme.typography.labelSmall)
             }
         }
     }

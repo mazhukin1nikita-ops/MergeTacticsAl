@@ -1,177 +1,208 @@
 package com.mergetacticsai.record
 
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
-import java.io.BufferedWriter
+import android.provider.MediaStore
+import com.mergetacticsai.util.Logger
+import com.mergetacticsai.vision.ScreenState
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.FileWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * Внутренняя запись экрана: не видео, а последовательность кадров (JPEG) и хронология событий бота.
- * Кадры берутся из того же захвата, что и для распознавания, поэтому записать можно только то, что бот видит, пока работает.
- * Хранится не больше [MAX_FRAMES] последних кадров в приватной папке приложения; наружу уходит только когда вы сами
- * нажмёте «Отправить запись». Запись видит весь экран, включая уведомления поверх игры.
+ * Запись каток. Каждый матч пишется целиком: кадры экрана (JPEG) и хронология — что бот видел, решил и куда нажал.
+ * Матч начинается и заканчивается сам, по арене на экране: лобби и другие приложения в запись не попадают.
+ * Готовый архив сохраняется в «Загрузки/MergeTacticsBot», хранится [KEEP] последних. Уведомления поверх игры в кадр попадают.
  */
 object ScreenRecorder {
-    const val MAX_FRAMES = 300
-    private const val JPEG_QUALITY = 50
-    private const val MAX_TIMELINE_BYTES = 1_500_000L
+    const val FOLDER = "MergeTacticsBot"
+    const val KEEP = 10
+    private const val JPEG_QUALITY = 34
+    /** Чем больше записано, тем реже кадры: архив остаётся до ~25 МБ, а конец длинного матча всё равно попадает в запись. */
+    private const val STEP_BYTES = 6_000_000L
+    private const val HARD_BYTES = 40_000_000L
+    /** Арены нет столько времени — матч закончился. */
+    private const val GONE_MS = 5000L
     private const val PREFS = "mt_record"
 
     @Volatile var enabled: Boolean = true
         private set
+    /** Что ещё положить в архив (имя → текст): журнал, настройки. */
+    @Volatile var extra: () -> Map<String, String> = { emptyMap() }
 
-    private var dir: File? = null
-    private var appContext: Context? = null
-    private val plan = RecordPlan()
+    private class Session(val dir: File, val startedAt: Long) {
+        val plan = RecordPlan(800L, 400L)
+        @Volatile var frames = 0
+        @Volatile var bytes = 0L
+        @Volatile var last = "-"
+        @Volatile var events = 0
+        var lastArena = startedAt
+        var skipped = 0
+    }
+
+    private var root: File? = null
+    private var app: Context? = null
+    @Volatile private var cur: Session? = null
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "mt-recorder").apply { isDaemon = true } }
     private val pending = AtomicInteger(0)
-    private val frames = ArrayDeque<String>()
-    private var nextIndex = 1
-    @Volatile private var lastFrame = ""
-    @Volatile private var eventCount = 0
-    private var timeline: BufferedWriter? = null
+    private var checkedAt = 0L
+    private var arena = false
+    private var deploy = true
 
     @Synchronized fun init(ctx: Context) {
-        if (dir != null) return
-        appContext = ctx.applicationContext
-        val d = File(ctx.filesDir, "record").apply { mkdirs() }
-        dir = d
-        enabled = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)
-        val names = d.list()?.toList().orEmpty()
-        val sorted = names.mapNotNull { n -> RecordNames.indexOf(n)?.let { it to n } }.sortedBy { it.first }
-        sorted.forEach { frames.addLast(it.second) }
-        nextIndex = (sorted.lastOrNull()?.first ?: 0) + 1
-        lastFrame = sorted.lastOrNull()?.second.orEmpty()
-        eventCount = File(d, "timeline.txt").takeIf { it.exists() }?.useLines { it.count() } ?: 0
+        if (root != null) return
+        val a = ctx.applicationContext
+        app = a
+        val r = File(a.filesDir, "record").apply { mkdirs() }
+        root = r
+        enabled = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("enabled", true)
+        Logger.sink = { event(it) }
+        exec.execute {
+            // Приложение закрыли посреди матча — сохраняем то, что успело записаться.
+            r.listFiles().orEmpty().forEach { f ->
+                if (f.isDirectory && f != cur?.dir) { if (f.list().orEmpty().count { it.endsWith(".jpg") } >= 10) pack(f); f.deleteRecursively() }
+                else if (f.isFile) f.delete()
+            }
+        }
     }
 
     fun setEnabled(on: Boolean) {
+        if (!on) finish()
         enabled = on
-        appContext?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean("enabled", on)?.apply()
-        event(if (on) "Запись экрана включена" else "Запись экрана выключена")
+        app?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean("enabled", on)?.apply()
     }
 
-    private fun clock(now: Long, forFile: Boolean): String =
-        SimpleDateFormat(if (forFile) "HH-mm-ss-SSS" else "yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(now))
+    private fun clock(t: Long, pattern: String): String = SimpleDateFormat(pattern, Locale.US).format(Date(t))
 
-    /** Вызывается циклом бота на каждом кадре. Тяжёлая работа — в фоне; при задержке кадры пропускаются, цикл не тормозит. */
+    /** Вызывается циклом бота на каждом кадре. Сжатие и запись — в фоне; если не успеваем, кадр пропускается. */
     fun onFrame(bmp: Bitmap, now: Long = System.currentTimeMillis()) {
-        val d = dir ?: return
-        if (!enabled || !plan.shouldSave(now)) return
+        val r = root ?: return
+        if (!enabled) return
+        if (now - checkedAt > 300) { checkedAt = now; arena = ScreenState.arenaVisible(bmp); deploy = ScreenState.isDeploy(bmp) || ScreenState.rewardOpen(bmp) }
+        var s = cur
+        if (!arena) { if (s != null && now - s.lastArena > GONE_MS) finish(); return }
+        if (s == null) {
+            s = Session(File(r, clock(now, "yyyyMMdd_HHmmss")).apply { mkdirs() }, now)
+            cur = s
+            event("Матч начался")
+        }
+        s.lastArena = now
+        if (s.bytes > HARD_BYTES || !s.plan.shouldSave(now, slow = !deploy)) return
+        // До 12 МБ пишем всё, дальше каждый 2-й, 3-й, 4-й… кадр.
+        val every = (s.bytes / STEP_BYTES).toInt().coerceAtLeast(1)
+        if (++s.skipped < every) return
+        s.skipped = 0
         if (pending.get() >= 3) return
         val copy = runCatching { bmp.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return
         pending.incrementAndGet()
         exec.execute {
             try {
-                val idx = synchronized(this) { nextIndex++ }
-                val name = RecordNames.frame(idx, clock(now, true))
-                FileOutputStream(File(d, name)).use { copy.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
-                lastFrame = name
-                val drop = synchronized(this) {
-                    frames.addLast(name)
-                    RecordNames.toDelete(frames.toList(), MAX_FRAMES).also { del -> frames.removeAll(del.toSet()) }
-                }
-                drop.forEach { File(d, it).delete() }
+                val name = RecordNames.frame(++s.frames, clock(now, "HH-mm-ss-SSS"))
+                val f = File(s.dir, name)
+                FileOutputStream(f).use { copy.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+                s.bytes += f.length(); s.last = name
             } catch (_: Throwable) {
-            } finally {
-                copy.recycle(); pending.decrementAndGet()
-            }
+            } finally { copy.recycle(); pending.decrementAndGet() }
         }
     }
 
-    /** Строка хронологии: время, ближайший сохранённый кадр и текст. Включает частую запись кадров на пару секунд. */
-    fun event(text: String, now: Long = System.currentTimeMillis()) {
-        val d = dir ?: return
-        if (!enabled) return
-        plan.onEvent(now)
-        val frame = lastFrame
-        eventCount++
+    /** Событие: строка хронологии и более частые кадры в ближайшие секунды. */
+    fun event(text: String, now: Long = System.currentTimeMillis()) { cur?.plan?.onEvent(now); note(text, now) }
+
+    /** Подробность (что видно на экране, координаты жеста): только строка, кадры чаще не становятся. */
+    fun note(text: String, now: Long = System.currentTimeMillis()) {
+        val s = cur ?: return
+        s.events++
         exec.execute {
-            try {
-                val f = File(d, "timeline.txt")
-                if (f.exists() && f.length() > MAX_TIMELINE_BYTES) {
-                    val keep = f.readLines().takeLast(5000 / 2)
-                    timeline?.close(); timeline = null
-                    f.writeText(keep.joinToString("\n") + "\n")
-                }
-                val w = timeline ?: BufferedWriter(FileWriter(f, true)).also { timeline = it }
-                w.write("[" + clock(now, false) + "] " + (if (frame.isEmpty()) "-" else frame) + " | " + text.replace('\n', ' '))
-                w.newLine(); w.flush()
-            } catch (_: Throwable) {
-                timeline = null
-            }
+            runCatching { File(s.dir, "timeline.txt").appendText("[" + clock(now, "HH:mm:ss.SSS") + "] " + s.last + " | " + text.replace('\n', ' ') + "\n") }
         }
     }
 
-    /** Сколько кадров и событий сейчас записано. */
-    fun stats(): Pair<Int, Int> = synchronized(this) { frames.size } to eventCount
+    /** Закрывает текущую запись и сохраняет архив. */
+    fun finish() {
+        val s = synchronized(this) { cur.also { cur = null } } ?: return
+        exec.execute {
+            if (s.frames >= 10) pack(s.dir)
+            s.dir.deleteRecursively()
+        }
+    }
 
-    /** Удаляет все кадры и хронологию. */
+    /** Кадров и событий в текущем матче. */
+    fun stats(): Pair<Int, Int> = (cur?.frames ?: 0) to (cur?.events ?: 0)
+
+    private fun shareDir(): File? = app?.let { File(it.cacheDir, "share").apply { mkdirs() } }
+
+    /** Последняя готовая катка; если матч идёт, сохраняется его начало. Вызывать не из главного потока. */
+    fun latest(): File? {
+        finish()
+        return runCatching { exec.submit {}.get(); shareDir()?.listFiles()?.filter { it.name.endsWith(".zip") }?.maxByOrNull { it.lastModified() } }.getOrNull()
+    }
+
+    /** Удаляет текущую запись и все сохранённые архивы. */
     fun clear() {
-        val d = dir ?: return
-        plan.reset()
-        exec.execute {
-            try {
-                timeline?.close(); timeline = null
-                d.listFiles()?.forEach { it.delete() }
-            } catch (_: Throwable) {}
-            synchronized(this) { frames.clear(); nextIndex = 1 }
-            lastFrame = ""; eventCount = 0
-        }
+        val s = synchronized(this) { cur.also { cur = null } }
+        exec.execute { s?.dir?.deleteRecursively(); shareDir()?.listFiles()?.forEach { it.delete() }; runCatching { prune(0) } }
     }
 
-    /**
-     * Собирает архив: кадры, хронология (timeline.txt), описание (info.txt) и дополнительные файлы [extra] (имя → текст).
-     * Вызывать не из главного потока. null — записывать нечего или ошибка.
-     */
-    fun export(extra: Map<String, String>, info: List<String>): File? {
-        val d = dir ?: return null
-        val ctx = appContext ?: return null
-        return try {
-            exec.submit {}.get() // дождаться записанных кадров и событий
-            timeline?.flush()
-            val names = d.list()?.toList().orEmpty()
-            val framesSorted = names.mapNotNull { n -> RecordNames.indexOf(n)?.let { it to n } }.sortedBy { it.first }.map { it.second }
-            if (framesSorted.isEmpty() && !File(d, "timeline.txt").exists()) return null
-            val out = File(ctx.cacheDir, "share").apply { mkdirs() }
+    private fun pack(dir: File) {
+        try {
+            val frames = dir.list().orEmpty().filter { RecordNames.indexOf(it) != null }.sortedBy { RecordNames.indexOf(it) }
+            val out = shareDir() ?: return
             out.listFiles()?.forEach { it.delete() }
-            val zip = File(out, "mt_record_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".zip")
+            val zip = File(out, "match_${dir.name}.zip")
             ZipOutputStream(FileOutputStream(zip)).use { z ->
-                z.setLevel(0)
-                val head = buildString {
-                    appendLine("Запись экрана Merge Tactics AI")
-                    appendLine("Экспорт: " + clock(System.currentTimeMillis(), false))
-                    appendLine("Телефон: " + Build.MANUFACTURER + " " + Build.MODEL + ", Android " + Build.VERSION.RELEASE)
-                    appendLine("Кадров: ${framesSorted.size} (JPEG, половина размера экрана), событий: $eventCount")
-                    appendLine("Имя кадра: f_<номер>_<часы-минуты-секунды-мс>.jpg; в timeline.txt у каждой строки указан ближайший кадр.")
-                    info.forEach { appendLine(it) }
-                }
-                put(z, "info.txt", head.toByteArray())
-                File(d, "timeline.txt").takeIf { it.exists() }?.let { put(z, "timeline.txt", it.readBytes()) }
-                extra.forEach { (n, t) -> put(z, n, t.toByteArray()) }
-                for (n in framesSorted) put(z, "frames/$n", File(d, n).readBytes())
+                val info = "Катка Merge Tactics AI, начало ${dir.name}\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n" +
+                    "Кадров: ${frames.size}. В timeline.txt у каждой строки указан последний сохранённый кадр.\n"
+                put(z, "info.txt", info.toByteArray())
+                File(dir, "timeline.txt").takeIf { it.exists() }?.let { put(z, "timeline.txt", it.readBytes()) }
+                runCatching { extra() }.getOrDefault(emptyMap()).forEach { (n, t) -> put(z, n, t.toByteArray()) }
+                for (n in frames) put(z, "frames/$n", File(dir, n).readBytes())
             }
-            zip
-        } catch (_: Throwable) { null }
+            save(zip)
+            Logger.log("Катка записана: Загрузки/$FOLDER/${zip.name} (${zip.length() / 1_000_000} МБ)")
+            runCatching { prune(KEEP) }
+        } catch (e: Throwable) { Logger.log("Не удалось сохранить запись катки: ${e.message}") }
+    }
+
+    private fun save(zip: File) {
+        val cr = app!!.contentResolver
+        val v = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, zip.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/$FOLDER")
+        }
+        val uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: error("нет доступа к Загрузкам")
+        (cr.openOutputStream(uri) ?: error("файл не открылся")).use { o -> FileInputStream(zip).use { it.copyTo(o) } }
+    }
+
+    /** Оставляет [keep] последних архивов в Загрузках (приложение видит и удаляет только свои файлы). */
+    private fun prune(keep: Int) {
+        val cr = app?.contentResolver ?: return
+        val old = ArrayList<Long>()
+        cr.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID),
+            MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
+            arrayOf("%$FOLDER%", "match_%"), MediaStore.MediaColumns.DATE_ADDED + " DESC",
+        )?.use { c -> while (c.moveToNext()) old += c.getLong(0) }
+        old.drop(keep).forEach { cr.delete(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, it), null, null) }
     }
 
     private fun put(z: ZipOutputStream, name: String, bytes: ByteArray) {
         val e = ZipEntry(name)
-        e.method = ZipEntry.STORED
-        e.size = bytes.size.toLong()
-        e.compressedSize = bytes.size.toLong()
-        val crc = java.util.zip.CRC32().apply { update(bytes) }
-        e.crc = crc.value
+        if (name.endsWith(".jpg")) {
+            e.method = ZipEntry.STORED; e.size = bytes.size.toLong(); e.compressedSize = e.size; e.crc = CRC32().apply { update(bytes) }.value
+        }
         z.putNextEntry(e); z.write(bytes); z.closeEntry()
     }
 }

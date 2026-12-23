@@ -298,6 +298,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.mergetacticsai.record.ScreenRecorder.init(this)
+        com.mergetacticsai.record.ScreenRecorder.extra = { recordExtra() }
         com.mergetacticsai.util.FaultLog.init(this)
         com.mergetacticsai.util.FaultSim.reset()
         recOn = com.mergetacticsai.record.ScreenRecorder.enabled
@@ -480,23 +481,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Собирает архив записи (кадры, хронология, журнал решений, лог) и открывает системное окно «Отправить». */
+    /** Журнал решений и настройки: кладутся в архив каждой катки. */
+    private fun recordExtra(): Map<String, String> {
+        val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+        val journalText = runCatching {
+            journalDb.recent(400).asReversed().joinToString("\n\n") { e ->
+                fmt.format(java.util.Date(e.at)) + " [" + e.kind + "/" + e.status + "] " + (e.round?.let { "раунд $it " } ?: "") + e.title +
+                    "\nПричина: " + e.reason + (if (e.outcome.isNotEmpty()) "\nИтог: " + e.outcome else "") + (if (e.details.isNotEmpty()) "\n" + e.details else "")
+            }
+        }.getOrDefault("")
+        val (w, h) = screenSize()
+        val settings = "Версия: ${versionName()}\nЭкран: ${w}x$h\nПравитель: $rulerSel\nСвойства: $traitSel\nСвои карты: $placeSel\nМодификаторы: $modSel\nСтрого: $strictTraits"
+        return mapOf("journal.txt" to journalText, "settings.txt" to settings)
+    }
+
+    /** Открывает окно «Отправить» с последней записанной каткой. */
     private fun shareRecord() {
         if (recBusy) return
         recBusy = true; recNote = ""
         scope.launch {
-            val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
-            val journalText = runCatching {
-                journalDb.recent(500).asReversed().joinToString("\n\n") { e ->
-                    fmt.format(java.util.Date(e.at)) + " [" + e.kind + "/" + e.status + "] " + (e.round?.let { "раунд $it " } ?: "") + e.title +
-                        "\nПричина: " + e.reason + (if (e.outcome.isNotEmpty()) "\nИтог: " + e.outcome else "") + (if (e.details.isNotEmpty()) "\n" + e.details else "")
-                }
-            }.getOrDefault("")
-            val extra = mapOf("journal.txt" to journalText, "log.txt" to Logger.text())
-            val zip = runCatching { com.mergetacticsai.record.ScreenRecorder.export(extra, listOf("Версия: " + versionName())) }.getOrNull()
+            val zip = com.mergetacticsai.record.ScreenRecorder.latest()
             withContext(Dispatchers.Main) {
                 recBusy = false
-                if (zip == null) { recNote = "Не удалось собрать архив или записывать нечего. Запустите бота и дайте ему поработать."; return@withContext }
+                if (zip == null) { recNote = "Записанных каток пока нет. Запустите бота и сыграйте матч."; return@withContext }
                 try {
                     val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, packageName + ".fileprovider", zip)
                     val send = Intent(Intent.ACTION_SEND).apply {

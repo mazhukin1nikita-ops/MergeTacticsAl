@@ -146,6 +146,8 @@ class LocalLoop(
     private var lastDebug = 0L
     private var wasDeploy = false
     private var deployFrames = 0
+    private var arenaAt = 0L
+    private var lastSeen = ""
     private var lastDeployAt = 0L
     private var prevBench = BooleanArray(5)
     private val held = arrayOfNulls<Held>(5)
@@ -188,7 +190,7 @@ class LocalLoop(
     private var lastFaultMsg = ""
     private var lastFaultAt = 0L
 
-    fun stop() { job?.cancel(); job = null }
+    fun stop() { job?.cancel(); job = null; runCatching { com.mergetacticsai.record.ScreenRecorder.finish() } }
 
     fun start(scope: CoroutineScope) {
         stop()
@@ -646,6 +648,12 @@ class LocalLoop(
         val inMatch = (0 until 5).count { PixelOps.woodFraction(bmp, it) >= 0.15f } >= 4
         if (_info.value.inMatch != inMatch) _info.value = _info.value.copy(inMatch = inMatch)
         val nowMatch = System.currentTimeMillis()
+        // Арены нет несколько секунд — матч закончился, следующий начинаем с чистого листа.
+        if (inMatch || ScreenState.arenaVisible(bmp)) arenaAt = nowMatch
+        else if (roundNo != 0 && nowMatch - arenaAt > 4000) {
+            log("Матч закончился"); roundNo = 0; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
+            board.clear(); held.fill(null); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; lastRoundAt = 0L
+        }
         if (!inMatch) {
             // Во время боя скамейка скрыта, и «не в матче» мигает каждый раунд. Новый матч — только после 100 с без матча.
             if (roundNo != 0 && lastInMatchAt != 0L && nowMatch - lastInMatchAt > 100_000) { roundNo = 0; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null; board.clear() }
@@ -964,6 +972,13 @@ class LocalLoop(
         )
         planDetails = "Эликсир: ${env.elixir ?: "не прочитан"}\nСборка: " + buildNow.troops.joinToString { k.troops[it]?.name ?: it }
         planReason = move.reason
+        // Для разбора записи: что бот видел в момент решения.
+        val seen = "ВИЖУ р$roundNo эликсир=${env.elixir ?: "?"} время=${"%.2f".format(ScreenState.timeLeft(bmp))} поле=${if (boardFull) "полное" else "есть место"} | магазин: " +
+            cards.joinToString(", ") { "${it.troopId ?: "?"}${it.cost ?: ""}${if (it.affordable) "+" else "-"}${if (it.arrow) "↑" else ""}" } +
+            " | скамейка: " + (0 until 5).joinToString(", ") { i -> if (!bench[i]) "·" else (held[i]?.troopId ?: "?") + "*".repeat(stars[i]) } +
+            " | поле: " + occNow.indices.filter { occNow[it] }.joinToString(", ") { ix -> "${HexMap.label(HexGrid.cells[ix].toHex())}=${board[ix]?.troopId ?: "?"}" + "*".repeat(fieldNow[HexGrid.cells[ix].toHex()] ?: 0) } +
+            " | сборка: " + buildNow.troops.joinToString(",") + " → " + move
+        if (seen != lastSeen) { lastSeen = seen; com.mergetacticsai.record.ScreenRecorder.note(seen) }
         val pick = when (move) {
             is SpinAction.Wait -> {
                 if (move.reason != lastPlan || now - lastPlanAt > 10000) { lastPlan = move.reason; lastPlanAt = now; log("Прокрутка: ${move.reason}") }
