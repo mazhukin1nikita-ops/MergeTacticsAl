@@ -129,8 +129,47 @@ object ScreenState {
         return out
     }
 
-    /** Видна ли арена: скамейка соперника вверху есть и в расстановке, и в бою, а в лобби и других приложениях её нет. */
-    fun arenaVisible(bmp: Bitmap): Boolean {
+    /** В каких слотах скамейки стоит войско: над каждым в расстановке висит синяя полоска здоровья. */
+    fun benchBars(bmp: Bitmap): BooleanArray {
+        val out = BooleanArray(5)
+        for (q in bars(bmp, 1735f, 1850f)) {
+            val c = (q.x0 + q.x1) / 2f / bmp.width - 0.018f
+            val i = (0 until 5).minByOrNull { abs(ScreenRegions.benchX[it] - c) }!!
+            if (abs(ScreenRegions.benchX[i] - c) < 0.06f) out[i] = true
+        }
+        return out
+    }
+
+    /**
+     * Занятые слоты скамейки. Слот без дерева ещё не значит войско: модификаторы раунда («Скамейка Пандоры», «Эхо-скамейка»)
+     * подсвечивают пустой правый слот синим, а при покупке над скамейкой пролетает золотая вспышка.
+     */
+    fun benchOccupied(bmp: Bitmap): BooleanArray {
+        val bar = benchBars(bmp)
+        return BooleanArray(5) { bar[it] && PixelOps.woodFraction(bmp, it) < 0.9f }
+    }
+
+    /** Слот подсвечен модификатором: синяя плитка вместо дерева. */
+    fun glowSlot(bmp: Bitmap, slot: Int): Boolean {
+        val cx = ScreenRegions.benchX[slot]
+        val p = grab(bmp, cx - 0.0519f, 0.7854f, cx + 0.0519f, 0.8188f)
+        return p.d.count { b(it) > 115 && b(it) > r(it) && b(it) - g(it) > 20 } > p.d.size * 0.4f
+    }
+
+    /** Наша скамейка на экране: дерево хотя бы в трёх слотах, подсвеченный слот тоже считается. */
+    fun ownBench(bmp: Bitmap, need: Int): Boolean {
+        var wood = 0; var glow = 0
+        for (i in 0 until 5) if (PixelOps.woodFraction(bmp, i) >= 0.15f) wood++ else if (glowSlot(bmp, i)) glow++
+        return wood >= 3 && wood + glow >= need
+    }
+
+    /**
+     * Видна ли арена. Скамейку соперника в бою закрывает дым, поэтому смотрим и на свою: иначе бой принимался за конец матча,
+     * и запись одной катки рвалась на части.
+     */
+    fun arenaVisible(bmp: Bitmap): Boolean = enemyBench(bmp) || ownBench(bmp, 3)
+
+    private fun enemyBench(bmp: Bitmap): Boolean {
         val p = grab(bmp, 0.287f, 0.31f, 0.843f, 0.343f)
         var n = 0
         for (c in p.d) {

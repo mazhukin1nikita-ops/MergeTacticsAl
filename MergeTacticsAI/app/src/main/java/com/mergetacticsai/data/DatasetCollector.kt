@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import com.mergetacticsai.util.Logger
 import com.mergetacticsai.vision.PixelOps
 import com.mergetacticsai.vision.ScreenRegions
+import com.mergetacticsai.vision.ScreenState
 
 /**
  * Собирает картинки для обучения нейросети: карточки магазина и занятые слоты скамейки.
@@ -24,7 +25,8 @@ class DatasetCollector(context: Context) {
         lastAt = now
         runCatching {
             for (i in 0 until 3) keep("shop", PixelOps.cardCrop(bmp, i))
-            for (i in 0 until 5) if (PixelOps.woodFraction(bmp, i) < 0.9f) keep("bench", benchCrop(bmp, i))
+            val busy = ScreenState.benchOccupied(bmp)
+            for (i in 0 until 5) if (busy[i]) keep("bench", benchCrop(bmp, i))
         }.onFailure { Logger.log("Сбор картинок: ${it.message}") }
     }
 

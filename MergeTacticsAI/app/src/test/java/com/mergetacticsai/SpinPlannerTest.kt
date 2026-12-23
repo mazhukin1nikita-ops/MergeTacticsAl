@@ -59,5 +59,12 @@ class SpinPlannerTest {
         assertEquals(3, (SpinPlanner.decide(shop, empty, emptyMap(), 1, f) as SpinAction.SellField).cell)
         assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), 1, f, late = true) is SpinAction.Wait)
     }
+    /** Скамейка и поле без лишних, а карточка со стрелкой пока не продаётся: раньше здесь был сбой, и бот стоял до конца раунда. */
+    @Test fun emptyBenchWithBlockedMergeDoesNotCrash() {
+        val shop = listOf(card(0, "a", 2, on = false, arrow = true), card(1, "b", 4, on = false), card(2, "c", 3, on = false))
+        assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), 2) is SpinAction.Wait)
+        assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), null) is SpinAction.Wait)
+        assertEquals(1, (SpinPlanner.decide(shop.map { if (it.index == 1) it.copy(affordable = true) else it }, empty, emptyMap(), 6) as SpinAction.Buy).index)
+    }
     @Test fun refundMatchesTheGame() { assertEquals(2, SpinPlanner.refund(3, 1)); assertEquals(5, SpinPlanner.refund(3, 2)) }
 }

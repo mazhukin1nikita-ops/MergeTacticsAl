@@ -52,7 +52,7 @@ object SpinPlanner {
         // На слияние не хватает: продаём со скамейки (сначала лишних, затем сборку), если этого хватит за одну-две продажи.
         val any = spare + bench.filterNotNull().filter { it.inBuild && !it.pair }.sortedWith(compareByDescending<SpinUnit> { it.stars }.thenByDescending { it.cost })
         cards.filter { it.arrow }.minByOrNull { it.cost - (if (it.inBuild) 2 else 0) }?.let { c ->
-            if (e + any.take(2).sumOf { refund(it.cost, it.stars) } >= c.cost)
+            if (any.isNotEmpty() && e + any.take(2).sumOf { refund(it.cost, it.stars) } >= c.cost)
                 return SpinAction.Sell(any.first().slot, "нужен эликсир на слияние")
         }
         // Со скамейки не хватает — добираем с поля. Войско должно окупиться: слитое сильнее проданного или нужно сборке.
