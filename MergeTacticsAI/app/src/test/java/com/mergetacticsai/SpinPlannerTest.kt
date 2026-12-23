@@ -1,0 +1,41 @@
+package com.mergetacticsai
+
+import com.mergetacticsai.strategy.SpinAction
+import com.mergetacticsai.strategy.SpinCard
+import com.mergetacticsai.strategy.SpinPlanner
+import com.mergetacticsai.strategy.SpinUnit
+import org.junit.Assert.*
+import org.junit.Test
+
+class SpinPlannerTest {
+    private fun card(i: Int, id: String, cost: Int, on: Boolean = true, arrow: Boolean = false, build: Boolean = false) = SpinCard(i, id, cost, on, arrow, build)
+    private fun unit(s: Int, id: String, cost: Int, stars: Int = 1, build: Boolean = false, pair: Boolean = false) = SpinUnit(s, id, cost, stars, build, pair)
+    private val empty = List<SpinUnit?>(5) { null }
+
+    @Test fun mergeComesFirst() {
+        val a = SpinPlanner.decide(listOf(card(0, "a", 2), card(1, "b", 5, build = true), card(2, "c", 4, arrow = true)), empty, emptyMap(), 9)
+        assertEquals(2, (a as SpinAction.Buy).index)
+    }
+    @Test fun buildBeforeRoll() {
+        val a = SpinPlanner.decide(listOf(card(0, "a", 2), card(1, "b", 5, build = true), card(2, "c", 4)), empty, emptyMap(), 9)
+        assertEquals(1, (a as SpinAction.Buy).index)
+    }
+    @Test fun rollsWithCheapestCard() {
+        val a = SpinPlanner.decide(listOf(card(0, "a", 4), card(1, "b", 2), card(2, "c", 3)), empty, emptyMap(), 9)
+        assertEquals(1, (a as SpinAction.Buy).index)
+    }
+    @Test fun fullBenchSellsTwoStarOutsideBuildFirst() {
+        val bench = listOf(unit(0, "a", 5), unit(1, "b", 2, stars = 2), unit(2, "c", 3), unit(3, "d", 4, stars = 2, build = true), unit(4, "e", 2))
+        assertEquals(1, (SpinPlanner.decide(listOf(card(0, "x", 2), card(1, "y", 3), card(2, "z", 3)), bench, emptyMap(), 9) as SpinAction.Sell).slot)
+    }
+    @Test fun neverSellsTheHalfOfAPair() {
+        val bench = listOf(unit(0, "a", 4, pair = true), unit(1, "b", 3), null, null, null)
+        val a = SpinPlanner.decide(listOf(card(0, "a", 4, on = false, arrow = true), card(1, "y", 5, on = false), card(2, "z", 5, on = false)), bench, emptyMap(), 2)
+        assertEquals(1, (a as SpinAction.Sell).slot)
+    }
+    @Test fun waitsOnlyWhenNothingHelps() {
+        val a = SpinPlanner.decide(listOf(card(0, "a", 4, on = false), card(1, "y", 5, on = false), card(2, "z", 5, on = false)), empty, emptyMap(), 1)
+        assertTrue(a is SpinAction.Wait)
+    }
+    @Test fun refundMatchesTheGame() { assertEquals(2, SpinPlanner.refund(3, 1)); assertEquals(5, SpinPlanner.refund(3, 2)) }
+}

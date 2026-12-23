@@ -37,6 +37,11 @@ import com.mergetacticsai.map.HexMap
 import com.mergetacticsai.strategy.LoopKnowledge
 import com.mergetacticsai.strategy.MetaAdvisor
 import com.mergetacticsai.strategy.MetaTeam
+import com.mergetacticsai.strategy.SpinAction
+import com.mergetacticsai.strategy.SpinCard
+import com.mergetacticsai.strategy.SpinPlanner
+import com.mergetacticsai.strategy.SpinUnit
+import com.mergetacticsai.vision.ScreenState
 import com.mergetacticsai.strategy.TraitEngine
 import com.mergetacticsai.vision.OcrReader
 import com.mergetacticsai.vision.PixelOps
@@ -135,12 +140,18 @@ class LocalLoop(
     private var orbRepeat = 0
     private var lastDebug = 0L
     private var wasDeploy = false
+    private var deployFrames = 0
+    private var lastDeployAt = 0L
     private var prevBench = BooleanArray(5)
     private val held = arrayOfNulls<Held>(5)
     private val ownedSigs = mutableListOf<Pair<Long, String>>()
     private var autoBuild = Build(emptySet())
     private var metaTeam: MetaTeam? = null
     private var recentBuy: PendingBuy? = null
+    private var shopSeen: LongArray? = null
+    private var blockedCard: Long? = null
+    private var lastTried: Long? = null
+    private var boughtShop: LongArray? = null
     private val owned = mutableSetOf<String>()
     private val loggedUnknown = mutableSetOf<Long>()
 
@@ -236,6 +247,10 @@ class LocalLoop(
         val o = PixelOps.findOrb(bmp)
         if (o == null) { lastOrb = null; orbRepeat = 0; return false }
         if (!perms().canControlGame) return false
+        // Крупное войско по форме похоже на сферу: на занятых клетках сфер не бывает.
+        occupiedCells(bmp)
+        val seenAfter = System.currentTimeMillis() - 2500
+        if (HexGrid.cells.indices.any { cellSeenAt[it] > seenAfter && abs(HexGrid.cells[it].x - o.x) < 0.08f && o.y - HexGrid.cells[it].y in -0.08f..0.035f }) return false
         val last = lastOrb
         if (last != null && abs(last.x - o.x) < 0.05f && abs(last.y - o.y) < 0.05f) orbRepeat++ else orbRepeat = 0
         lastOrb = o
@@ -259,7 +274,8 @@ class LocalLoop(
         for (i in 0 until 5) {
             if (!bench[i]) held[i] = null
             else if (!prevBench[i]) {
-                val rb = recentBuy
+                // Войско появляется на скамейке раньше, чем покупка успевает подтвердиться.
+                val rb = pendingBuy ?: recentBuy
                 held[i] = if (rb != null && now - rb.at < 4000) Held(rb.sig, rb.cost, rb.trait, rb.troopId, rb.at) else null
             }
         }
@@ -279,6 +295,57 @@ class LocalLoop(
             if (bias.isNotEmpty()) appendLine("Поправки по соперникам действуют на ${bias.size} карт(ы)")
             append("Шансы выпадения и сила звёзд — допущения, не проверенные по игре")
         }
+
+    private var fieldFrame: Bitmap? = null
+    private var fieldNow: Map<HexCell, Int> = emptyMap()
+    private val missingSince = HashMap<Int, Long>()
+    private val cellSeenAt = LongArray(HexGrid.cells.size)
+
+    /** Занятые клетки по полоскам здоровья; заодно запоминаем звёзды. Кадр разбирается один раз. */
+    private fun occupiedCells(bmp: Bitmap): List<Boolean> {
+        if (fieldFrame !== bmp) {
+            fieldFrame = bmp; fieldNow = ScreenState.field(bmp)
+            val now = System.currentTimeMillis()
+            HexGrid.cells.forEachIndexed { i, c -> if (c.toHex() in fieldNow) cellSeenAt[i] = now }
+        }
+        return HexGrid.cells.map { it.toHex() in fieldNow }
+    }
+
+    /** Сверяем память о поле с экраном. Вспышка слияния на миг прячет полоску, поэтому забываем войско не сразу. */
+    private fun syncBoard(occupied: List<Boolean>) {
+        val now = System.currentTimeMillis()
+        for (ix in board.keys.toList()) {
+            if (occupied.getOrElse(ix) { false }) {
+                missingSince.remove(ix)
+                val seen = fieldNow[HexGrid.cells[ix].toHex()] ?: 0
+                val u = board.getValue(ix)
+                if (seen > 0 && seen != u.stars) board[ix] = PlacedUnit(u.troopId, seen)
+            } else if (now - missingSince.getOrPut(ix) { now } > 1500) { board.remove(ix); missingSince.remove(ix) }
+        }
+    }
+
+    private var rewardAt = 0L
+    private var rewardSince = 0L
+    private var rewardTries = 0
+
+    /** Окно выбора награды закрывает поле и счётчик. Берём войско или +1 к команде: предметы бот надевать не умеет. */
+    private suspend fun handleReward(bmp: Bitmap): Boolean {
+        val now = System.currentTimeMillis()
+        if (!ScreenState.rewardOpen(bmp)) { rewardTries = 0; rewardSince = 0L; return false }
+        if (rewardSince == 0L) rewardSince = now
+        // Картинки наград появляются с анимацией: сразу после открытия их ещё не различить.
+        if (now - rewardSince < 900) return true
+        if (now - rewardAt < 1200 || !perms().canControlGame) return true
+        rewardAt = now
+        val first = ScreenState.rewardFramed(bmp, 0); val second = ScreenState.rewardFramed(bmp, 1)
+        // Если нажатие не сработало, пробуем вторую награду.
+        val pick = (if (second && !first) 1 else 0).let { if (rewardTries % 2 == 0) it else 1 - it }
+        rewardTries++
+        val (w, h) = screen()
+        if (GestureController.tap(ScreenState.REWARD_X * w, ScreenState.rewardY[pick] * h)) log("Выбираю награду за задание: ${if (pick == 0) "верхнюю" else "нижнюю"}")
+        delay(300)
+        return true
+    }
 
     private fun close(a: Long, b: Long) = java.lang.Long.bitCount(a xor b) <= CardMemory.MAX_DIST
 
@@ -457,8 +524,8 @@ class LocalLoop(
     private suspend fun trySwap(k: LoopKnowledge, build: Build, bu: BenchUnit, bench: BooleanArray, bmp: Bitmap, w: Int, h: Int, now: Long): Boolean {
         val tid = idOf(bu.troopId, bu.trait) ?: return false
         if (swapFails >= 3 || now - lastSwapAt < 2500) return false
-        val occupied = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
-        board.keys.retainAll { it in occupied.indices && occupied[it] }
+        val occupied = occupiedCells(bmp)
+        syncBoard(occupied)
         val plan = positionNow().plan
         val troopTrait: (String) -> String? = { k.troops[it]?.trait?.takeIf { t -> t.isNotEmpty() } }
         val traitOf: (String) -> String? = { FieldFixer.traitOf(it, troopTrait) }
@@ -536,14 +603,18 @@ class LocalLoop(
             return
         }
         lastInMatchAt = nowMatch
+        if (handleReward(bmp)) return
         if (handleOrb(bmp)) return
 
-        val deploy = PixelOps.deployIconFraction(bmp) >= 0.2f
+        // Счётчик N/M виден только в расстановке; одиночное срабатывание в бою отсекаем тремя кадрами подряд.
+        deployFrames = if (ScreenState.isDeploy(bmp)) deployFrames + 1 else 0
+        if (deployFrames > 0) lastDeployAt = nowMatch
+        val deploy = if (wasDeploy) nowMatch - lastDeployAt < 700 else deployFrames >= 3
         if (_info.value.deploy != deploy) _info.value = _info.value.copy(deploy = deploy)
         if (!deploy) {
             controller.transition(AgentState.WAITING_FOR_BATTLE)
             if (wasDeploy) {
-                wasDeploy = false
+                wasDeploy = false; blockedCard = null; buyFails = 0
                 badCells.clear(); placeGate.reset(); pairSince.clear(); mergeTries.clear()
                 pendingBuy = null; pendingPlace = null; pendingSell = null
                 swapFails = 0; boardFullHint = false; ignoreFullUntil = 0L
@@ -565,7 +636,7 @@ class LocalLoop(
         val bench = BooleanArray(5) { PixelOps.woodFraction(bmp, it) < 0.9f }
         trackBench(bench, now)
         val sigs = LongArray(3) { PixelOps.cardSignature(bmp, it) }
-        val afford = BooleanArray(3) { PixelOps.cardAffordable(bmp, it) }
+        val afford = BooleanArray(3) { PixelOps.cardAffordable(bmp, it) && blockedCard?.let { b -> close(b, sigs[it]) } != true }
         val arrow = BooleanArray(3) { PixelOps.cardMergeArrow(bmp, it) }
 
         if (now - lastDebug > 5000) {
@@ -575,20 +646,23 @@ class LocalLoop(
         }
 
         // Проверка покупки: картинка карточки должна измениться.
+        // Проверка покупки: после неё магазин сразу прячет все карточки и показывает новые.
+        val shopReady = ScreenState.shopReady(bmp)
         pendingBuy?.let { p ->
-            if (java.lang.Long.bitCount(p.sig xor sigs[p.index]) > CardMemory.MAX_DIST) {
+            if (!shopReady || java.lang.Long.bitCount(p.sig xor sigs[p.index]) > CardMemory.MAX_DIST) {
                 memory.recordBuy(p.sig); onBought(p); recentBuy = PendingBuy(p.index, p.sig, p.cost, p.trait, p.troopId, System.currentTimeMillis())
-                journal?.outcome(p.jid, true, "картинка карточки изменилась — покупка прошла")
-                buyFails = 0; pendingBuy = null
+                journal?.outcome(p.jid, true, "магазин обновился — покупка прошла")
+                buyFails = 0; pendingBuy = null; blockedCard = null
                 p.cost?.let { cst -> elixirCache?.let { (e, t) -> elixirCache = (e - cst).coerceAtLeast(0) to t } }
             } else if (now - p.at > Timing.verifyDelayMs) {
-                journal?.outcome(p.jid, false, "картинка карточки не изменилась за ${Timing.verifyDelayMs} мс — покупка не подтверждена")
-                buyFails++; pendingBuy = null
+                journal?.outcome(p.jid, false, "магазин не обновился за ${Timing.verifyDelayMs} мс — покупка не подтверждена")
+                buyFails++; lastTried = p.sig; pendingBuy = null
             } else return
         }
         if (buyFails >= 3) {
-            log("Тап по карточке не покупает юнита — возможно, нужно перетаскивание. Пауза.")
-            buyFails = 0; controller.transition(AgentState.PAUSED); return
+            // Останавливаться нельзя: раунд короткий. Пропускаем эту карточку, пока магазин не сменится.
+            log("Покупка не проходит три раза подряд — пробую другую карточку")
+            blockedCard = lastTried; buyFails = 0; delay(500); return
         }
         // Проверка выставления: слот скамейки должен опустеть. Неудача — пауза 20 секунд.
         pendingPlace?.let { p ->
@@ -611,7 +685,7 @@ class LocalLoop(
         }
         // Проверка переноса лишнего с поля на скамейку: клетка пуста, слот скамейки занят.
         pendingBoardMove?.let { p ->
-            val moved = !PixelOps.cellOccupied(bmp, HexGrid.cells[p.cell]) && bench[p.slot]
+            val moved = !occupiedCells(bmp)[p.cell] && bench[p.slot]
             if (moved) {
                 board.remove(p.cell); pendingBoardMove = null; swapFails = 0; boardFullHint = false
                 placeGate.reset(); counter = null; counterAt = 0L; ignoreFullUntil = now + 2500; lastSwapAt = now
@@ -624,8 +698,8 @@ class LocalLoop(
         }
         // Проверка перестановки по карте: старая клетка пуста, новая занята.
         pendingRelocate?.let { p ->
-            val gone = !PixelOps.cellOccupied(bmp, HexGrid.cells[p.from])
-            val there = PixelOps.cellOccupied(bmp, HexGrid.cells[p.to])
+            val gone = !occupiedCells(bmp)[p.from]
+            val there = occupiedCells(bmp)[p.to]
             if (gone && there) {
                 board.remove(p.from); board[p.to] = p.unit; pendingRelocate = null; relocFails = 0
                 log("Войско теперь на своей клетке по карте (${HexMap.label(HexGrid.cells[p.to].toHex())})")
@@ -638,7 +712,17 @@ class LocalLoop(
         val (w, h) = screen()
         val k = knowledge()
         val build = currentBuild(k)
-        val twoStar = BooleanArray(5) { PixelOps.benchTwoStar(bmp, it) }
+        // Пока карточки вылетают, вместо них виден фон: не распознаём и не нажимаем.
+        if (!shopReady) { shopSeen = null; return }
+        val calm = shopSeen?.let { (0..2).all { i -> close(it[i], sigs[i]) } } == true
+        shopSeen = sigs
+        if (!calm) return
+        // Сразу после покупки на миг снова видны старые карточки.
+        if (now - (recentBuy?.at ?: 0L) < 900 && boughtShop?.let { (0..2).all { i -> close(it[i], sigs[i]) } } == true) return
+        val stars = ScreenState.benchStars(bmp)
+        val twoStar = BooleanArray(5) { stars[it] >= 2 || (stars[it] == 0 && PixelOps.benchTwoStar(bmp, it)) }
+        // Белый счётчик — на поле есть место, серый — поле заполнено.
+        val boardFull = PixelOps.deployIconFraction(bmp) < 0.2f
         val benchUnits: List<BenchUnit?> = (0 until 5).map { i ->
             if (!bench[i]) null else BenchUnit(i, held[i]?.sig, held[i]?.cost, held[i]?.trait, held[i]?.troopId, twoStar[i])
         }
@@ -697,20 +781,13 @@ class LocalLoop(
         val wantedInBuild = wanted != null && CycleStrategy.inBuild(wanted.trait, wanted.troopId, build)
         // Боец сборки ждёт на скамейке, а поле полное — заменяем: лишнего продаём прямо с поля, затем ставим бойца сборки.
         if (slot != null && wanted != null && wantedInBuild && now >= ignoreFullUntil) {
-            if (now - counterAt > 800) { counter = ocr.readCounter(bmp); counterAt = System.currentTimeMillis() }
-            val cc = counter
-            val full = if (cc != null) cc.first >= cc.second else boardFullHint
+            val full = boardFull
             if (full && trySwap(k, build, wanted, bench, bmp, w, h, now)) { delay(200); return }
         }
-        if (slot != null && placeGate.canTry()) {
-            if (now - counterAt > 800) { counter = ocr.readCounter(bmp); counterAt = System.currentTimeMillis() }
-            val c = counter
-            if (c != null && c.first >= c.second && now >= ignoreFullUntil) {
-                placeGate.onFail()
-                log("Поле заполнено (${c.first}/${c.second}) — следующая попытка через 20 с")
-            } else {
-                val occupied = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
-                board.keys.retainAll { occupied[it] }
+        if (slot != null && !boardFull && placeGate.canTry()) {
+            run {
+                val occupied = occupiedCells(bmp)
+                syncBoard(occupied)
                 val bu = benchUnits[slot]
                 val tid = bu?.let { idOf(it.troopId, it.trait) }
                 val unit = if (bu != null && tid != null) PlacedUnit(tid, if (bu.twoStar) 2 else 1) else null
@@ -736,8 +813,8 @@ class LocalLoop(
         if (planNow.isNotEmpty() && pendingRelocate == null && pendingBoardMove == null &&
             relocFails < 3 && now - lastRelocAt > 2500
         ) {
-            val occ = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
-            board.keys.retainAll { it in occ.indices && occ[it] }
+            val occ = occupiedCells(bmp)
+            syncBoard(occ)
             val rel = FieldFixer.pickRelocation(board, occ, planNow, badCells, relocGiveUp)
             if (rel != null) {
                 lastRelocAt = now
@@ -754,8 +831,8 @@ class LocalLoop(
         // 1в) Тактическая перестановка: только в фазе расстановки, при полном наборе
         // проверенных вручную данных и заметном выигрыше модели. Не меняем бойца из карты сборки.
         if (tacticalMoveRound != roundNo && pendingRelocate == null && pendingBoardMove == null) {
-            val occ = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
-            board.keys.retainAll { it in occ.indices && occ[it] }
+            val occ = occupiedCells(bmp)
+            syncBoard(occ)
             val ownLayout = board.entries.associate { HexGrid.cells[it.key].toHex() to it.value }
             val freeCells = HexGrid.cells.filterIndexed { ix, cell -> !occ[ix] && ix !in badCells }.map { it.toHex() }
             tacticalMoveRound = roundNo
@@ -777,107 +854,7 @@ class LocalLoop(
             }
         }
 
-        // 2) Продажа по порядку: 2★ вне сборки → дорогие одиночки → остальные. Продаём, если это 2★ (круг),
-        //    скамейка полна, или нужно получить эликсир на карточку со слиянием.
-        val arrowSigs = (0..2).filter { arrow[it] }.map { sigs[it] }
-        // Только что купленное (меньше 45 с назад) не продаём, пока скамейка не полна: иначе эликсир тратится зря.
-        val benchFull = bench.all { it }
-        val sellPool = if (benchFull) benchUnits else benchUnits.mapIndexed { i, u ->
-            val at = held[i]?.boughtAt ?: 0L
-            if (u != null && at > 0L && now - at < 8000) null else u
-        }
-        val safePool = sellPool.map { u ->
-            if (u?.troopId == null) null else u
-        }
-        // Out of elixir: cash in a bench 2-star, even a build one. It can be rolled again later.
-        val broke = cards.none { it.affordable }
-        val cashSlot = if (!broke) null else safePool.indexOfFirst { u ->
-            u != null && u.twoStar && arrowSigs.none { close(it, u.sig ?: 0L) }
-        }.takeIf { it >= 0 }
-        val stuckSlot = if (!benchFull) null else safePool.filterNotNull()
-            .filter { u -> arrowSigs.none { close(it, u.sig ?: 0L) } }
-            // Сначала вне сборки, среди них 2★ (дают больше эликсира); 2★ из сборки — в самую последнюю очередь.
-            .minWithOrNull(compareBy<BenchUnit>(
-                { CycleStrategy.inBuild(it.trait, it.troopId, build) },
-                { if (CycleStrategy.inBuild(it.trait, it.troopId, build)) it.twoStar else !it.twoStar },
-                { it.cost ?: 3 },
-            ))?.slot
-        if (mergeRound != roundNo) { mergeRound = roundNo; mergeCount = 0 }
-        val goblins = benchUnits.count { it?.trait == "goblin" } + board.values.count { b ->
-            FieldFixer.traitOf(b.troopId) { id -> k.troops[id]?.trait } == "goblin"
-        }
-        val loose = safePool.filterNotNull().filter { u -> arrowSigs.none { close(it, u.sig ?: 0L) } }
-        // Round 1: sell even a build unit to get a second goblin. Later: fund merges, 2-star first, then the priciest.
-        val needGoblin = roundNo <= 1 && goblins < 2 && cards.any { it.trait == "goblin" && !it.affordable }
-        val needMerge = mergeCount < 5 && cards.any { it.arrow && !it.affordable }
-        val planSlot = when {
-            needGoblin -> loose.filter { it.trait != "goblin" }
-                .sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
-            roundNo > 1 && needMerge -> loose.sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost ?: 3 }).firstOrNull()?.slot
-            else -> null
-        }
-        // Скамейка забита, а из опознанных продать некого: продаём неопознанного без пары и не из сборки (сначала 2★),
-        // иначе скамейка заклинивает до конца матча.
-        val unknownSlot = if (!benchFull) null else benchUnits.filterNotNull().sortedByDescending { it.twoStar }.firstOrNull { u ->
-            val sig = u.sig
-            u.troopId == null && !CycleStrategy.inBuild(u.trait, u.troopId, build) &&
-                (sig == null || (arrowSigs.none { close(it, sig) } &&
-                    benchUnits.none { o -> o != null && o.slot != u.slot && o.sig?.let { close(it, sig) } == true }))
-        }?.slot
-        val sellSlot = planSlot ?: CycleStrategy.pickSell(safePool, arrowSigs, build) ?: cashSlot ?: stuckSlot ?: unknownSlot
-        if (sellSlot != null && sellFails < 3) {
-            val needMoney = cards.any { it.arrow && it.allowed && !it.affordable }
-            val reason = when {
-                sellSlot == planSlot -> if (needGoblin) "раунд 1: продаю ради второго гоблина" else "продаю ради объединения (${mergeCount}/5)"
-                twoStar[sellSlot] -> "продаю 2★ — эликсир на прокрутку, соберу заново"
-                benchFull -> "скамейка полна — освобождаю слот для прокрутки"
-                needMoney -> "нужен эликсир для слияния — продаю"
-                else -> null
-            }
-            if (reason != null) {
-                val ok = act {
-                    GestureController.drag(ScreenRegions.benchX[sellSlot] * w, ScreenRegions.BENCH_Y * h,
-                        ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, 450)
-                }
-                if (ok) {
-                    log("Слот ${sellSlot + 1}: $reason")
-                    val jid = journal?.log("SELL", "Продажа: слот ${sellSlot + 1}", reason, "Войско: " + (held[sellSlot]?.troopId?.let { k.troops[it]?.name } ?: "не опознано") + "\n2★: " + twoStar[sellSlot] + "\nСкамейка полна: " + benchFull, "PLANNED") ?: -1L
-                    pendingSell = PendingSell(sellSlot, System.currentTimeMillis(), held[sellSlot], jid)
-                }
-                delay(Timing.sellDelayMs); return
-            }
-        }
-
-        // 2б) Маловероятное улучшение: одиночку из брошенных продаём — эликсир вернётся и пойдёт на лучшее.
-        if (abandoned.isNotEmpty() && sellFails < 3 && pendingSell == null) {
-            val keys = (0 until 5).map { benchKey(it) }
-            val s2 = AdaptivePlanner.pickAbandonedSell(benchUnits, keys, abandoned, build)
-            if (s2 != null) {
-                val ok = act {
-                    GestureController.drag(ScreenRegions.benchX[s2] * w, ScreenRegions.BENCH_Y * h,
-                        ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, 450)
-                }
-                if (ok) {
-                    log("Слот ${s2 + 1}: шансов дособрать улучшение мало — продаю одиночку, эликсир пойдёт на лучшее")
-                    val jid = journal?.log("SELL", "Продажа брошенного улучшения: слот ${s2 + 1}", "Шансов дособрать улучшение мало, эликсир пойдёт на лучшее.",
-                        "Войско: " + (held[s2]?.troopId?.let { k.troops[it]?.name } ?: "не опознано"), "PLANNED") ?: -1L
-                    pendingSell = PendingSell(s2, System.currentTimeMillis(), held[s2], jid)
-                }
-                delay(Timing.sellDelayMs); return
-            }
-        }
-
-        // 3) Покупка. Бот оценивает несколько сценариев на будущее: купить каждую из карточек или копить эликсир.
-        //    Есть пара для слияния — берём; нужной карточки нет — альтернатива; ничто не помогает — копим эликсир.
-        val benchHasSpace = bench.any { !it }
-        if (cards.none { it.affordable && it.allowed && (benchHasSpace || it.arrow) }) {
-            if (k.placeSel.isNotEmpty() && cards.any { it.affordable } && now - lastSaveLogAt > 12000) {
-                lastSaveLogAt = now
-                val unknown = cards.count { it.troopId == null }
-                log("Копим эликсир: в магазине нет карт из выбранной сборки" + (if (unknown > 0) " (не опознано карточек: $unknown — они не покупаются, пока не распознаны)" else ""))
-            }
-            return
-        }
+        // 2) Прокрутка: слияние → войско сборки → дешёвая карточка; лишние продаются, когда мешают или нужен эликсир.
         val op = oddsParams()
         val env = Env(
             elixir = elixirNow(bmp, now), income = op.income,
@@ -885,48 +862,9 @@ class LocalLoop(
             shopSlots = op.shopSlots, tiers = tiersOf(k.troops.values.toList()), weights = op.weights,
         )
         val lines = buildLines(k, bench, twoStar)
-        val cardKeys = cards.map { it.troopId ?: repKey(it.sig) }
-
-        // Смена направления сборки: только для найденной автоматически, выбор пользователя не трогаем.
-        if (k.policy.traits.isEmpty() && k.placeSel.isEmpty() && autoBuild.found && now - lastPivotAt > 30000) {
-            val pv = AdaptivePlanner.pivot(lines, cards, autoBuild, env)
-            if (pv != null) {
-                log("Меняю направление сборки: " + autoBuild.traits.joinToString { traitName(it, k) } + " → " +
-                    pv.build.traits.joinToString { traitName(it, k) } +
-                    " (оценка " + AdaptivePlanner.fmt(pv.valueNow) + " → " + AdaptivePlanner.fmt(pv.valueNew) + ")")
-                journal?.log("PIVOT", "Смена направления сборки",
-                    "Другое свойство заметно выгоднее по оценке сценариев: " + AdaptivePlanner.fmt(pv.valueNow) + " → " + AdaptivePlanner.fmt(pv.valueNew) + " (порог разницы " + AdaptivePlanner.PIVOT_MARGIN + ").",
-                    "Было: " + autoBuild.traits.joinToString { traitName(it, k) } + "\nСтало: " + pv.build.traits.joinToString { traitName(it, k) }, "DONE")
-                autoBuild = pv.build
-                lastPivotAt = now
-            }
-        }
         val buildNow = currentBuild(k)
         ownCopies = lines.mapNotNull { l -> l.troopId?.let { it to (l.ones + 2 * l.twos) } }.toMap()
         ownBoard = board.values.filter { !FieldFixer.isPseudo(it.troopId) }.map { Seen(it.troopId, it.stars) }
-        val bias = adaptBias()
-        val dec = AdaptivePlanner.decide(cards, cardKeys, lines, buildNow, benchHasSpace, env, abandoned, bias)
-        val fresh = dec.abandoned - abandoned
-        if (fresh.isNotEmpty()) {
-            log("Отказываюсь от маловероятного улучшения (${fresh.size}): шансов собрать мало, эликсир не трачу")
-            journal?.log("ABANDON", "Отказ от улучшения: " + fresh.joinToString { keyName(it, k) },
-                "Шанс дособрать недостающие копии за оставшиеся раунды ниже порога ${AdaptivePlanner.ABANDON_BELOW}; эликсир не тратится.",
-                "Раундов осталось: ${env.roundsLeft}\nЭликсир: ${env.elixir ?: "не прочитан"}\nШансы выпадения — модель по умолчанию (не проверено по игре)", "INFO", dedupKey = "abandon-" + fresh.sorted().joinToString())
-        }
-        abandoned.clear(); abandoned.addAll(dec.abandoned)
-        if (dec.kind != Kind.NONE && dec.reason.isNotEmpty()) {
-            val text = dec.kind.name + dec.reason
-            if (text != lastPlan || now - lastPlanAt > 6000) {
-                lastPlan = text; lastPlanAt = now
-                log("План: ${dec.reason}. Сценарии: ${AdaptivePlanner.describe(dec.scenarios)}")
-                if (dec.index == null) {
-                    journal?.log(if (dec.kind == Kind.SAVE) "SAVE" else "EVENT", dec.kind.name + ": " + dec.reason, dec.reason,
-                        decisionDetails(dec.scenarios, bias, env), "INFO", dedupKey = "plan-" + dec.kind.name + dec.reason)
-                }
-            }
-        }
-        planDetails = decisionDetails(dec.scenarios, bias, env)
-        planReason = dec.kind.name + ": " + dec.reason
         // Оценка прокачки: звёздность, копии, пул, шанс, цена и сила улучшения по каждому войску.
         if (lines.isNotEmpty() && now - lastEvalAt > 15000) {
             lastEvalAt = now
@@ -944,24 +882,46 @@ class LocalLoop(
             journal?.log("EVAL", "Оценка прокачки", "Плановая оценка войск: звёздность, копии, пул, шанс, цена, сила и контекст.",
                 top.joinToString("\n") { ContextEvaluator.describe(it) }, "INFO", dedupKey = "eval")
         }
-        val spin = if (benchHasSpace)
-            cards.filter { it.affordable && it.allowed }.minByOrNull { it.cost ?: 3 }?.let { cards.indexOf(it) } else null
-        // Merges beat everything, even cheaper cards.
-        val mergePick = cards.indexOfFirst { it.arrow && it.affordable }.takeIf { it >= 0 }
-        val goblinPick = if (roundNo <= 1 && goblins < 2 && benchHasSpace)
-            cards.indexOfFirst { it.trait == "goblin" && it.affordable && it.allowed }.takeIf { it >= 0 } else null
-        val pick = mergePick ?: goblinPick ?: dec.index ?: spin ?: return
-        if (dec.index == null) log("Кручу магазин (v3)")
+        val arrowIds = cards.filter { it.arrow }.map { it.troopId ?: repKey(it.sig) }.toSet()
+        val move = SpinPlanner.decide(
+            cards.map { SpinCard(it.index, it.troopId ?: repKey(it.sig), it.cost ?: 3, it.affordable, it.arrow, CycleStrategy.inBuild(it.trait, it.troopId, buildNow)) },
+            benchUnits.map { u -> u?.let {
+                val key = benchKey(it.slot)
+                SpinUnit(it.slot, key, it.cost ?: 3, stars[it.slot].coerceAtLeast(if (it.twoStar) 2 else 1),
+                    CycleStrategy.inBuild(it.trait, it.troopId, buildNow), !it.twoStar && key in arrowIds)
+            } },
+            ownCopies, env.elixir,
+        )
+        planDetails = "Эликсир: ${env.elixir ?: "не прочитан"}\nСборка: " + buildNow.troops.joinToString { k.troops[it]?.name ?: it }
+        planReason = move.reason
+        val pick = when (move) {
+            is SpinAction.Wait -> {
+                if (move.reason != lastPlan || now - lastPlanAt > 10000) { lastPlan = move.reason; lastPlanAt = now; log("Прокрутка: ${move.reason}") }
+                return
+            }
+            is SpinAction.Sell -> {
+                if (sellFails >= 3) { sellFails = 0; delay(1500); return }
+                val ok = act { GestureController.drag(ScreenRegions.benchX[move.slot] * w, ScreenRegions.BENCH_Y * h, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, 300) }
+                if (ok) {
+                    val name = held[move.slot]?.troopId?.let { k.troops[it]?.name } ?: "войско"
+                    log("Продаю «$name» (слот ${move.slot + 1}): ${move.reason}")
+                    val jid = journal?.log("SELL", "Продажа: «$name», слот ${move.slot + 1}", move.reason, planDetails, "PLANNED") ?: -1L
+                    pendingSell = PendingSell(move.slot, System.currentTimeMillis(), held[move.slot], jid)
+                }
+                delay(Timing.sellDelayMs); return
+            }
+            is SpinAction.Buy -> move.index
+        }
         val pc = cards[pick]
         val ok = act { GestureController.tap(ScreenRegions.cardX[pick] * w, ScreenRegions.CARD_Y * h) }
         if (ok) {
-            if (pc.arrow) mergeCount++
-            log("Покупаю карточку ${pick + 1}" + (pc.troopId?.let { " «" + (k.troops[it]?.name ?: it) + "»" } ?: "") +
+            log("${planReason.replaceFirstChar { it.uppercase() }}: покупаю карточку ${pick + 1}" + (pc.troopId?.let { " «" + (k.troops[it]?.name ?: it) + "»" } ?: "") +
                 ": цена " + (pc.cost?.let { "$it эликсира" } ?: "не прочитана") +
                 (pc.trait?.let { ", свойство «${traitName(it, k)}»" } ?: "") + (if (pc.arrow) " (слияние)" else ""))
             val jid = journal?.log("BUY", "Покупка: карточка ${pick + 1}" + (pc.troopId?.let { " «" + (k.troops[it]?.name ?: it) + "»" } ?: ""),
-                planReason.ifEmpty { dec.reason },
+                planReason,
                 "Цена: ${pc.cost?.let { "$it эликсира" } ?: "не прочитана"}\nСвойство: ${pc.trait?.let { traitName(it, k) } ?: "не определено"}\nСлияние: ${pc.arrow}\n" + planDetails, "PLANNED") ?: -1L
+            boughtShop = sigs
             pendingBuy = PendingBuy(pick, sigs[pick], pc.cost, pc.trait, pc.troopId, System.currentTimeMillis(), jid)
         }
         delay(Timing.buyDelayMs)

@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import com.mergetacticsai.accessibility.GestureController
 import com.mergetacticsai.strategy.HexGrid
 import com.mergetacticsai.vision.OcrReader
+import com.mergetacticsai.strategy.toHex
 import com.mergetacticsai.vision.PixelOps
+import com.mergetacticsai.vision.ScreenState
 import com.mergetacticsai.vision.SellButtonFinder
 import kotlinx.coroutines.delay
 
@@ -25,8 +27,8 @@ class AndroidRemoverIO(
         if (bmp == null) return null
         try {
             val cell = HexGrid.cells.getOrNull(cellIndex) ?: return null
-            val deploy = PixelOps.deployIconFraction(bmp) >= 0.2f
-            val occupied = PixelOps.cellOccupied(bmp, cell)
+            val deploy = ScreenState.isDeploy(bmp)
+            val occupied = cell.toHex() in ScreenState.field(bmp)
             val benchFree = (0 until 5).map { PixelOps.woodFraction(bmp, it) >= 0.9f }
             val elixir = ocr.readElixir(bmp)
             val px = IntArray(bmp.width * bmp.height)

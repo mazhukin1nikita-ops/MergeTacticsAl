@@ -39,6 +39,26 @@ object BarScanner {
         return (1200f / sy).toInt()..(1740f / sy).toInt().coerceAtMost(h - 1)
     }
 
+    /**
+     * Клетка под полоской. У крупных войск (Гигант, Мегарыцарь) полоска висит до 180 px над клеткой, у мелких — около 100,
+     * поэтому по одной высоте ряд не определить: соседние ряды сдвинуты на пол-клетки, и помогает ещё и колонка.
+     */
+    private fun locate(cx: Float, cy: Float): HexCell? {
+        var best: HexCell? = null; var bestCost = Float.MAX_VALUE
+        for (row in HexMap.OWN_FIRST_ROW until HexMap.ROWS) {
+            val dy = ROW_Y0 + ROW_DY * row - cy
+            if (dy < 80f || dy > 195f) continue
+            val x0 = HexMap.centerPx(HexCell(row, 0)).first
+            val col = ((cx - x0) / 135f).roundToInt()
+            if (col !in 0 until HexMap.COLS) continue
+            val off = abs(cx - x0 - 135f * col)
+            if (off > MAX_DX) continue
+            val cost = off / 40f + abs(dy - BAR_DY) / 50f
+            if (cost < bestCost) { bestCost = cost; best = HexCell(row, col) }
+        }
+        return best
+    }
+
     /** [band] — пиксели строк [bandTop].. кадра шириной [w] и высотой [fullH]. */
     fun scanBand(band: IntArray, w: Int, bandH: Int, bandTop: Int, fullH: Int): List<FieldBar> {
         if (w <= 0 || bandH <= 0 || fullH <= 0 || band.size < w * bandH) return emptyList()
@@ -70,17 +90,11 @@ object BarScanner {
             val bh = (maxY - minY + 1) * sy
             if (bw < 55f || bw > 140f || bh < 8f || bh > 36f || bw < 2f * bh) continue
             val fill = n * sx * sy / (bw * bh)
-            if (fill < 0.3f) continue
+            if (fill < 0.2f) continue
             val cxRef = (minX + maxX + 1) / 2f * sx
             val cyRef = ((minY + maxY + 1) / 2f + bandTop) * sy
-            val row = ((cyRef + BAR_DY - ROW_Y0) / ROW_DY).roundToInt()
-            if (row !in HexMap.OWN_FIRST_ROW until HexMap.ROWS) continue
-            val x0 = HexMap.centerPx(HexCell(row, 0)).first
-            val col = ((cxRef - x0) / 135f).roundToInt()
-            if (col !in 0 until HexMap.COLS) continue
-            val off = cxRef - (x0 + 135f * col)
-            if (abs(off) > MAX_DX) continue
-            val cell = HexCell(row, col)
+            val cell = locate(cxRef, cyRef) ?: continue
+            val off = cxRef - HexMap.centerPx(cell).first
             val bar = FieldBar(BarSide.OWN, cell, cxRef, cyRef, bw, bh, fill, off)
             val prev = best[cell]
             if (prev == null || abs(bar.offX) < abs(prev.offX)) best[cell] = bar

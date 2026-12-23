@@ -146,7 +146,8 @@ object PixelOps {
         val px = grab(bmp, cx - 0.0648f, 0.9542f, cx + 0.0648f, 0.9688f)
         var sum = 0f
         for (c in px.data) sum += maxOf(Color.red(c), Color.green(c), Color.blue(c)) / 255f
-        return sum / px.data.size >= 0.5f
+        // В 12-м сезоне: тёмные до 0,33, доступные от 0,40 (два значка свойств затемняют низ карточки).
+        return sum / px.data.size >= 0.37f
     }
 
     /** Картинка карточки магазина (для вкладки «Обучение»). */

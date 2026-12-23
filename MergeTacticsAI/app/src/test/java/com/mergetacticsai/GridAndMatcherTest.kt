@@ -54,7 +54,7 @@ class GridAndMatcherTest {
     }
     @Test fun refsFileHasAllCurrentPoolCards() {
         val o = org.json.JSONObject(File("src/main/assets/card_refs.json").readText())
-        assertEquals(29, o.keys().asSequence().map { it.substringBefore('#') }.toSet().size)
+        assertEquals(31, o.keys().asSequence().map { it.substringBefore('#') }.toSet().size)
         assertTrue(o.keys().asSequence().all { o.getJSONArray(it).length() == 300 })
     }
     @Test fun everyTroopHasCleanRefAndAugmentedOnes() {
