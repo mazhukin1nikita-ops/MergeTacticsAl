@@ -167,7 +167,13 @@ object ScreenState {
      * Видна ли арена. Скамейку соперника в бою закрывает дым, поэтому смотрим и на свою: иначе бой принимался за конец матча,
      * и запись одной катки рвалась на части.
      */
-    fun arenaVisible(bmp: Bitmap): Boolean = enemyBench(bmp) || ownBench(bmp, 3)
+    fun arenaVisible(bmp: Bitmap): Boolean = ownBench(bmp, 3) || (enemyBench(bmp) && grass(bmp))
+
+    /** Зелёное поле. На заставке загрузки есть «скамейка» из тёплых цветов, но нет травы: без этой проверки две катки сливались в одну. */
+    private fun grass(bmp: Bitmap): Boolean {
+        val p = grab(bmp, 0.2f, 0.40f, 0.8f, 0.75f)
+        return p.d.count { g(it) > 90 && g(it) > r(it) + 8 && g(it) > b(it) + 40 } > p.d.size * 0.3f
+    }
 
     private fun enemyBench(bmp: Bitmap): Boolean {
         val p = grab(bmp, 0.287f, 0.31f, 0.843f, 0.343f)

@@ -27,6 +27,45 @@ object SpinPlanner {
     /** Сколько эликсира вернёт продажа: стоимость всех копий минус 1. */
     fun refund(cost: Int, stars: Int): Int = cost * (1 shl (stars.coerceIn(1, 4) - 1)) - 1
 
+    /** Сколько слияний за матч закрывают задание целиком (3 → 20 → 45). */
+    const val MERGE_GOAL = 45
+
+    /**
+     * Круг слияний для первых раундов: сборку ещё не бережём, главное — крутить магазин. Каждая покупка без пары теряет 1 эликсир
+     * (карточка продаётся на 1 дешевле), каждая с парой приносит 1–2 и двигает задание. Поэтому держим как можно больше РАЗНЫХ одиночек:
+     * с ними чаще выпадает пара, — а деньги берём с готовых 2★, и со скамейки, и с поля, даже из сборки.
+     * [saveField] — раунд скоро кончится: 2★ на поле уже не продаём, пусть дерутся. null — крутить больше нечем.
+     */
+    fun cycle(cards: List<SpinCard>, bench: List<SpinUnit?>, field: List<SpinUnit>, elixir: Int?, room: Boolean, saveField: Boolean = false): SpinAction? {
+        val e = elixir ?: 0
+        val free = room || bench.any { it == null }
+        val arrows = cards.filter { it.arrow }
+        arrows.filter { it.affordable }.maxByOrNull { it.cost }?.let { return SpinAction.Buy(it.index, "слияние") }
+
+        class S(val u: SpinUnit, val onField: Boolean) { val gain = refund(u.cost, u.stars) }
+        val own = bench.filterNotNull().map { S(it, false) } + field.map { S(it, true) }
+        // 3★ не трогаем. Две одинаковые 2★ сами станут 3★, но и по отдельности 2★ — это деньги.
+        val cash = own.filter { it.u.stars == 2 && !(saveField && it.onField) }
+            .sortedWith(compareBy({ it.u.inBuild }, { it.onField }, { -it.gain }))
+        // Одиночки: сначала лишние и те, что мешают на скамейке. Пару из магазина не продаём.
+        val singles = own.filter { it.u.stars == 1 && !it.u.pair }
+            .sortedWith(compareBy({ it.u.inBuild }, { it.onField }, { -it.gain }))
+        fun sell(s: S, why: String) = if (s.onField) SpinAction.SellField(s.u.slot, why) else SpinAction.Sell(s.u.slot, why)
+
+        // Пара есть, а эликсира нет: продаём то, чего хватит за раз, иначе — самое дорогое.
+        arrows.minByOrNull { it.cost }?.let { c ->
+            val all = cash + singles
+            if (all.isNotEmpty() && e + all.sumOf { it.gain } >= c.cost)
+                return sell(all.firstOrNull { e + it.gain >= c.cost } ?: all.maxByOrNull { it.gain }!!, "нужен эликсир на слияние")
+        }
+        val roll = cards.filter { it.affordable && !it.arrow }.minWithOrNull(compareBy({ it.cost }, { !it.inBuild }))
+        if (roll != null && free) return SpinAction.Buy(roll.index, "круг: ищу пару")
+        val cheapest = cards.minOfOrNull { it.cost } ?: return null
+        cash.firstOrNull { !free || e + it.gain >= cheapest }?.let { return sell(it, "круг: продаю 2★ — эликсир на прокрутку") }
+        singles.firstOrNull { !free || e + it.gain >= cheapest }?.let { return sell(it, "круг: меняю одиночку на новую карточку") }
+        return null
+    }
+
     /**
      * [bench] — ровно 5 слотов, null — пусто. [copies] — сколько копий каждого войска уже есть (2★ = 2, 3★ = 4), вместе с полем.
      * [elixir] — null, если не прочитан. [field] — войска на поле (slot — номер клетки). [late] — раунд почти кончился:

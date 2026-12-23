@@ -44,6 +44,41 @@ object PixelOps {
     }
 
     /**
+     * Голубой шар с «?» — награда за задание (3, 20, 45 слияний). Висит над полем, часто прямо поверх войск или у левого края,
+     * поэтому ищем его по цвету, а не вместе с обычными сферами.
+     */
+    fun findQuestOrb(bmp: Bitmap): Point? {
+        val x0 = (0.09f * bmp.width).toInt(); val y0 = (0.38f * bmp.height).toInt()
+        val w = (0.85f * bmp.width).toInt(); val h = (0.39f * bmp.height).toInt()
+        val px = IntArray(w * h); bmp.getPixels(px, 0, w, x0, y0, w, h)
+        val s = (bmp.width / 270).coerceAtLeast(1); val gw = w / s; val gh = h / s
+        val m = BooleanArray(gw * gh) { i ->
+            val c = px[(i / gw * s) * w + i % gw * s]
+            val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+            // Полоски здоровья синее (зелёного заметно меньше), трава — без синего.
+            r < 120 && b > 110 && b - r > 90 && g * 100 > b * 78 && g < b + 12
+        }
+        val st = IntArray(m.size); val k = 270f / (bmp.width / s)
+        for (q0 in m.indices) {
+            if (!m[q0]) continue
+            var sp = 0; st[sp++] = q0; m[q0] = false
+            var a = gw; var c = 0; var t = gh; var d = 0; var n = 0
+            while (sp > 0) {
+                val q = st[--sp]; val x = q % gw; val y = q / gw; n++
+                if (x < a) a = x; if (x > c) c = x; if (y < t) t = y; if (y > d) d = y
+                if (x > 0 && m[q - 1]) { m[q - 1] = false; st[sp++] = q - 1 }
+                if (x < gw - 1 && m[q + 1]) { m[q + 1] = false; st[sp++] = q + 1 }
+                if (y > 0 && m[q - gw]) { m[q - gw] = false; st[sp++] = q - gw }
+                if (y < gh - 1 && m[q + gw]) { m[q + gw] = false; st[sp++] = q + gw }
+            }
+            val bw = (c - a + 1) * k; val bh = (d - t + 1) * k
+            if (bw in 22f..36f && bh in 20f..36f && n > (c - a + 1) * (d - t + 1) * 0.5f)
+                return Point((x0 + (a + c + 1) * s / 2f) / bmp.width, (y0 + (t + d + 1) * s / 2f) / bmp.height)
+        }
+        return null
+    }
+
+    /**
      * Ищет сферу любого цвета: на поле выделяются пятна, не похожие на траву, и берётся то из них,
      * что похоже на круг размером со сферу (юниты, цифры и контуры гексов под этот критерий не подходят).
      */

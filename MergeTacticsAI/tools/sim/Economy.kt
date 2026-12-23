@@ -12,7 +12,7 @@ class Match(seed: Long, val teams: List<MetaTeam>) {
     val r = Rng(seed)
     class Un(val id: Int, var star: Int)
     val bench = arrayOfNulls<Un>(5); val board = ArrayList<Un>(); var elixir = 0; var shop = IntArray(3); var bonus = 0; var cap = 2
-    var team: MetaTeam? = null; var spins = 0; var merges = 0
+    var team: MetaTeam? = null; var spins = 0; var sellVictim=0; var left=0f; val mr=IntArray(7); var merges = 0
     fun id(u: Int) = S12.troops[u].id
     fun roll() { do { shop = IntArray(3) { shopPool[r.int(shopPool.size)] } } while (shop.toSet().size < 3) }
     fun has(u: Int) = board.any { it.id == u && it.star == 1 } || bench.any { it?.id == u && it.star == 1 }
@@ -21,7 +21,7 @@ class Match(seed: Long, val teams: List<MetaTeam>) {
     fun buy(i: Int): Boolean {
         val u = shop[i]; val c = S12.troops[u].cost; if (c > elixir) return false
         var n = Un(u, 1); val slot = bench.indexOfFirst { it == null }
-        if (slot < 0 && !has(u)) return false
+        if (slot < 0 && board.size >= cap && !has(u)) return false
         elixir -= c; spins++
         while (true) {
             val b = board.firstOrNull { it.id == n.id && it.star == n.star && it !== n && it.star < 4 }
@@ -30,21 +30,22 @@ class Match(seed: Long, val teams: List<MetaTeam>) {
             else if (k >= 0) { bench[k]!!.star++; bench.indexOfFirst { it === n }.let { if (it >= 0) bench[it] = null }; merged(); n = bench[k]!! }
             else break
         }
-        if (board.none { it === n } && bench.none { it === n }) bench[slot] = n
+        if (board.none { it === n } && bench.none { it === n }) { if (board.size < cap) board += n else bench[slot] = n }
         roll(); return true
     }
     private fun merged() { merges++; elixir += 1; if (bonus < 5) { bonus++; elixir++ } }
     fun sell(s: Int) { val u = bench[s]!!; elixir += SpinPlanner.refund(S12.troops[u.id].cost, u.star); bench[s] = null }
-    /** Расстановка общая для обеих логик: свободные места, затем замена лишних на войска сборки и слабых на сильных. */
-    fun place(b: Build) {
-        fun w(u: Un) = (if (id(u.id) in b.troops) 1000 else 0) + S12.troops[u.id].cost * (1 shl (u.star - 1))
-        while (true) {
-            val k = (0..4).filter { bench[it] != null && board.none { x -> x.id == bench[it]!!.id } }.maxByOrNull { w(bench[it]!!) } ?: return
-            if (board.size < cap) { board += bench[k]!!; bench[k] = null; continue }
-            val v = board.minByOrNull { w(it) }!!
-            if (w(v) >= w(bench[k]!!)) return
-            board.remove(v); board += bench[k]!!; bench[k] = v
-        }
+    /** Одно действие расстановки со временем: 0 — нечего. [swap] — менять ли слабых на сильных. */
+    fun w(u: Un, b: Build) = (if (id(u.id) in b.troops && !raw) 1000 else 0) + S12.troops[u.id].cost * (1 shl (2 * (u.star - 1)))
+    var raw = false
+    fun place(b: Build, swap: Boolean): Float {
+        val k = (0..4).filter { bench[it] != null && (raw || board.none { x -> x.id == bench[it]!!.id }) }.maxByOrNull { w(bench[it]!!,b) } ?: return 0f
+        if (board.size < cap) { board += bench[k]!!; bench[k] = null; return 0.8f }
+        if (!swap) return 0f
+        val v = board.minByOrNull { w(it,b) }!!
+        if (w(v,b) >= w(bench[k]!!,b)) return 0f
+        board.remove(v); board += bench[k]!!; bench[k] = null; elixir += SpinPlanner.refund(S12.troops[v.id].cost, v.star)
+        return 1.9f
     }
     fun toTeam(): Team {
         val free = (0..23).toMutableList(); val cells = IntArray(board.size); val t = team!!
@@ -73,36 +74,37 @@ val spin: Policy = { m, b, _ ->
     }
 }
 
-/** Прежняя логика LocalLoop. [blind] — как было на телефоне в 12-м сезоне: 2★ не видны, при полном поле бот останавливался. */
-fun old(blind: Boolean): Policy = f@{ m, b, round ->
-    if (blind && m.board.size >= m.cap) return@f 0f
-    val cards = (0..2).map { i -> val t = S12.troops[m.shop[i]]; ShopCard(i, m.shop[i] * 0x1111111L * 7919, t.cost, "", t.id, t.cost <= m.elixir, m.has(m.shop[i]), true) }
-    val be = m.bench.mapIndexed { i, u -> u?.let { val t = S12.troops[it.id]; BenchUnit(i, it.id * 0x1111111L * 7919, t.cost, "", t.id, it.star > 1 && !blind) } }
-    val full = be.all { it != null }; val sig = cards.filter { it.arrow }.map { it.troopId }
-    fun ok(u: BenchUnit) = u.troopId !in sig
-    val broke = cards.none { it.affordable }
-    val loose = be.filterNotNull().filter(::ok)
-    val plan = if (round > 0 && cards.any { it.arrow && !it.affordable }) loose.sortedWith(compareByDescending<BenchUnit> { it.twoStar }.thenByDescending { it.cost }).firstOrNull()?.slot else null
-    val cash = if (broke) loose.firstOrNull { it.twoStar }?.slot else null
-    val stuck = if (full) loose.minWithOrNull(compareBy({ it.troopId in b.troops }, { !it.twoStar }, { it.cost }))?.slot else null
-    val s = plan ?: CycleStrategy.pickSell(be, emptyList(), b) ?: cash ?: stuck
-    if (s != null && (s == plan || be[s]!!.twoStar || full || cards.any { it.arrow && !it.affordable })) { m.sell(s); return@f 0.9f }
-    val room = !full
-    if (cards.none { it.affordable && (room || it.arrow) }) return@f 0f
-    val lines = (m.bench.filterNotNull() + m.board).filter { it.star < 3 }.groupBy { it.id }.map { (u, l) -> Line(m.id(u), m.id(u), "", S12.troops[u].cost, l.count { it.star == 1 }, l.count { it.star == 2 }) }
-    val env = Env(m.elixir, 5, 7 - round, 3)
-    val d = AdaptivePlanner.decide(cards, cards.map { it.troopId!! }, lines, b, room, env, emptySet(), emptyMap())
-    val pick = cards.indexOfFirst { it.arrow && it.affordable }.takeIf { it >= 0 } ?: d.index ?: (if (room) cards.filter { it.affordable }.minByOrNull { it.cost!! }?.index else null) ?: return@f 0f
-    if (m.buy(pick)) 1.3f else 0f
+
+
+
+var ACT=1.3f; var SELL=1.1f
+fun fieldSpin(circle:Int, tail0:Float, r6:Float=-1f, soft:Float=0f, goal:Int=999, rawTail:Boolean=true, tailBuy:Boolean=true): Policy = p@{ m, b, round ->
+    val tail = if (round==5 && r6>=0f) r6 else tail0
+    val on = round < circle && m.merges < goal && !(round==5 && r6>=0f && m.left<=r6)
+    m.raw = on && rawTail
+    if (!on || m.left <= tail || m.board.size<m.cap) { val d=m.place(b, !on || m.left<=tail); if (d>0f) return@p d }
+    val cards = (0..2).map { i -> val t = S12.troops[m.shop[i]]; SpinCard(i, t.id, t.cost, t.cost <= m.elixir, m.has(m.shop[i]), t.id in b.troops) }
+    val arrows = cards.filter { it.arrow }.map { it.id }
+    fun un(i:Int,u:Match.Un):SpinUnit { val t = S12.troops[u.id]; return SpinUnit(i, t.id, t.cost, u.star, t.id in b.troops, u.star == 1 && t.id in arrows) }
+    val be = m.bench.mapIndexed { i, u -> u?.let { un(i,it) } }
+    val fl = m.board.mapIndexed { i,u -> un(i,u) }
+    val room = m.board.size < m.cap
+    val c = if (!on) null else if (m.left > tail) SpinPlanner.cycle(cards, be, fl, m.elixir, room, m.left<soft) else if (tailBuy) SpinPlanner.cycle(cards, be, emptyList(), m.elixir, room) else null
+    when (val a = c ?: if (on) SpinAction.Wait("") else SpinPlanner.decide(cards, be, m.owned(), m.elixir, fl, m.left < 4f)) {
+        is SpinAction.Buy -> if (m.buy(a.index)) ACT else 0f
+        is SpinAction.Sell -> { m.sell(a.slot); SELL }
+        is SpinAction.SellField -> { val u=m.board.removeAt(a.cell); m.elixir += SpinPlanner.refund(S12.troops[u.id].cost, u.star); SELL }
+        is SpinAction.Wait -> 0f
+    }
 }
 
-fun play(seed: Long, teams: List<MetaTeam>, p: Policy): Pair<List<Team>, Match> {
+fun play(seed: Long, teams: List<MetaTeam>, p: Policy, sv:Int=0): Pair<List<Team>, Match> {
     val m = Match(seed, teams); val out = ArrayList<Team>()
     for (round in 0..6) {
         m.elixir += INCOME; m.bonus = 0; m.cap = CAP[round]; if (round == 0) m.roll()
-        var t = SECS[round]
-        while (t > 0) { val b = m.build(); m.place(b); val dt = p(m, b, round); if (dt <= 0f) break; t -= dt }
-        m.place(m.build()); out += m.toTeam()
+        var t = SECS[round]; var idle=0
+        while (t > 0) { m.left=t; val b = m.build(); val dt = p(m, b, round); t -= if (dt <= 0f) 1f else dt }
+        m.mr[round]=m.merges; out += m.toTeam()
     }
     return out to m
 }
@@ -110,14 +112,13 @@ fun play(seed: Long, teams: List<MetaTeam>, p: Policy): Pair<List<Team>, Match> 
 object Economy {
     @JvmStatic fun main(a: Array<String>) {
         val teams = MetaAdvisor.parse(File(a[0]).readText()); val n = a[1].toInt(); INCOME = a.getOrNull(2)?.toInt() ?: 5
-        val ps = listOf("новая прокрутка" to spin, "старая логика, если бы видела всё" to old(false), "старая как на телефоне" to old(true))
-        val res = ps.map { (nm, p) -> nm to (0 until n).map { play(1000L + it, teams, p) } }
-        for ((nm, l) in res) {
-            println("$nm: покупок за матч ${"%.0f".format(l.map { it.second.spins }.average())}, слияний ${"%.0f".format(l.map { it.second.merges }.average())}, " +
-                "войск сборки в конце ${"%.1f".format(l.map { q -> q.second.board.count { q.second.id(it.id) in q.second.team!!.troops } }.average())}/6, сумма звёзд ${"%.1f".format(l.map { q -> q.second.board.sumOf { it.star } }.average())}")
-        }
+        ACT=a.getOrNull(3)?.toFloat() ?: 1.3f; SELL=ACT*0.85f
+        ACT=a.getOrNull(3)?.toFloat() ?: 1.3f; SELL=ACT*0.85f
+        val ps = listOf(Triple("0.9.1",fieldSpin(0,0f),1), Triple("без",fieldSpin(6,4.5f,20f),0)) + listOf(7f,9f,12f,16f).map{ Triple("беречь поле ${it.toInt()}с",fieldSpin(6,4.5f,20f,soft=it),0)}+ listOf(7f,9f,12f).map{ Triple("беречь поле ${it.toInt()}с хвост3",fieldSpin(6,3f,20f,soft=it),0)}
+        val res = ps.map { (nm, p, sv) -> nm to (0 until n).map { play(1000L + it, teams, p, sv) } }
+        for ((nm, l) in res) println("$nm: покупок ${"%.1f".format(l.map { it.second.spins }.average())}, слияний ${"%.1f".format(l.map { it.second.merges }.average())}, сборки ${"%.1f".format(l.map { q -> q.second.board.count { q.second.id(it.id) in q.second.team!!.troops } }.average())}/6, слияний к р3/4/5/7 ${listOf(2,3,4,6).joinToString("/"){r->"%.0f".format(l.map{it.second.mr[r]}.average())}}, звёзд ${"%.1f".format(l.map { q -> q.second.board.sumOf { it.star } }.average())}")
         val rules = Rules(); val rr = Rng(5); val bt = Battle(9)
-        for (k in 1..2) println("новая против «${ps[k].first}», победы по раундам: " + (0..6).joinToString(" ") { rd ->
-            var x = 0f; for (i in 0 until n) x += bt.fight(res[0].second[i].first[rd], res[k].second[(i * 7 + 3) % n].first[rd], rules.random(rr)); "${"%.0f".format(x / n * 100)}%" })
+        for (k in 1 until ps.size) println("«${ps[k].first}» против 0.9.1 (победы по раундам): " + (0..6).joinToString(" ") { rd ->
+            var x = 0f; for (i in 0 until n) x += bt.fight(res[k].second[i].first[rd], res[0].second[(i * 7 + 3) % n].first[rd], rules.random(rr)); "${"%.0f".format(x / n * 100)}%" })
     }
 }

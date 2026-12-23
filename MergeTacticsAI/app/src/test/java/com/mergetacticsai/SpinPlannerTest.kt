@@ -66,5 +66,25 @@ class SpinPlannerTest {
         assertTrue(SpinPlanner.decide(shop, empty, emptyMap(), null) is SpinAction.Wait)
         assertEquals(1, (SpinPlanner.decide(shop.map { if (it.index == 1) it.copy(affordable = true) else it }, empty, emptyMap(), 6) as SpinAction.Buy).index)
     }
+    /** Запись 0.9.1, раунд 1: эликсир 1, на поле Гигант из сборки и Гоблин-копейщик, в магазине второй копейщик. Бот стоял до боя. */
+    @Test fun cycleSellsBuildUnitForAMerge() {
+        val shop = listOf(card(0, "spear_goblin", 2, on = false, arrow = true), card(1, "musketeer", 3, on = false), card(2, "bandit", 4, on = false))
+        val field = listOf(unit(4, "giant", 4, build = true), unit(20, "spear_goblin", 2, pair = true))
+        assertEquals(4, (SpinPlanner.cycle(shop, empty, field, 1, false) as SpinAction.SellField).cell)
+    }
+    @Test fun cycleCashesTwoStarsBeforeSingles() {
+        val shop = listOf(card(0, "a", 3, on = false), card(1, "b", 4, on = false), card(2, "c", 5, on = false))
+        val field = listOf(unit(1, "x", 4), unit(2, "pekka", 3, stars = 2, build = true), unit(3, "z", 5, stars = 3))
+        assertEquals(2, (SpinPlanner.cycle(shop, empty, field, 0, false) as SpinAction.SellField).cell)
+        // Перед боем 2★ на поле бережём, крутим одиночкой.
+        assertEquals(1, (SpinPlanner.cycle(shop, empty, field, 0, false, saveField = true) as SpinAction.SellField).cell)
+        // 3★ не продаём никогда.
+        assertNull(SpinPlanner.cycle(shop, empty, listOf(unit(3, "z", 5, stars = 3)), 0, false))
+    }
+    @Test fun cycleRollsWhileThereIsMoney() {
+        val shop = listOf(card(0, "a", 4), card(1, "b", 2), card(2, "c", 5, on = false))
+        assertEquals(1, (SpinPlanner.cycle(shop, empty, emptyList(), 4, true) as SpinAction.Buy).index)
+        assertEquals(0, (SpinPlanner.cycle(listOf(card(0, "a", 4, arrow = true)) + shop.drop(1), empty, emptyList(), 4, true) as SpinAction.Buy).index)
+    }
     @Test fun refundMatchesTheGame() { assertEquals(2, SpinPlanner.refund(3, 1)); assertEquals(5, SpinPlanner.refund(3, 2)) }
 }
