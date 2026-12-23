@@ -13,7 +13,7 @@ class TroopPolicy(val enabled: Set<String>, val traits: Set<String>, val strict:
         if (mergeArrow || !strict) return true
         if (t == null) return false
         if (t.id !in enabled) return false
-        return traits.isEmpty() || t.trait in traits
+        return traits.isEmpty() || t.trait in traits || t.trait2 in traits
     }
 
     /** ownedTraitCounts — сколько разных войск каждого свойства уже куплено. */
@@ -22,7 +22,7 @@ class TroopPolicy(val enabled: Set<String>, val traits: Set<String>, val strict:
         var b = 0
         if (t.id in enabled) b += 20 else b -= 20
         if (t.legacy) b -= 50
-        if (t.trait in traits) {
+        if (t.trait in traits || t.trait2 in traits) {
             b += 60
             val next = (ownedTraitCounts[t.trait] ?: 0) + 1
             if (next in thresholds(t.trait)) b += 40

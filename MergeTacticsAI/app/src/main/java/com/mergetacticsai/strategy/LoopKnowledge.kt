@@ -12,6 +12,8 @@ class LoopKnowledge(
     val traits: List<CatalogItem>,
     val matcher: com.mergetacticsai.vision.CardMatcher? = null,
     val placeSel: Set<String> = emptySet(),
+    /** Сильные составы сезона, найденные на симуляторе: бот берёт их, если игрок сам ничего не выбрал. */
+    val meta: List<MetaTeam> = emptyList(),
 ) {
     companion object {
         val EMPTY = LoopKnowledge(emptyMap(), TroopPolicy(emptySet(), emptySet(), false), KnownCards(), emptyList())

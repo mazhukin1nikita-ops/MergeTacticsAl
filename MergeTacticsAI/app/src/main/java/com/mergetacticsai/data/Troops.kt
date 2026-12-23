@@ -7,6 +7,8 @@ import org.json.JSONArray
 data class Troop(
     val id: String, val name: String, val cost: Int, val trait: String,
     val legacy: Boolean, val rarity: String, val desc: String,
+    /** Второе свойство (с 12-го сезона у каждого войска их два). */
+    val trait2: String = "",
 )
 
 object TroopDb {
@@ -15,7 +17,7 @@ object TroopDb {
         return (0 until a.length()).map {
             val o = a.getJSONObject(it)
             Troop(o.getString("id"), o.getString("name"), o.getInt("cost"), o.optString("trait", ""),
-                o.optBoolean("legacy", false), o.optString("rarity", ""), o.optString("desc", ""))
+                o.optBoolean("legacy", false), o.optString("rarity", ""), o.optString("desc", ""), o.optString("trait2", ""))
         }
     }
 

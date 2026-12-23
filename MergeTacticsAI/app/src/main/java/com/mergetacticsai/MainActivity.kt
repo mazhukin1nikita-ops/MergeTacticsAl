@@ -98,6 +98,10 @@ class MainActivity : ComponentActivity() {
     private var strictTraits by mutableStateOf(false)
     private var enabledSel by mutableStateOf(emptySet<String>())
     private var placeSel by mutableStateOf(emptySet<String>())
+    private val metaTeams by lazy {
+        runCatching { com.mergetacticsai.strategy.MetaAdvisor.parse(assets.open("meta_s12.json").bufferedReader().use { it.readText() }) }
+            .getOrElse { Logger.log("Составы сезона не прочитаны: ${it.message}"); emptyList() }
+    }
     private val matcher by lazy { runCatching { CardMatcher.parse(assets.open("card_refs.json").bufferedReader().use { it.readText() }) }.getOrNull() }
     private var known by mutableStateOf(KnownCards())
     private var pendingList by mutableStateOf(emptyList<Pair<Long, Bitmap>>())
@@ -280,14 +284,14 @@ class MainActivity : ComponentActivity() {
         plan = mapCtl.buildLayout.filterValues { placeSel.isEmpty() || it.troopId in placeSel },
     )
 
-    private fun knowledge() = LoopKnowledge(troopById, TroopPolicy(enabledSel, traitSel, strictTraits), known, traits, matcher, placeSel)
+    private fun knowledge() = LoopKnowledge(troopById, TroopPolicy(enabledSel, traitSel, strictTraits), known, traits, matcher, placeSel, metaTeams)
 
     private fun refreshPending() {
         pendingList = pendingCards.list().mapNotNull { (sig, f) -> BitmapFactory.decodeFile(f.path)?.let { sig to it } }
     }
 
     private fun troopItems() = troops.sortedWith(compareBy({ it.cost }, { it.name })).map {
-        val trait = traits.firstOrNull { tr -> tr.id == it.trait }?.name ?: "без свойства"
+        val trait = listOf(it.trait, it.trait2).mapNotNull { id -> traits.firstOrNull { tr -> tr.id == id }?.name }.joinToString(" / ").ifEmpty { "без свойства" }
         CatalogItem(it.id, "${it.cost} · ${it.name} — $trait" + if (it.legacy) " (Legacy)" else "", it.desc, true)
     }
 

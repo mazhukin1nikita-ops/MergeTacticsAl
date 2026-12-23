@@ -37,7 +37,9 @@
   "legacy": false,
   "special": false,
   "desc": "Каждые несколько секунд провоцирует всех врагов в радиусе, заставляя атаковать его 2 сек.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "tank",
+  "quest": false
  },
  {
   "id": "archer",
@@ -47,17 +49,21 @@
   "legacy": false,
   "special": false,
   "desc": "После нескольких ударов стрелы наносят бонусный урон до конца раунда (ударов: 6/5/4/3, бонус: 100/100/100/200%).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "ranger",
+  "quest": false
  },
  {
   "id": "goblins",
   "name": "Гоблины",
   "cost": 2,
   "trait": "goblin",
-  "legacy": true,
+  "legacy": false,
   "special": false,
-  "desc": "Скорость и ближний бой гоблинов заменяют броню. LEGACY.",
-  "rarity": ""
+  "desc": "После нескольких ударов даёт эликсир (1 раз за раунд): 1/2/4/8.",
+  "rarity": "",
+  "trait2": "assassin",
+  "quest": false
  },
  {
   "id": "spear_goblin",
@@ -67,7 +73,9 @@
   "legacy": false,
   "special": false,
   "desc": "Бросает копьё; продаётся за бонусный эликсир, растущий с уровнем слияния.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "blaster",
+  "quest": false
  },
  {
   "id": "bomber",
@@ -77,7 +85,9 @@
   "legacy": false,
   "special": false,
   "desc": "Бросает бомбу (радиус 2). Каждые несколько ударов бомба отскакивает дальше (ударов: 4/3/2/1, отскоков: 2/2/2/4).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "blaster",
+  "quest": false
  },
  {
   "id": "barbarian",
@@ -86,18 +96,22 @@
   "trait": "clan",
   "legacy": false,
   "special": false,
-  "desc": "После нескольких ударов получает бонус скорости ударов и движения до конца раунда (ударов: 6/5/4/3).",
-  "rarity": ""
+  "desc": "После нескольких ударов получает бонус скорости ударов и движения до конца раунда (ударов: 6/5/4/3). Только награда за задание.",
+  "rarity": "",
+  "trait2": "assassin",
+  "quest": true
  },
  {
   "id": "dart_goblin",
   "name": "Гоблин с дротиками",
-  "cost": 2,
+  "cost": 3,
   "trait": "goblin",
   "legacy": false,
   "special": false,
   "desc": "После нескольких ударов дротики отравляют цель — урон от макс. HP, складывается до 5 раз (ударов: 6/5/4/3, 1/2/3/5%).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "ranger",
+  "quest": false
  },
  {
   "id": "firecracker",
@@ -106,8 +120,10 @@
   "trait": "forest",
   "legacy": false,
   "special": false,
-  "desc": "Снаряд взрывается, задевая врагов позади цели в конусе, и каждые несколько ударов отбрасывает цель на 1 клетку.",
-  "rarity": ""
+  "desc": "Выстрел взрывается и задевает врагов конусом за целью (20% урона).",
+  "rarity": "",
+  "trait2": "blaster",
+  "quest": false
  },
  {
   "id": "skeleton_dragons",
@@ -132,42 +148,50 @@
  {
   "id": "mini_pekka",
   "name": "Mini P.E.K.K.A",
-  "cost": 5,
-  "trait": "boss",
+  "cost": 4,
+  "trait": "ace",
   "legacy": false,
   "special": false,
-  "desc": "Стадия 1: блинчик повышает уровень случайному союзнику. Стадия 2: крадёт энергию способностей у врагов.",
-  "rarity": ""
+  "desc": "Каждые 12/10/8/6 сек блинчик повышает уровень случайного союзника.",
+  "rarity": "",
+  "trait2": "assassin",
+  "quest": false
  },
  {
   "id": "royal_ghost",
   "name": "Королевский призрак",
-  "cost": 2,
+  "cost": 3,
   "trait": "undead",
   "legacy": false,
   "special": false,
   "desc": "Становится невидимым на 3 сек каждые несколько секунд (перезарядка 5/4/3/2 с).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "assassin",
+  "quest": false
  },
  {
   "id": "magic_archer",
   "name": "Маг-лучник",
-  "cost": 2,
+  "cost": 3,
   "trait": "forest",
   "legacy": false,
   "special": false,
   "desc": "Магическая стрела отражается в следующую цель в радиусе 2 (ударов: 5/4/3/2, отскоков: 2/3/4/5).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "ranger",
+  "quest": false
  },
  {
   "id": "royal_giant",
   "name": "Royal Giant",
-  "cost": 3,
+  "cost": 4,
   "trait": "noble",
   "legacy": false,
   "special": false,
-  "desc": "Каждые несколько ударов отбрасывает окружающих врагов на 1 клетку.",
-  "rarity": ""
+  "desc": "Каждые 5/4/3/2 сек особый выстрел: 200% урона, оглушение и отбрасывание. Только награда за задание.",
+  "rarity": "",
+  "trait2": "superstar",
+  "quest": true
  },
  {
   "id": "valkyrie",
@@ -177,7 +201,9 @@
   "legacy": false,
   "special": false,
   "desc": "После нескольких ударов вращается и бьёт окружающих до конца раунда (ударов: 6/5/4/3, радиус 1/2/3/4).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "warrior",
+  "quest": false
  },
  {
   "id": "giant_skeleton",
@@ -186,18 +212,22 @@
   "trait": "undead",
   "legacy": false,
   "special": false,
-  "desc": "При поражении роняет бомбу, оглушающую врагов в радиусе (урон 200/400/800/1600).",
-  "rarity": ""
+  "desc": "При поражении роняет бомбу, оглушающую врагов в радиусе (урон 200/400/800/1600). Только награда за задание.",
+  "rarity": "",
+  "trait2": "tank",
+  "quest": true
  },
  {
   "id": "executioner",
   "name": "Палач",
   "cost": 3,
-  "trait": "forest",
-  "legacy": true,
+  "trait": "ace",
+  "legacy": false,
   "special": false,
-  "desc": "Бросает топор-бумеранг в ближайшую цель. LEGACY.",
-  "rarity": ""
+  "desc": "Топор-бумеранг, дальность 4/5/6/7 клеток. Только награда за задание.",
+  "rarity": "",
+  "trait2": "blaster",
+  "quest": true
  },
  {
   "id": "electro_giant",
@@ -217,17 +247,21 @@
   "legacy": false,
   "special": false,
   "desc": "Начало боя: 3 раза стреляет по самому дальнему врагу в радиусе 6, бонусный урон и оглушение.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "ranger",
+  "quest": false
  },
  {
   "id": "giant",
   "name": "Гигант",
-  "cost": 3,
+  "cost": 4,
   "trait": "clan",
   "legacy": false,
   "special": false,
   "desc": "Каждые несколько секунд бросает ближайшего врага, урон от макс. HP цели (20/30/50/80%).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "tank",
+  "quest": false
  },
  {
   "id": "goblin_demolisher",
@@ -236,8 +270,10 @@
   "trait": "goblin",
   "legacy": false,
   "special": false,
-  "desc": "Бросается к врагу с наименьшим HP и взрывается при HP ниже 50%, урон по области.",
-  "rarity": ""
+  "desc": "Бросается к врагу с наименьшим HP и взрывается при HP ниже 50%, урон по области. Только награда за задание.",
+  "rarity": "",
+  "trait2": "warrior",
+  "quest": true
  },
  {
   "id": "hog_rider",
@@ -252,29 +288,33 @@
  {
   "id": "princess",
   "name": "Принцесса",
-  "cost": 2,
+  "cost": 4,
   "trait": "noble",
   "legacy": false,
   "special": false,
   "desc": "Стреляет по самому дальнему врагу, урон по области; каждые несколько ударов замедляет врагов на 3 сек.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "blaster",
+  "quest": false
  },
  {
   "id": "bandit",
   "name": "Бандитка",
-  "cost": 3,
+  "cost": 4,
   "trait": "forest",
   "legacy": false,
   "special": false,
-  "desc": "После нескольких ударов совершает рывок к самому дальнему врагу в радиусе 3, оглушая всех на пути.",
-  "rarity": ""
+  "desc": "Каждые 4/3/2/1 удара рывок: 100% урона и оглушение на 1 сек.",
+  "rarity": "",
+  "trait2": "assassin",
+  "quest": false
  },
  {
   "id": "baby_dragon",
   "name": "Малыш-дракон",
   "cost": 3,
   "trait": "forest",
-  "legacy": false,
+  "legacy": true,
   "special": false,
   "desc": "Огненные шары по области; каждая атака даёт союзникам в радиусе 2 бонус скорости.",
   "rarity": ""
@@ -282,19 +322,21 @@
  {
   "id": "witch",
   "name": "Ведьма",
-  "cost": 3,
+  "cost": 4,
   "trait": "undead",
   "legacy": false,
   "special": false,
   "desc": "Каждые 5 секунд призывает скелетов (2/3/4/8).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "superstar",
+  "quest": false
  },
  {
   "id": "goblin_cage",
   "name": "Клетка гоблинов",
   "cost": 3,
   "trait": "goblin",
-  "legacy": false,
+  "legacy": true,
   "special": false,
   "desc": "Запирает ближайшего врага в клетке; при разрушении враг и Гоблин-громила выпускаются на арену.",
   "rarity": ""
@@ -307,7 +349,9 @@
   "legacy": false,
   "special": false,
   "desc": "После нескольких ударов запускает ракету в самого дальнего врага (ударов: 4/3/2/1, ракет: 2/3/4/6).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "superstar",
+  "quest": false
  },
  {
   "id": "electro_wizard",
@@ -332,79 +376,93 @@
  {
   "id": "pekka",
   "name": "П.Е.К.К.А.",
-  "cost": 5,
-  "trait": "boss",
+  "cost": 3,
+  "trait": "ace",
   "legacy": false,
   "special": false,
-  "desc": "Стадия 1: взмах поражает всех на линии. Стадия 2: вампиризм и скорость.",
-  "rarity": ""
+  "desc": "Каждые 5/4/3/2 сек взмах бьёт всех врагов по направлению, урон 150%.",
+  "rarity": "",
+  "trait2": "superstar",
+  "quest": false
  },
  {
   "id": "mega_knight",
   "name": "Мегарыцарь",
-  "cost": 5,
-  "trait": "boss",
+  "cost": 4,
+  "trait": "ace",
   "legacy": false,
   "special": false,
   "desc": "Стадия 1: прыжки с уроном по области и оглушением. Стадия 2: каждый удар отбрасывает и оглушает.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "tank",
+  "quest": false
  },
  {
   "id": "dark_prince",
   "name": "Тёмный принц",
-  "cost": 5,
-  "trait": "rider",
-  "legacy": true,
+  "cost": 3,
+  "trait": "ace",
+  "legacy": false,
   "special": false,
-  "desc": "Щит блокирует урон; начало боя: рывок с двойным уроном и оглушением. LEGACY.",
-  "rarity": ""
+  "desc": "Рывок и щит; свойства «Ас» и «Воин».",
+  "rarity": "",
+  "trait2": "warrior",
+  "quest": false
  },
  {
   "id": "skeleton_king",
   "name": "Король скелетов",
-  "cost": 4,
+  "cost": 5,
   "trait": "undead",
   "legacy": false,
   "special": false,
   "desc": "Урон врагам в конусе; призывает скелета, если цель уничтожена в течение 2 сек.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "warrior",
+  "quest": false
  },
  {
   "id": "golden_knight",
   "name": "Золотой рыцарь",
-  "cost": 4,
+  "cost": 5,
   "trait": "noble",
   "legacy": false,
   "special": false,
   "desc": "Рывок к врагу с наименьшим HP после победы над врагом, бонусный урон (50/80/150/500%).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "warrior",
+  "quest": false
  },
  {
   "id": "archer_queen",
   "name": "Королева лучниц",
-  "cost": 4,
+  "cost": 5,
   "trait": "clan",
   "legacy": false,
   "special": false,
   "desc": "Становится невидимой и делает быстрые выстрелы (целей 2/3/4/6, ударов 4/3/2/1).",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "superstar",
+  "quest": false
  },
  {
   "id": "boss_bandit",
   "name": "Босс-бандит",
-  "cost": 4,
+  "cost": 5,
   "trait": "forest",
   "legacy": false,
   "special": false,
   "desc": "Рывок к целям на расстоянии 3–4 клеток с двойным уроном; каждые несколько ударов отскакивает назад.",
-  "rarity": ""
+  "rarity": "",
+  "trait2": "tank",
+  "quest": false
  },
  {
   "id": "monk",
   "name": "Монах",
   "cost": 5,
   "trait": "boss",
-  "legacy": false,
+  "legacy": true,
   "special": false,
   "desc": "Стадия 1: каждый 3-й удар отбрасывает цель. Стадия 2: щит, отражающий урон и исцеляющий.",
   "rarity": ""

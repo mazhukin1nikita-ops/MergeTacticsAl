@@ -9,6 +9,9 @@ import org.json.JSONObject
  * (не зависит от яркости, поэтому затемнённые карточки тоже узнаются).
  */
 class CardMatcher(private val refs: Map<String, FloatArray>) {
+    /** Войска, для которых есть эталон. */
+    val ids: Set<String> = refs.keys.map { it.substringBefore('#') }.toSet()
+
     /** Возвращает id войска или null, если уверенности не хватает. */
     fun match(bmp: Bitmap, index: Int): String? {
         val w = bmp.width; val h = bmp.height

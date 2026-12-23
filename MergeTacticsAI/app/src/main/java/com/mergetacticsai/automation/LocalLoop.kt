@@ -35,6 +35,8 @@ import com.mergetacticsai.strategy.SwapPlanner
 import com.mergetacticsai.strategy.FieldFixer
 import com.mergetacticsai.map.HexMap
 import com.mergetacticsai.strategy.LoopKnowledge
+import com.mergetacticsai.strategy.MetaAdvisor
+import com.mergetacticsai.strategy.MetaTeam
 import com.mergetacticsai.strategy.TraitEngine
 import com.mergetacticsai.vision.OcrReader
 import com.mergetacticsai.vision.PixelOps
@@ -137,6 +139,7 @@ class LocalLoop(
     private val held = arrayOfNulls<Held>(5)
     private val ownedSigs = mutableListOf<Pair<Long, String>>()
     private var autoBuild = Build(emptySet())
+    private var metaTeam: MetaTeam? = null
     private var recentBuy: PendingBuy? = null
     private val owned = mutableSetOf<String>()
     private val loggedUnknown = mutableSetOf<Long>()
@@ -181,7 +184,7 @@ class LocalLoop(
         buyFails = 0; sellFails = 0; counter = null
         lastOrb = null; orbRepeat = 0; wasDeploy = false
         prevBench = BooleanArray(5); held.fill(null); recentBuy = null
-        ownedSigs.clear(); autoBuild = Build(emptySet())
+        ownedSigs.clear(); autoBuild = Build(emptySet()); metaTeam = null
         owned.clear(); loggedUnknown.clear()
         roundNo = 0; abandoned.clear(); elixirCache = null; lastPivotAt = 0L; lastPlan = ""; lastPlanAt = 0L; lastEvalAt = 0L
         lastInMatchAt = 0L; lastRoundAt = 0L; elixirTryAt = 0L; foreignRemoved = 0; orbTapTimes.clear()
@@ -345,10 +348,37 @@ class LocalLoop(
         return id?.let { k.troops[it] }
     }
 
+    /** Сколько копий каждого войска есть (2★ — две копии): по этому ИИ решает, какой состав ближе. */
+    private fun ownedWeights(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        for (i in 0 until 5) held[i]?.troopId?.let { out[it] = (out[it] ?: 0) + 1 }
+        for (u in board.values) out[u.troopId] = (out[u.troopId] ?: 0) + (1 shl (u.stars - 1).coerceIn(0, 3))
+        return out
+    }
+
+    /** Карта игрока важнее; если её нет, расставляем по найденному составу. */
+    private fun positionNow(): PositionContext {
+        val p = position()
+        val m = metaTeam ?: return p
+        if (p.plan.isNotEmpty()) return p
+        return PositionContext(p.enemy, p.radii, p.speeds, p.stats, p.marks, p.combat, m.layout)
+    }
+
     private fun currentBuild(k: LoopKnowledge): Build {
         val sel = k.policy.traits
+        metaTeam = metaTeam?.takeIf { sel.isEmpty() && k.placeSel.isEmpty() }
         if (k.placeSel.isNotEmpty()) return Build(sel, k.placeSel)
-        if (sel.isNotEmpty()) return Build(sel)
+        // У войска два свойства, а карточка несёт только первое: второе учитываем списком войск.
+        if (sel.isNotEmpty()) return Build(sel, k.troops.values.filter { !it.legacy && it.trait2 in sel }.map { it.id }.toSet())
+        if (k.meta.isNotEmpty()) {
+            val learned = k.known.learnedIds()
+            val next = MetaAdvisor.pick(k.meta, ownedWeights(), metaTeam) { it in learned || k.matcher?.ids?.contains(it) == true }
+            if (next != null) {
+                if (next !== metaTeam) log("ИИ собирает состав: " + next.troops.joinToString { k.troops[it]?.name ?: it })
+                metaTeam = next
+                return Build(emptySet(), next.troops)
+            }
+        }
         if (!autoBuild.found) {
             val found = CycleStrategy.detectBuild(emptySet(), ownedTraitCounts())
             if (found.found) {
@@ -429,7 +459,7 @@ class LocalLoop(
         if (swapFails >= 3 || now - lastSwapAt < 2500) return false
         val occupied = HexGrid.cells.map { PixelOps.cellOccupied(bmp, it) }
         board.keys.retainAll { it in occupied.indices && occupied[it] }
-        val plan = position().plan
+        val plan = positionNow().plan
         val troopTrait: (String) -> String? = { k.troops[it]?.trait?.takeIf { t -> t.isNotEmpty() } }
         val traitOf: (String) -> String? = { FieldFixer.traitOf(it, troopTrait) }
         val costOf: (String) -> Int? = { k.troops[it]?.cost }
@@ -502,7 +532,7 @@ class LocalLoop(
         val nowMatch = System.currentTimeMillis()
         if (!inMatch) {
             // Во время боя скамейка скрыта, и «не в матче» мигает каждый раунд. Новый матч — только после 100 с без матча.
-            if (roundNo != 0 && lastInMatchAt != 0L && nowMatch - lastInMatchAt > 100_000) { roundNo = 0; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L }
+            if (roundNo != 0 && lastInMatchAt != 0L && nowMatch - lastInMatchAt > 100_000) { roundNo = 0; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null; board.clear() }
             return
         }
         lastInMatchAt = nowMatch
@@ -631,7 +661,7 @@ class LocalLoop(
             val pol = k.policy
             val allowed = when {
                 !pol.strict || arrow[i] -> true
-                pol.traits.isNotEmpty() && trait != null -> trait in pol.traits && (troop == null || troop.id in pol.enabled)
+                pol.traits.isNotEmpty() && trait != null -> (trait in pol.traits || troop?.trait2 in pol.traits) && (troop == null || troop.id in pol.enabled)
                 else -> pol.allows(troop, false)
             }
             // Выбрана «сборка на 7 карт» — покупаем только её войск. Неопознанные карточки не берём: так эликсир не уходит на лишних.
@@ -685,7 +715,7 @@ class LocalLoop(
                 val tid = bu?.let { idOf(it.troopId, it.trait) }
                 val unit = if (bu != null && tid != null) PlacedUnit(tid, if (bu.twoStar) 2 else 1) else null
                 val ownBoard: Map<HexCell, PlacedUnit> = board.entries.associate { HexGrid.cells[it.key].toHex() to it.value }
-                val target = PositionEngine.pickGridCell(unit, occupied, badCells, ownBoard, position())
+                val target = PositionEngine.pickGridCell(unit, occupied, badCells, ownBoard, positionNow())
                 if (target == null) {
                     placeGate.onFail()
                     log("Нет свободных клеток на поле — следующая попытка через 20 с")
@@ -702,7 +732,7 @@ class LocalLoop(
         }
 
         // 1б) Боец сборки стоит не на своей клетке по карте — переставляем на свободную клетку по плану.
-        val planNow = position().plan
+        val planNow = positionNow().plan
         if (planNow.isNotEmpty() && pendingRelocate == null && pendingBoardMove == null &&
             relocFails < 3 && now - lastRelocAt > 2500
         ) {
@@ -729,7 +759,7 @@ class LocalLoop(
             val ownLayout = board.entries.associate { HexGrid.cells[it.key].toHex() to it.value }
             val freeCells = HexGrid.cells.filterIndexed { ix, cell -> !occ[ix] && ix !in badCells }.map { it.toHex() }
             tacticalMoveRound = roundNo
-            val posCtx = position()
+            val posCtx = positionNow()
             val move = PositionEngine.bestTacticalMove(ownLayout, freeCells, posCtx)
             if (move != null && move.inputConfidence >= 0.75f) {
                 val fromIx = HexGrid.cells.indexOfFirst { it.toHex() == move.from }
@@ -900,7 +930,7 @@ class LocalLoop(
         // Оценка прокачки: звёздность, копии, пул, шанс, цена и сила улучшения по каждому войску.
         if (lines.isNotEmpty() && now - lastEvalAt > 15000) {
             lastEvalAt = now
-            val posCtx = position()
+            val posCtx = positionNow()
             val boardLayout: Map<HexCell, PlacedUnit> = board.entries.associate { HexGrid.cells[it.key].toHex() to it.value }
             val uctx = UpgradeContext(
                 lines = lines, build = buildNow,
