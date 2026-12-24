@@ -52,4 +52,6 @@ object Rivals {
         return s / (NW * NH) + abs(a[NW * NH] - b[NW * NH])
     }
     const val SAME = 0.2f
+    /** Высота портрета в верхней строке: нажатие открывает поле этого игрока. */
+    const val PORTRAIT_Y = 0.055f
 }

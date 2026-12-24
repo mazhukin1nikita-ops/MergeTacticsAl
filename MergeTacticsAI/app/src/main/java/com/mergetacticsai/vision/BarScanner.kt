@@ -38,7 +38,7 @@ object BarScanner {
     }
 
     /** Полоска соперника: центр в пикселях эталона 1080x2400 и клетка его половины (ряды 0–3), если войско ещё стоит на ней. */
-    class FoeBar(val cx: Float, val cy: Float, val cell: HexCell?)
+    class FoeBar(val cx: Float, val cy: Float, val cell: HexCell?, val x0: Float = 0f, val y0: Float = 0f, val y1: Float = 0f)
 
     /** Полоски соперника на поле. В «Готовься сражаться!» войска стоят на клетках, в бою ходят. */
     fun foes(px: IntArray, w: Int, h: Int): List<FoeBar> {
@@ -64,7 +64,7 @@ object BarScanner {
             val cx = (a + c + 1) / 2f * sx; val cy = ((t + d + 1) / 2f + top) * sy
             // У раненого войска красная только левая часть полоски; для клетки берём полную ширину.
             val mid = if (bw < 75f) a * sx + 45f else cx
-            out += FoeBar(mid, cy, locate(mid, cy, 0 until HexMap.OWN_FIRST_ROW))
+            out += FoeBar(mid, cy, locate(mid, cy, 0 until HexMap.OWN_FIRST_ROW), a * sx, (t + top) * sy, (d + 1 + top) * sy)
         }
         return out
     }

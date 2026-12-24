@@ -24,7 +24,7 @@ class FoeBook {
     /** Каким состав станет к раунду [round]: за раунд соперник добавляет войско и поднимает звезду (среднее по записям каток). */
     fun expected(player: Int?, round: Int): List<FightUnit>? {
         val s = get(player) ?: return null
-        val out = s.units.toMutableList()
+        val out = known(s.units).toMutableList()
         repeat((round - s.round).coerceIn(0, 4)) {
             if (out.size < cap(s.round + it + 1)) {
                 val cell = (0..19).first { c -> out.none { u -> u.cell == c } }
@@ -39,6 +39,17 @@ class FoeBook {
     companion object {
         /** Сколько войск выходит на поле в раунде. */
         fun cap(round: Int) = (round + 1).coerceIn(2, 6)
+
+        /** Кто есть кто: [now] — войска соперника без имён (клетка и звёзды), [old] — его состав с прошлой встречи. Сначала по клетке, потом по звёздам. */
+        fun match(old: List<FightUnit>, now: List<FightUnit>): List<FightUnit> {
+            val rest = old.filter { it.id != "?" }.toMutableList(); val out = now.toMutableList()
+            for (i in out.indices) rest.firstOrNull { it.cell == out[i].cell && it.stars <= out[i].stars }?.let { out[i] = out[i].copy(id = it.id); rest -= it }
+            for (i in out.indices.sortedByDescending { out[it].stars }) if (out[i].id == "?") rest.filter { it.stars <= out[i].stars }.maxByOrNull { it.stars }?.let { out[i] = out[i].copy(id = it.id); rest -= it }
+            return out
+        }
+
+        /** Неузнанное войско считаем середняком: пропустить его — значит переоценить себя. */
+        fun known(units: List<FightUnit>) = units.map { if (it.id in S12.index) it else it.copy(id = "valkyrie") }
 
         fun team(units: List<FightUnit>): Team {
             val u = units.filter { it.id in S12.index }
@@ -62,23 +73,40 @@ class FightCheck(seed: Long = 7L) {
         return x / fights
     }
 
+    /** Доля побед против нескольких вариантов состава соперника. */
+    private fun chance(own: Team, foes: List<Team>, fights: Int): Float { var x = 0f; for (i in 0 until fights) x += battle.fight(own, foes[i % foes.size], rules.random(rng)); return x / fights }
+
+    /** Как соперник может измениться за последние секунды: часть войск другая, часть переставлена. */
+    private fun variant(t: Team): Team {
+        val o = t.copy()
+        for (i in 0 until o.size) {
+            if (rng.range(0f, 1f) < DOUBT) { if (rng.int(2) == 0) o.star[i] = maxOf(1, o.star[i] - 1) else o.unit[i] = Hand.POOL[rng.int(Hand.POOL.size)] }
+            if (rng.range(0f, 1f) < DOUBT) { val to = rng.int(20); if (to !in o.cell) o.cell[i] = to }
+        }
+        return o
+    }
+    companion object { private const val DOUBT = 0.2f }
+
     /**
      * Лучшая перестановка: перебирает ходы «войско → свободная клетка», пока есть время [budgetMs].
+     * Проверяем не только на увиденном составе, но и на пяти похожих: соперник ещё успеет что-то поменять. Когда меняется треть войск,
+     * без этого запаса место ухудшалось (+0,022), с ним — улучшилось (−0,034).
      * Возвращает клетки в том же порядке, что [own], или null, если заметно лучше не стало.
      */
-    fun arrange(own: Team, foe: Team, budgetMs: Long, movable: (Int) -> Boolean = { true }, moves: Int = 3): IntArray? {
+    fun arrange(own: Team, foe: Team, budgetMs: Long, movable: (Int) -> Boolean = { true }, moves: Int = 3, free: (Int) -> Boolean = { true }): IntArray? {
         if (own.size == 0 || foe.size == 0) return null
         val idx = (0 until own.size).filter(movable); if (idx.isEmpty()) return null
         val end = System.currentTimeMillis() + budgetMs
-        var best = own; var score = chance(own, foe, 40); val start = score
+        val foes = listOf(foe) + List(5) { variant(foe) }
+        var best = own; var score = chance(own, foes, 40); val start = score
         while (System.currentTimeMillis() < end) {
             val t = best.copy(); val i = idx[rng.int(idx.size)]; val to = rng.int(20)
-            if (to in t.cell) continue
+            if (to in t.cell || !free(to)) continue
             t.cell[i] = to
             if ((0 until t.size).count { t.cell[it] != own.cell[it] } > moves) continue
-            val s = chance(t, foe, 24)
+            val s = chance(t, foes, 24)
             // Удачный результат перепроверяем: короткий прогон шумит.
-            if (s > score + 0.05f) { val again = chance(t, foe, 60); if (again > score + 0.03f) { best = t; score = again } }
+            if (s > score + 0.05f) { val again = chance(t, foes, 60); if (again > score + 0.03f) { best = t; score = again } }
         }
         return if (score > start + 0.06f) best.cell else null
     }

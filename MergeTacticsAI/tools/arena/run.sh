@@ -4,6 +4,7 @@
 #   tools/arena/run.sh Exam 2500 8000009            — версии 0.12.0 и новая на катках, которых не было в обучении
 #   tools/arena/run.sh Exploit 14 500               — поиск контр-стратегии против чемпиона
 #   tools/arena/run.sh PowerFit 1000000 0 out.txt   — веса силы войск и свойств
+#   tools/arena/run.sh Peek 7000 7700001 0 1:.25:.2 — чего стоит просмотр соперника (секунды:неточность:запас)
 #   tools/arena/run.sh RealFights                   — сверка симулятора с 31 боем с записей
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift

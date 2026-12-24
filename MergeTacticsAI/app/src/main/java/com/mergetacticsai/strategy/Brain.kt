@@ -155,8 +155,13 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         if (two >= 4 && h.elixir + g1 + g2 >= min) {
             for (k in 0 until h.n) if (sellable(h, k) && Hand.refund(h.id[k], h.star[k]) == g1 && loss[k] <= price * g1) return Turn(Turn.Kind.SELL, k)
         }
+        // Крутить не на что: пустое место на поле занимаем сразу, а не в последние секунды.
+        if (room) lineUp(h, mask, true, spin)?.let { return it }
         return Turn(Turn.Kind.WAIT)
     }
+
+    /** Кого со скамейки поставить на свободное место поля прямо сейчас. -1 — некого. */
+    fun put(h: Hand): Int = if (h.battle || h.onField() >= h.cap) -1 else lineUp(h, best(h), true, true)?.a ?: -1
 
     /** Что продать, пока вылетают новые карточки: готовое 2★, которое составу почти не нужно. -1 — ничего. */
     fun cash(h: Hand): Int {
@@ -174,7 +179,8 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         var put = -1; var pw = -1f; var out = -1; var ow = Float.MAX_VALUE
         for (i in 0 until h.n) {
             val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; val inside = mask shr i and 1 == 1
-            if (!h.field[i] && inside && w > pw) { pw = w; put = i }
+            // Чучело занимает место, пока крутим, — его ставим только в конце.
+            if (!h.field[i] && inside && w > pw && !(spin && h.stuck[i])) { pw = w; put = i }
             if (h.field[i] && !inside && !h.stuck[i] && w < ow) { ow = w; out = i }
         }
         if (put < 0) return null

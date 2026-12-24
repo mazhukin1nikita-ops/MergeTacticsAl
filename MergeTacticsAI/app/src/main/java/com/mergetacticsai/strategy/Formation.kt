@@ -27,6 +27,17 @@ object Formation {
         return (if (range > 1) 3 - row else row) * 10 + COLS.indexOf(cell % HexGrid.COLS) / 2
     }
 
+    /** Где всё встанет, если довести расстановку до конца: нынешняя клетка → будущая. */
+    fun settled(units: Map<Int, Pair<Int, Int>>, blocked: Set<Int>): Map<Int, Int> {
+        val now = units.toMutableMap(); val home = units.keys.associateWith { it }.toMutableMap(); val done = HashSet<Int>()
+        repeat(12) {
+            val m = next(now, blocked, done) ?: return home
+            now[m.to] = now.remove(m.from)!!; done += m.to
+            home[home.entries.first { it.value == m.from }.key] = m.to
+        }
+        return home
+    }
+
     /**
      * Следующая перестановка или null, если всё стоит как надо. [units]: клетка → (дальность, сила), [blocked] — занято чужими или недоступно,
      * [done] — кого в этом раунде уже двигали. Сначала войска не в своём ряду, затем сильнейшие — к краям.

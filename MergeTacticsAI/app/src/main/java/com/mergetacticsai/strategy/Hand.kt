@@ -24,6 +24,8 @@ class Hand {
     val shop = IntArray(3) { -1 }
     /** Зелёная стрелка на карточке: игра сама говорит, что пара есть, даже если бот её на руках не узнал. */
     val arrow = BooleanArray(3)
+    /** Стрелкам можно верить: магазин успокоился. Тогда пара без стрелки — ошибка бота, а не игры. */
+    @JvmField var strict = false
     var elixir = 0; var cap = 2; var round = 1; var merges = 0
     /** Слияния этого раунда, за которые уже дали вторую каплю (первые пять). */
     var bonus = 0
@@ -41,7 +43,7 @@ class Hand {
         arrow[0] = o.arrow[0]; arrow[1] = o.arrow[1]; arrow[2] = o.arrow[2]
         shop[0] = o.shop[0]; shop[1] = o.shop[1]; shop[2] = o.shop[2]
         elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
-        left = o.left; battle = o.battle; hp = o.hp; buys = o.buys
+        left = o.left; battle = o.battle; hp = o.hp; buys = o.buys; strict = o.strict
     }
 
     fun onField(): Int { var c = 0; for (i in 0 until n) if (field[i]) c++; return c }
@@ -52,14 +54,14 @@ class Hand {
     fun roll(r: Rng) {
         val a = r.int(POOL.size); var b = r.int(POOL.size - 1); if (b >= a) b++
         var c: Int; do { c = r.int(POOL.size) } while (c == a || c == b)
-        arrow.fill(false); shop[0] = POOL[a]; shop[1] = POOL[b]; shop[2] = POOL[c]
+        strict = false; arrow.fill(false); shop[0] = POOL[a]; shop[1] = POOL[b]; shop[2] = POOL[c]
     }
 
     /** Есть ли пара: такая же 1★. В бою войска на поле не сливаются. */
     fun pair(u: Int): Boolean { for (i in 0 until n) if (id[i] == u && star[i] == 1 && !stuck[i] && !(battle && field[i])) return true; return false }
 
     /** Карточка [i] даст слияние. */
-    fun paired(i: Int): Boolean = shop[i] >= 0 && (arrow[i] || pair(shop[i]))
+    fun paired(i: Int): Boolean = shop[i] >= 0 && (arrow[i] || (!strict && pair(shop[i])))
 
     fun canBuy(i: Int): Boolean {
         val u = shop[i]; if (u < 0 || COST[u] > elixir) return false

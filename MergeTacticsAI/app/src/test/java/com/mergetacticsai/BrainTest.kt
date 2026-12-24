@@ -57,6 +57,20 @@ class BrainTest {
         val h = Hand().apply { add(u("knight"), 1, false, fixed = true); left = 12f; cap = 3; round = 3; shop[0] = u("giant"); shop[1] = u("witch"); shop[2] = u("princess") }
         assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
     }
+    @Test fun emptyPlaceIsFilledWhileSpinning() {
+        // Крутить не на что, место есть, на скамейке войско: ставим сразу, не дожидаясь конца расстановки.
+        val h = hand(0, 14f, 3, "mega_knight" to 3, "musketeer" to 3, bench = listOf("firecracker" to 1)); h.round = 1
+        val m = Brain().decide(h); assertEquals(Turn(Turn.Kind.PUT, 2), m); assertEquals(2, Brain().put(h))
+        h.field[2] = true; assertEquals(-1, Brain().put(h))
+    }
+    @Test fun pairWithoutArrowIsNotTrusted() {
+        // Бот принял чужое войско за Тёмного принца и семь раз подряд нажимал на карточку: скамейка полная, стрелки нет.
+        val h = hand(12, 14f, 1, "mega_knight" to 3, bench = listOf("dark_prince", "knight", "archer", "bomber", "firecracker").map { it to 1 }, shop = listOf("giant", "dark_prince", "witch"))
+        assertTrue(h.paired(1)); h.strict = true
+        assertFalse(h.paired(1)); assertFalse(h.canBuy(1)); assertTrue(Brain().decide(h).kind != Turn.Kind.BUY)
+        h.arrow[1] = true; assertEquals(Turn(Turn.Kind.BUY, 1), Brain().decide(h))
+        h.buy(1, Rng(1)); assertFalse(h.strict)
+    }
     @Test fun dummyDoesNotReplaceTroop() {
         val h = hand(0, 2f, 2, "bomber" to 1, "musketeer" to 2); h.add(u("knight"), 1, false, fixed = true)
         assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)

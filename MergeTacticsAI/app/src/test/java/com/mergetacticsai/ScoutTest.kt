@@ -43,6 +43,16 @@ class ScoutTest {
         assertEquals(19, Formation.next(mapOf(8 to (3 to 10)), setOf(15), emptySet())!!.to)
     }
 
+    @Test fun foeNamesComeFromLastMeeting() {
+        val old = listOf(FightUnit("giant", 2, 3), FightUnit("archer", 1, 15))
+        val m = FoeBook.match(old, listOf(FightUnit("?", 3, 3), FightUnit("?", 2, 19), FightUnit("?", 1, 7)))
+        assertEquals(listOf("giant", "archer", "?"), m.map { it.id }); assertEquals(listOf(3, 2, 1), m.map { it.stars })
+    }
+    @Test fun unknownFoeStillCounts() {
+        val b = FoeBook(); b.put(0, 3, listOf(FightUnit("?", 2, 1), FightUnit("giant", 2, 3)))
+        val e = b.expected(0, 3)!!
+        assertEquals(2, e.size); assertEquals(2, FoeBook.team(e).size)
+    }
     @Test fun foeGrowsBetweenMeetings() {
         val b = FoeBook(); b.put(0, 2, listOf(FightUnit("knight", 1, 3), FightUnit("archer", 2, 20)))
         assertEquals(2, b.expected(0, 2)!!.size)

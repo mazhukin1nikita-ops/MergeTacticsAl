@@ -43,7 +43,48 @@ object ScreenState {
         return p.d.count { minOf(r(it), g(it), b(it)) > 200 } > p.d.size * 0.15f
     }
 
-    fun isDeploy(bmp: Bitmap): Boolean = deployIcon(bmp) in 0.2f..0.62f
+    /** Подпись под номером раунда: «Расстановка», «Готовься сражаться!», «Сражение». NONE — подписи нет или игра не на русском. */
+    enum class Phase { DEPLOY, READY, FIGHT, NONE }
+
+    /**
+     * Фаза по ширине оранжевой подписи: у трёх надписей она разная (104, 172 и 80 точек при ширине кадра 540).
+     * На 2277 кадрах семи записей ширина ни разу не попала в чужой промежуток. Счётчик N/M так не умеет: вспышки в бою 12 раз сошли за него.
+     */
+    fun phase(bmp: Bitmap): Phase {
+        val p = grab(bmp, 0.03f, 0.1715f, 0.5f, 0.1885f)
+        var a = -1; var c = -1; var all = 0
+        for (x in 0 until p.w) {
+            var n = 0
+            for (y in 0 until p.h) { val q = p.d[y * p.w + x]; if (r(q) > 200 && g(q) in 131..214 && b(q) < 150 && r(q) - b(q) > 70) n++ }
+            if (n >= 2) { if (a < 0) a = x; c = x; all += n }
+        }
+        val k = bmp.width / 540f
+        if (a < 0 || all < 120 * k * k) return Phase.NONE
+        return when (((c - a) / k).toInt()) { in 76..90 -> Phase.FIGHT; in 98..112 -> Phase.DEPLOY; in 164..182 -> Phase.READY; else -> Phase.NONE }
+    }
+
+    /** Идёт расстановка. Верим подписи, а если её не прочитать — счётчику N/M. */
+    fun isDeploy(bmp: Bitmap): Boolean = when (phase(bmp)) { Phase.DEPLOY -> !backButton(bmp); Phase.NONE -> deployIcon(bmp) in 0.2f..0.62f; else -> false }
+
+    /** Синяя кнопка «Назад» вместо магазина: на экране поле соперника, а не наше. */
+    fun backButton(bmp: Bitmap): Boolean {
+        val p = grab(bmp, 0.33f, 0.900f, 0.68f, 0.915f); val t = grab(bmp, 0.46f, 0.915f, 0.66f, 0.935f)
+        return p.d.count { b(it) > 200 && r(it) < 130 && g(it) in 121..204 } > p.d.size * 0.65f && t.d.count { minOf(r(it), g(it), b(it)) > 215 } > t.d.size * 0.15f
+    }
+    const val BACK_X = 0.5f
+    const val BACK_Y = 0.922f
+
+    /** Надпись «Скамейка заполнена» поперёк поля: она закрывает полоски войск первого ряда. */
+    fun bannerShown(bmp: Bitmap): Boolean { val p = grab(bmp, 0.22f, 0.500f, 0.78f, 0.520f); return p.d.count { minOf(r(it), g(it), b(it)) > 225 } > p.d.size * 0.2f }
+
+    /**
+     * Мы в катке. Раньше бот узнавал её только по доскам скамейки — пять крупных войск закрывали их все, и он замирал до конца катки.
+     * Теперь хватает любого признака: доски, подпись фазы или цифра эликсира рядом с ареной.
+     */
+    fun inMatch(bmp: Bitmap): Boolean = ownBench(bmp, 4) || phase(bmp) != Phase.NONE || (enemyBench(bmp) && grass(bmp) && DigitReader.elixir(bmp) != null)
+
+    /** Звёзды войска соперника по его полоске. */
+    fun foeStars(bmp: Bitmap, f: BarScanner.FoeBar): Int = stars(bmp, (f.x0 * bmp.width / 1080f).toInt(), (f.y0 * bmp.height / 2400f).toInt(), (f.y1 * bmp.height / 2400f).toInt())
 
     /** Доля синей ткани по краю места карточки: у готовой карточки её нет, при анимации видно фон магазина. */
     private fun cloth(bmp: Bitmap, i: Int): Float {
@@ -167,7 +208,7 @@ object ScreenState {
      * Видна ли арена. Скамейку соперника в бою закрывает дым, поэтому смотрим и на свою: иначе бой принимался за конец матча,
      * и запись одной катки рвалась на части.
      */
-    fun arenaVisible(bmp: Bitmap): Boolean = ownBench(bmp, 3) || (enemyBench(bmp) && grass(bmp))
+    fun arenaVisible(bmp: Bitmap): Boolean = ownBench(bmp, 3) || (enemyBench(bmp) && grass(bmp)) || phase(bmp) != Phase.NONE
 
     /** Зелёное поле. На заставке загрузки есть «скамейка» из тёплых цветов, но нет травы: без этой проверки две катки сливались в одну. */
     private fun grass(bmp: Bitmap): Boolean {
