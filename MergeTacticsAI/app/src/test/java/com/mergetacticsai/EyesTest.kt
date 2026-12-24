@@ -28,7 +28,7 @@ class EyesTest {
     }
     @Test fun namesExistInCatalog() {
         for (id in S12.troops.map { it.id }.filter { eyes.knows(it) }) assertTrue(id in S12.index)
-        assertTrue(eyes.knows("pekka")); assertTrue(!eyes.knows("skeleton_king"))
+        assertTrue(eyes.knows("pekka")); assertTrue(eyes.knows("skeleton_king")); assertTrue(!eyes.knows("executioner"))
     }
     /** Имя, прочитанное глазами, важнее памяти о прошлой встрече. */
     @Test fun seenNameBeatsMemory() {

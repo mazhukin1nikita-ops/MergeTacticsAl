@@ -57,9 +57,19 @@ class BrainTest {
         val h = Hand().apply { add(u("knight"), 1, false, fixed = true); left = 12f; cap = 3; round = 3; shop[0] = u("giant"); shop[1] = u("witch"); shop[2] = u("princess") }
         assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
     }
+    @Test fun richPlayerDoesNotSellBestTroops() {
+        // Раунд 6 записи 20261224_130345: 24 эликсира, скамейка полная — бот продал Золотого рыцаря 3★ за 19 капель и проиграл катку.
+        val h = hand(24, 36f, 6, "golden_knight" to 3, "giant" to 2, "mega_knight" to 2, "pekka" to 2, "archer" to 2, "musketeer" to 1,
+            bench = listOf("bomber", "dart_goblin", "knight", "firecracker", "goblins").map { it to 1 }, shop = listOf("witch", "valkyrie", "princess")); h.round = 6; h.hp = 1; h.strict = true
+        val m = Brain().decide(h); assertEquals(Turn.Kind.SELL, m.kind); assertEquals(1, h.star[m.a])
+    }
+    @Test fun fullBenchBlocksFieldPairInBattle() {
+        val h = hand(27, 10f, 1, "golden_knight" to 1, bench = listOf("bomber", "dart_goblin", "boss_bandit", "firecracker", "magic_archer").map { it to 1 }, shop = listOf("dark_prince", "archer", "golden_knight"))
+        h.battle = true; h.arrow[2] = true; assertFalse(h.paired(2)); assertFalse(h.canBuy(2))
+    }
     @Test fun emptyPlaceIsFilledWhileSpinning() {
         // Крутить не на что, место есть, на скамейке войско: ставим сразу, не дожидаясь конца расстановки.
-        val h = hand(0, 14f, 3, "mega_knight" to 3, "musketeer" to 3, bench = listOf("firecracker" to 1)); h.round = 1
+        val h = hand(0, 9f, 3, "mega_knight" to 3, "musketeer" to 3, bench = listOf("firecracker" to 1)); h.round = 1
         val m = Brain().decide(h); assertEquals(Turn(Turn.Kind.PUT, 2), m); assertEquals(2, Brain().put(h))
         h.field[2] = true; assertEquals(-1, Brain().put(h))
     }

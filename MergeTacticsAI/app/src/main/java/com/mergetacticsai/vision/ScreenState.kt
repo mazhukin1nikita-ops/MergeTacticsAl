@@ -83,8 +83,24 @@ object ScreenState {
      */
     fun inMatch(bmp: Bitmap): Boolean = ownBench(bmp, 4) || phase(bmp) != Phase.NONE || (enemyBench(bmp) && grass(bmp) && DigitReader.elixir(bmp) != null)
 
-    /** Звёзды войска соперника по его полоске. */
-    fun foeStars(bmp: Bitmap, f: BarScanner.FoeBar): Int = stars(bmp, (f.x0 * bmp.width / 1080f).toInt(), (f.y0 * bmp.height / 2400f).toInt(), (f.y1 * bmp.height / 2400f).toInt())
+    /**
+     * Звёзды войска соперника: смотрим только на крайнюю, у самой полоски. Верхний ряд стоит на фоне розовой каменной стены, и прежний счёт
+     * по всему месту принимал 1★ за 4★ — отсюда «прогноз 0 %» во втором раунде. На 89 полосках из пяти записей ошибок нет.
+     */
+    fun foeStars(bmp: Bitmap, f: BarScanner.FoeBar): Int {
+        val k = bmp.width / 540f; val cy = (f.y0 + f.y1) / 4800f * bmp.height; val x = f.x0 / 1080f * bmp.width
+        val l = (x - 10 * k).toInt(); val t = (cy - 4 * k).toInt(); val w = (8 * k).toInt(); val h = (8 * k).toInt()
+        if (l < 0 || t < 0 || w < 2 || l + w > bmp.width || t + h > bmp.height) return 0
+        val d = IntArray(w * h); bmp.getPixels(d, 0, w, l, t, w, h)
+        var red = 0; var gold = 0; var cream = 0
+        for (c in d) {
+            val r = r(c); val g = g(c); val b = b(c)
+            if (r > 130 && r - g > 45) red++
+            if (r > 175 && g > 130 && r - b > 75 && r - g < 75) gold++
+            if (r > 205 && g > 205 && b > 150 && r >= b) cream++
+        }
+        return if (gold > d.size * 0.42f) 3 else if (red > d.size * 0.3f) 1 else if (cream > d.size * 0.18f) 4 else 2
+    }
 
     /** Доля синей ткани по краю места карточки: у готовой карточки её нет, при анимации видно фон магазина. */
     private fun cloth(bmp: Bitmap, i: Int): Float {

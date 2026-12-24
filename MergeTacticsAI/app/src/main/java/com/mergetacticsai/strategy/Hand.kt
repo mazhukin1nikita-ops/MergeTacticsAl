@@ -60,8 +60,8 @@ class Hand {
     /** Есть ли пара: такая же 1★. В бою войска на поле не сливаются. */
     fun pair(u: Int): Boolean { for (i in 0 until n) if (id[i] == u && star[i] == 1 && !stuck[i] && !(battle && field[i])) return true; return false }
 
-    /** Карточка [i] даст слияние. */
-    fun paired(i: Int): Boolean = shop[i] >= 0 && (arrow[i] || (!strict && pair(shop[i])))
+    /** Карточка [i] даст слияние. В бою стрелка светится и для пары на поле, но сольются они только после боя: на полной скамейке покупка не пройдёт. */
+    fun paired(i: Int): Boolean = shop[i] >= 0 && (if (battle) pair(shop[i]) else arrow[i] || (!strict && pair(shop[i])))
 
     fun canBuy(i: Int): Boolean {
         val u = shop[i]; if (u < 0 || COST[u] > elixir) return false
