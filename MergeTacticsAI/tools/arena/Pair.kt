@@ -6,4 +6,9 @@ fun cmp(t: String, x: IntArray, y: IntArray, t0: Long) { val n = x.size; val d =
 
 
 fun ed(p: BrainParams, vararg c: Pair<Int, Float>) = BrainParams.of(p.toArray().also { x -> for ((i, v) in c) x[i] = v })
-fun pl9(p: BrainParams, i3: Int, i2: Int, bt: Float, nm: String = "", es: Float = 99f, cs: Float = 3f) = Pl(p, 1.1f, 0, nm, { val b = Brain(p); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b.keepBest = true; b.iron3 = i3; b.iron2 = i2; b.ease = es; b::decide }, cash = cs, ahead = true, buyT = bt).also { it.kb = true; it.i3 = i3; it.i2 = i2; it.es = es }
+val TANKS = listOf("knight", "mega_knight", "giant", "boss_bandit").fold(0L) { m, id -> m or (1L shl S12.index.getValue(id)) }
+fun pl9(p: BrainParams, i3: Int, i2: Int, bt: Float, nm: String = "", es: Float = 99f, cs: Float = 3f, fm: Long = Brain.PRO_MASK, fk: Float = Brain.PRO_K, ek: Float = 0f, h3: Boolean = false, bk: Float = 1f, bb: Float = 0f, tb: Float = 0f, bf: Int = 3, sl: Float = 99f, sk: Float = 1f): Pl { val set = { b: Brain -> b.fav = fm; b.favK = fk; b.keepBest = true; b.iron3 = i3; b.iron2 = i2; b.ease = es; b.endK = ek; b.hold3 = h3; b.bossK = bk; b.bossBuy = bb; b.tankBuy = tb; b.bossFrom = bf; b.stirLeft = sl; b.stirK = sk }
+ return Pl(p, 1.1f, 0, nm, { val b = Brain(p); set(b); b::decide }, cash = cs, ahead = true, buyT = bt).also { it.set = set } }
+/** Насколько настойчиво собирать четырёх танков с Босс-бандиткой. Треть соперников делает то же самое, как живые игроки. */
+fun real(p: Pl) = p.also { it.tax = 2.6f; it.miss = .05f }
+val HUM = { w: BrainParams -> { r: Rng, k: Int -> when (r.int(4)) { 0 -> Pl(w, r.range(1f, 1.3f), 0, cash = 3f); 1 -> oldPl(r.range(.95f, 1.4f), r.int(4)); 2 -> pl9(w, 1, 5, r.range(.95f, 1.5f), "", 18f, 3f, Brain.PRO_MASK, r.range(1.3f, 2.2f)); else -> builder(r, k) } } }

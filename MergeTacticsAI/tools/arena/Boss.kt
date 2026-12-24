@@ -1,0 +1,7 @@
+import com.mergetacticsai.map.*
+import com.mergetacticsai.strategy.*
+object Boss { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val q = a[1].toLong(); RICH = 2; val o = load("tools/arena/brain_f.txt"); val w = load("tools/arena/brain_g.txt"); RMIN = 1f; RMAX = 2.2f; HALL += o.toArray(); PF = .4f; RG = 6; COPIES = 10; val rv = HUM(o)
+ fun p(bb: Float, tb: Float = 0f, bf: Int = 3) = real(pl9(w, 1, 5, .85f, "", 18f, 3f, Brain.PRO_MASK, 2.3f, 1.5f, false, 3f, bb, tb, bf))
+ fun full(p: Pl): String { val c = IntArray(3); var g = 0; val T = listOf("knight", "mega_knight", "giant", "boss_bandit").map { S12.index.getValue(it) }.toSet(); for (i in 0 until 500) { val r = Rng(q * 1000003 + i); val rs = play(q * 7919 + i, listOf(p) + (1..3).map { rv(r, it) })[0]; if (rs.rounds in 5..6) { g++; val u = (0 until rs.h.n).filter { rs.h.field[it] }.map { rs.h.id[it] }.toSet(); if ((u intersect T).size >= 4) c[0]++; if ((u intersect T).size >= 3) c[2]++; if (S12.index.getValue("boss_bandit") in u) c[1]++ } }; return "катки до 5–6 раунда ($g): 4 танка %d%%, 3+ %d%%, Бандитка %d%%".format(100 * c[0] / g, 100 * c[2] / g, 100 * c[1] / g) }
+ val me = p(0f); println("сейчас: " + eval(me, q, n, rv).toString().take(80) + full(me)); val x = plc(me, q, n, rv)
+ for ((b, t, f) in listOf(Triple(5f, 0f, 3), Triple(10f, 0f, 3), Triple(20f, 0f, 3), Triple(20f, 0f, 2), Triple(5f, 5f, 3), Triple(10f, 5f, 3), Triple(20f, 10f, 3))) { val y = p(b, t, f); cmp("Бандитка +$b, танки +$t, с р$f", x, plc(y, q, n, rv), 0L); println("     " + full(y)); System.out.flush() } } }

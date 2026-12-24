@@ -177,7 +177,7 @@ class BrainTest {
         assertEquals(Turn(Turn.Kind.BUY, 1), Brain().decide(h))
     }
 
-    private fun careful() = Brain().apply { fav = Brain.PRO_MASK; favK = Brain.PRO_K; keepBest = true; iron3 = 1; iron2 = 5; ease = 18f }
+    private fun careful() = Brain().apply { fav = Brain.PRO_MASK; favK = Brain.PRO_K; endK = Brain.PRO_END; bossK = 3f; bossBuy = 10f; tankBuy = 5f; keepBest = true; iron3 = 1; iron2 = 5; ease = 18f }
 
     /** Запись 0.18.0, раунд 5: Принцессу 3★ из состава бот продал за 15 капель, сила упала с 21,3 до 16,2. */
     @Test fun threeStarOfLineUpIsNeverSold() {
@@ -203,5 +203,41 @@ class BrainTest {
         assertEquals(2, p.see(2, 1000)); p.sold(2, 3, 1000)
         assertEquals(5, p.see(2, 1300)); assertEquals(6, p.see(6, 1400)); assertEquals(2, p.see(2, 2000))
         p.sold(2, 3, 3000); p.reset(); assertEquals(2, p.see(2, 3100))
+    }
+
+    /** Запись 0.20.0, раунд 4: бот купил Босс-бандитку за 5 и тут же продал за 4, потому что она стоила дороже остальных одиночек. */
+    @Test fun bossBanditStaysInBuild() {
+        val h = Hand().apply { round = 4; cap = 5; left = 23f; elixir = 0; strict = true; hp = 4
+            for ((i, z) in listOf("boss_bandit" to 1, "valkyrie" to 1, "firecracker" to 3, "bomber" to 2, "dart_goblin" to 1)) add(ix(i), z, true)
+            for (i in listOf("pekka", "musketeer", "magic_archer")) add(ix(i), 1, false)
+            shop[0] = ix("dart_goblin"); shop[1] = ix("musketeer"); shop[2] = ix("golden_knight"); arrow[0] = true; arrow[1] = true }
+        val t = careful().decide(h)
+        assertTrue(t.toString(), t.kind != Turn.Kind.SELL || h.id[t.a] != ix("boss_bandit"))
+    }
+
+    /** Танк за танком: при равной цене берём того, кого не хватает до четырёх. */
+    @Test fun buildCardBeatsStranger() {
+        val h = Hand().apply { round = 4; cap = 5; left = 23f; elixir = 9; strict = true
+            for (i in listOf("mega_knight", "boss_bandit", "firecracker", "knight")) add(ix(i), 2, true); add(ix("archer"), 1, true)
+            shop[0] = ix("giant"); shop[1] = ix("mini_pekka"); shop[2] = ix("witch") }
+        assertEquals(Turn(Turn.Kind.BUY, 0), careful().decide(h))
+    }
+
+    /** Босс-бандитка по карману — берём её, а не дешёвую карточку: с третьего раунда сборка строится вокруг неё. */
+    @Test fun bossBanditIsBoughtWhenAffordable() {
+        val h = Hand().apply { round = 4; cap = 5; left = 23f; elixir = 5; strict = true
+            for (i in listOf("mega_knight", "pekka", "firecracker", "bomber")) add(ix(i), 2, true); add(ix("archer"), 1, true)
+            shop[0] = ix("goblins"); shop[1] = ix("boss_bandit"); shop[2] = ix("bomber") }
+        assertEquals(Turn(Turn.Kind.BUY, 1), careful().decide(h))
+    }
+
+    /** Одна капля, магазин из дорогих карточек и лишние войска на скамейке: продаём по очереди, а не стоим весь раунд. */
+    @Test fun sellsSeveralWhenOneIsNotEnough() {
+        val h = Hand().apply { round = 4; cap = 5; left = 26f; elixir = 1; strict = true
+            for ((i, z) in listOf("pekka" to 1, "boss_bandit" to 2, "boss_bandit" to 1, "knight" to 1, "dark_prince" to 1)) add(ix(i), z, true)
+            add(ix("musketeer"), 3, false); add(ix("bomber"), 1, false); add(ix("archer"), 1, false)
+            shop[0] = ix("giant"); shop[1] = ix("bandit"); shop[2] = ix("golden_knight") }
+        val t = careful().decide(h)
+        assertTrue(t.toString(), t.kind == Turn.Kind.SELL && h.star[t.a] == 1 && h.id[t.a] != ix("boss_bandit"))
     }
 }

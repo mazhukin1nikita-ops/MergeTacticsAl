@@ -53,6 +53,21 @@ class UnitEyes(private val names: List<String>, private val w: Int, private val 
         return out
     }
 
+    /**
+     * Доля малиновых точек в вырезке: волосы и маска Босс-бандитки. У соперника сеть узнавала её лишь в половине случаев, а по цвету — в 94 % из 36 картинок
+     * (остальных путает в 3 %, почти всегда это сосед Бандитки).
+     */
+    fun crimson(bmp: Bitmap, cx: Float, cy: Float): Float {
+        val kx = bmp.width / 540f; val ky = bmp.height / 1200f; var c = 0; var n = 0
+        val x0 = Math.round(cx / 2f - 10f) - 36; val y0 = Math.round(cy / 2f) + 4
+        for (j in 8 until 84 step 2) for (i in 10 until 62 step 2) {
+            val x = ((x0 + i) * kx).toInt(); val y = ((y0 + j) * ky).toInt(); if (x !in 0 until bmp.width || y !in 0 until bmp.height) continue
+            val p = bmp.getPixel(x, y); val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255; n++
+            if (r > 140 && r - maxOf(g, b) > 50 && b - g > -8 && b - g < 35 && g > 45) c++
+        }
+        return if (n == 0) 0f else c / n.toFloat()
+    }
+
     fun guess(f: FloatArray): Seen {
         val z = b1.clone()
         for (i in f.indices) { val v = f[i]; if (v != 0f) { val at = i * hidden; for (k in 0 until hidden) z[k] += v * w1[at + k] } }
@@ -67,6 +82,7 @@ class UnitEyes(private val names: List<String>, private val w: Int, private val 
         const val DUMMY = "dummy"
         /** Выше этой уверенности сеть почти не ошибается. */
         const val SURE = 0.85f
+        const val CRIMSON = 0.03f
 
         fun parse(json: String): UnitEyes {
             val o = JSONObject(json)

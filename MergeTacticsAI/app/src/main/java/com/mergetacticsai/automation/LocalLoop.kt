@@ -937,7 +937,11 @@ class LocalLoop(
 
     private fun lookAtFoes(bmp: Bitmap, on: List<BarScanner.FoeBar>, k: LoopKnowledge) {
         val eyes = k.foeEyes ?: k.eyes ?: return
-        for (f in on) { val s = eyes.look(bmp, f.cx, f.cy); val id = s.id ?: continue; if (s.sure >= com.mergetacticsai.vision.UnitEyes.SURE) foeVotes.getOrPut(foeAt(f)) { HashMap() }.merge(id, 1, Int::plus) }
+        for (f in on) {
+            val s = eyes.look(bmp, f.cx, f.cy)
+            val id = if (s.sure < 0.97f && eyes.crimson(bmp, f.cx, f.cy) > com.mergetacticsai.vision.UnitEyes.CRIMSON) "boss_bandit" else if (s.sure >= com.mergetacticsai.vision.UnitEyes.SURE) s.id ?: continue else continue
+            foeVotes.getOrPut(foeAt(f)) { HashMap() }.merge(id, 1, Int::plus)
+        }
     }
 
     private fun foeName(at: Int) = foeVotes[at]?.maxByOrNull { it.value }?.key
@@ -2148,7 +2152,7 @@ class LocalLoop(
         if (k.placeSel.isNotEmpty() || k.policy.traits.isNotEmpty()) for ((id, ix) in com.mergetacticsai.map.S12.index) if (CycleStrategy.inBuild(k.troops[id]?.trait, id, build)) fav = fav or (1L shl ix)
         brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f
         // Игрок ничего не выбрал — тянемся к сборке топ-игроков, но не в ущерб силе: чужое войско 3★ всё равно важнее своего 1★.
-        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K }
+        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f; brain.endK = 0f; brain.bossK = 1f; brain.bossBuy = 0f; brain.tankBuy = 0f } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K; brain.endK = Brain.PRO_END; brain.bossK = 3f; brain.bossBuy = 10f; brain.tankBuy = 5f }
     }
 
     private fun handText() = (0 until hand.n).joinToString(", ") { i -> val r = handRef[i]
@@ -2253,7 +2257,18 @@ class LocalLoop(
     /** Чучело со скамейки — вперёд, на середину: принимает первые удары, а слот освобождается для прокрутки. */
     private suspend fun dummyIn(occ: List<Boolean>, bench: BooleanArray, w: Int, h: Int, now: Long): Boolean {
         // Чучело одно: если оно уже на поле, на скамейке бот просто обознался.
-        if (dummyTries >= 2 || now - dummyAt < 900 || dummyCells.isNotEmpty() || pendingPlace != null || pendingSell != null) return false
+        if (dummyTries >= 2 || now - dummyAt < 900 || pendingPlace != null || pendingSell != null) return false
+        if (dummyCells.isNotEmpty()) {
+            // Игра сама поставила его в задний ряд. На записи 0.20.0 оно простояло там всю катку и не приняло ни одного удара.
+            val from = dummyCells.singleOrNull()?.takeIf { it >= 2 * HexGrid.COLS && occ[it] } ?: return false
+            val to = DUMMY_CELLS.firstOrNull { it < 2 * HexGrid.COLS && !occ[it] && !justPlaced(it) && it != badTile() } ?: return false
+            val a = HexGrid.cells[from]; val b = HexGrid.cells[to]
+            if (!act { GestureController.drag(a.x * w, (a.y - 0.012f) * h, b.x * w, b.y * h) }) return false
+            dummyAt = now; dummyTries++; dummyCells -= from; fixed -= from; votes.remove(from); dummyCells += to; fixed += to; cellSeenAt[to] = now
+            log("Переношу чучело вперёд (ряд ${b.row - HexGrid.FIRST_ROW + 1}, клетка ${b.col + 1})")
+            delay(Timing.placeDelayMs)
+            return true
+        }
         val slot = dummyBench.firstOrNull { bench[it] } ?: return false
         val to = badTile()?.takeIf { !occ[it] } ?: DUMMY_CELLS.firstOrNull { !occ[it] && !justPlaced(it) } ?: return false
         val c = HexGrid.cells[to]
