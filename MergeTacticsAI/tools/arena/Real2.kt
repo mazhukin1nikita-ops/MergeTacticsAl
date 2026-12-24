@@ -51,6 +51,11 @@ pekka1.00:11,bomber2.30:12,firecracker1.34:15|goblins2.03:14,pekka1.02:15,mega_k
 pekka2.00:11,mega_knight2.01:15,boss_bandit1.03:13,giant2.04:13|goblin_machine2.03:11,giant2.02:13,pekka1.01:13,mega_knight1.00:15|L3
 pekka2.00:11,mega_knight2.01:15,goblin_machine1.03:11,giant2.04:13,princess1.30:15,firecracker3.34:15|musketeer2.34:15,dart_goblin2.31,goblins3.03:14,pekka2.02:15,mega_knight1.01,valkyrie1.00|W
 golden_knight1.00:14,mega_knight2.01:15,archer_queen1.03:13,giant2.04:13,princess1.30:15,firecracker3.34:15|dark_prince3.04:13,goblin_machine2.03:11,pekka1.02:13,mega_knight1.01:15,witch3.11:11,giant2.00:13|L3
+spear_goblin2.30,valkyrie1.00|archer2.34,bomber1.23,knight1.04|L2
+goblins2.02,bomber1.30,spear_goblin2.34|archer2.32:15,knight2.03:14,giant1.01:14|L4
+mega_knight1.00,mega_knight2.04,bomber2.30,princess1.34|firecracker3.30,dart_goblin1.32,archer2.24,knight1.03,giant1.01|W
+dark_prince2.00,pekka2.01,mega_knight2.04,bomber2.30,princess2.34|boss_bandit1.32:13,firecracker2.34,dart_goblin1.30,giant1.03:15,knight2.01|W
+mega_knight1.00,pekka3.01,pekka2.03,mega_knight2.04,bomber3.30,spear_goblin2.34|archer3.34:15,musketeer2.32:14,boss_bandit2.30:14,knight3.04:14,giant_skeleton1.02:14,giant2.01:14|L4
 """.trim().lines()
 fun team2(s: String): Team { val m = s.split(",").map { Regex("([a-z_]+)(\\d)\\.(\\d)(\\d)(?::(\\d+))?").matchEntire(it)!!.groupValues }
  return Team(m.map { S12.index.getValue(it[1]) }.toIntArray(), m.map { it[2].toInt() }.toIntArray(), m.map { it[3].toInt() * 5 + it[4].toInt() }.toIntArray(), m.map { Math.pow(.985, (16 - (it[5].ifEmpty { "16" }).toInt()).toDouble()).toFloat() }.toFloatArray()) }

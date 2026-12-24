@@ -188,7 +188,7 @@ class LocalLoop(
      * Через сколько миллисекунд после покупки можно нажимать снова. Имена новых карточек видны уже на первом кадре, а бот ждал, пока
      * закончится анимация, — до 0,4 с на каждой прокрутке. Предел у телефона свой: нажатие не прошло — ждём дольше, проходят подряд — пробуем раньше.
      */
-    private var earlyMs = 560f
+    private var earlyMs = 500f
     private var lastBuyTapAt = 0L
     /** Отпечаток спокойной карточки: по нему бот помнит, что купил, даже если нажал во время анимации. */
     private val calmSig = HashMap<String, Long>()
@@ -223,9 +223,11 @@ class LocalLoop(
     /** Сколько прошло между двумя последними нажатиями на карточки: только близкие нажатия что-то говорят о пределе телефона. */
     private var buyGap = 0f
     private fun tapped() { val t = System.currentTimeMillis(); buyGap = (t - lastBuyTapAt).toFloat().coerceAtMost(5000f); lastBuyTapAt = t }
-    private fun onTime() { if (buyGap < earlyMs + 60f) earlyMs = (earlyMs - 5f).coerceAtLeast(400f) }
+    // Между «можно» и самим нажатием проходит ещё 0,1–0,2 с на чтение экрана. Раньше засчитывались только нажатия впритык, и пауза застряла на 0,78 с.
+    private fun onTime() { if (buyGap < earlyMs + 260f) earlyMs = (earlyMs - 4f).coerceAtLeast(400f) }
     private fun tooEarly() {
-        if (buyGap < 850f) earlyMs = (maxOf(earlyMs, buyGap) + 50f).coerceAtMost(800f)
+        // На записи 0.18.0 покупки не прошли и через 0,88–0,94 с, а с 0,65 с проходили: такие промахи от паузы не зависят.
+        if (buyGap < 750f) earlyMs = (earlyMs + 60f).coerceAtMost(700f)
         com.mergetacticsai.record.ScreenRecorder.note("Нажал рано (${buyGap.toInt()} мс после прошлой покупки): теперь жду ${earlyMs.toInt()} мс")
     }
 
@@ -548,6 +550,9 @@ class LocalLoop(
     private fun range(id: String?) = ranges[id] ?: 1
     /** Кого в этом раунде уже переставляли (клетки, где они теперь стоят). */
     private val movedTo = mutableSetOf<Int>()
+    /** Клетки, на которые только что поставили войско: полоска появляется не сразу, и второе войско бот ставил туда же, выбивая первое. */
+    private val placedAt = HashMap<Int, Long>()
+    private fun justPlaced(ix: Int) = placedAt[ix]?.let { System.currentTimeMillis() - it < 1500 } == true
     /** Куда поставить войска против известного соперника: клетка → клетка. Считается один раз за раунд. */
     private var against: MutableMap<Int, Int>? = null
 
@@ -655,7 +660,7 @@ class LocalLoop(
         else log("Соперник раунда $roundNo уже был в раунде ${seen.round}: " + foeText(seen.units, k))
     }
 
-    private fun foeText(u: Collection<FightUnit>, k: LoopKnowledge) = u.joinToString { "${if (it.id == UNKNOWN) "?" else k.troops[it.id]?.name ?: it.id} ${it.stars}★" }
+    private fun foeText(u: Collection<FightUnit>, k: LoopKnowledge) = u.joinToString { "${if (it.id == UNKNOWN) "?" else if (it.id == com.mergetacticsai.vision.UnitEyes.DUMMY) "чучело" else k.troops[it.id]?.name ?: it.id} ${it.stars}★" }
 
     /** Наше поле для симулятора. */
     private fun ownTeam(occ: List<Boolean>) = FoeBook.team(board.filter { (ix, _) -> occ[ix] }.map { (ix, u) -> FightUnit(u.troopId, u.stars, ix) })
@@ -775,7 +780,8 @@ class LocalLoop(
             lookAtFoes(b, on, k)
             same = if (on.isNotEmpty() && on.size == bars.size) same + 1 else 0
             bars = on; stars = on.map { ScreenState.foeStars(b, it) }
-            same >= 2
+            // Кого-то ещё не узнали — смотрим чуть дольше: по неполному составу бот обещал 100 % и проигрывал.
+            same >= 2 && (same >= 9 || on.all { foeName(foeAt(it)) != null })
         }
         val old = FoeBook.match(foes.get(who)?.units.orEmpty(), bars.indices.mapNotNull { i -> bars[i].cell?.let { c -> FightUnit(foeName(foeAt(bars[i])) ?: UNKNOWN, stars[i].coerceAtLeast(1), 19 - (c.row * HexGrid.COLS + c.col)) } }).associateBy { it.cell }
         val seen = LinkedHashMap<Int, FightUnit>(); var last: UnitPopup.Info? = null; var miss = 0; var named = 0
@@ -812,9 +818,13 @@ class LocalLoop(
         val bars = BarScanner.foes(px, bmp.width, bmp.height)
         if (foeStart == 0L) {
             val on = bars.filter { it.cell != null }.distinctBy { it.cell }
-            if (ScreenState.phase(bmp) == ScreenState.Phase.READY) lookAtFoes(bmp, on, knowledge())
+            if (ScreenState.phase(bmp) == ScreenState.Phase.READY) {
+                // Соперник до последней секунды меняет состав: имена из просмотра поля забываем и узнаём заново.
+                if (foeReady != roundNo) { foeReady = roundNo; foeVotes.clear() }
+                lookAtFoes(bmp, on, knowledge())
+            }
             // Состав уже посмотрели в расстановке: нажимать на войска второй раз незачем, сверяем только звёзды.
-            if (peekRound == roundNo && foeUnits.isNotEmpty() && foeUnits.values.none { it.id == UNKNOWN }) {
+            if (peekRound == roundNo && foeUnits.isNotEmpty() && foeUnits.values.none { it.id == UNKNOWN } && on.all { f -> foeUnits[foeAt(f)]?.let { u -> foeName(foeAt(f)).let { it == null || it == u.id } } == true }) {
                 if (on.size > foeCount) { foeCount = on.size; foeGrewAt = now }
                 if (ScreenState.phase(bmp) == ScreenState.Phase.READY && (foeCount < foeUnits.size || now - foeGrewAt < 250)) return true
                 for (f in on) { val at = f.cell!!.let { 19 - (it.row * HexGrid.COLS + it.col) }; val st = ScreenState.foeStars(bmp, f); foeUnits[at]?.let { if (st > 0) foeUnits[at] = it.copy(stars = st) } }
@@ -916,11 +926,12 @@ class LocalLoop(
     /** Глаза сейчас видят в этом войске кого-то другого: продавать рано. */
     private fun unsure(r: Int): Boolean { val v = votes[r] ?: return false; return v.id != nameOf(r) && System.currentTimeMillis() - v.at < 700 }
     private val foeVotes = HashMap<Int, HashMap<String, Int>>()
+    private var foeReady = 0
 
     private fun foeAt(f: BarScanner.FoeBar) = f.cell!!.let { 19 - (it.row * HexGrid.COLS + it.col) }
 
     private fun lookAtFoes(bmp: Bitmap, on: List<BarScanner.FoeBar>, k: LoopKnowledge) {
-        val eyes = k.eyes ?: return
+        val eyes = k.foeEyes ?: k.eyes ?: return
         for (f in on) { val s = eyes.look(bmp, f.cx, f.cy); val id = s.id ?: continue; if (s.sure >= com.mergetacticsai.vision.UnitEyes.SURE) foeVotes.getOrPut(foeAt(f)) { HashMap() }.merge(id, 1, Int::plus) }
     }
 
@@ -1095,7 +1106,7 @@ class LocalLoop(
                         mergesDone++
                         (0 until 5).firstOrNull { held[it]?.troopId == b.troopId && b.troopId != null && benchMem[it] <= 1 }?.let { benchMem[it] = 2 }
                     }
-                } else if (b.early && ids != null && ids == b.ids && e != null && e >= battleElixir && now - a.at > 450) { battleAct = null; tooEarly()
+                } else if ((b.early || buyGap < 750f) && ids != null && ids == b.ids && e != null && e >= battleElixir && now - a.at > 450) { battleAct = null; tooEarly()
                 } else if (b.ids != null && ids == null && now - a.at < 1500) { return
                 } else if (now - a.at > (if (ready) 800 else 2000)) { battleAct = null; battleBad = b.sig; battleBadIds = b.ids?.let { it to b.index } } else return
             } else if (PixelOps.woodFraction(bmp, a.slot) >= 0.9f) {
@@ -1184,7 +1195,7 @@ class LocalLoop(
     /** Матч закончился или начался новый: всё, что бот помнил о поле и скамейке, больше не верно. */
     private fun forgetMatch() {
         if (roundNo != 0) reportMatch()
-        roundNo = 0; roundSeen = 0; mergesDone = 0; glowBench = false; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
+        roundNo = 0; roundSeen = 0; foeReady = 0; placedAt.clear(); mergesDone = 0; glowBench = false; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
         board.clear(); held.fill(null); prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
         equipped.clear(); pendingItem = null; itemFails = 0; itemFrames = 0; benchMem.fill(0)
         fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); dummyBench.clear(); dummyCells.clear(); flying = null; boughtIds = null; mod = com.mergetacticsai.strategy.Mod.NONE; modSeen = mod; modVotes = 0; modLogged = false; fight.mod = mod; tile = null; tileVotes = 0; sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
@@ -1725,7 +1736,7 @@ class LocalLoop(
                 buyFails = 0; pendingBuy = null; blockedCard = null; check.act("купить", p.index, true)
                 if (p.arrow) mergesDone++
                 p.cost?.let { cst -> elixirCache?.let { (e, t) -> elixirCache = (e - cst).coerceAtLeast(0) to t } }
-            } else if (p.early && now - p.at > 420) { pendingBuy = null; tooEarly()
+            } else if ((p.early || p.ids != null && buyGap < 750f) && now - p.at > 420) { pendingBuy = null; tooEarly()
             } else if (now - p.at > Timing.verifyDelayMs) {
                 journal?.outcome(p.jid, false, "магазин не обновился за ${Timing.verifyDelayMs} мс — покупка не подтверждена")
                 buyFails++; lastTried = p.sig; pendingBuy = null; check.act("купить", p.index, false)
@@ -1740,9 +1751,9 @@ class LocalLoop(
         pendingPlace?.let { p ->
             if (!bench[p.slot]) { check.act("выставить", p.cell, true); placeGate.onSuccess(); p.unit?.let { board[p.cell] = it }; pendingPlace = null }
             // Место на глазах заняла купленная карточка: это не ошибка, пробуем позже.
-            else if (p.soft && now - p.at > 450) { pendingPlace = null; roomSince = 0L; softFails++ }
+            else if (p.soft && now - p.at > 450) { placedAt.remove(p.cell); pendingPlace = null; roomSince = 0L; softFails++ }
             else if (now - p.at > 700) {
-                check.act("выставить", p.cell, false); badCells += p.cell; pendingPlace = null; placeGate.onFail(); boardFullHint = true
+                check.act("выставить", p.cell, false); badCells += p.cell; placedAt.remove(p.cell); pendingPlace = null; placeGate.onFail(); boardFullHint = true
                 log("Не получилось поставить на поле — следующая попытка через 20 с")
             } else return
         }
@@ -1765,7 +1776,7 @@ class LocalLoop(
         pendingFieldSell?.let { p ->
             if (!occupiedCells(bmp)[p.cell]) {
                 journal?.outcome(p.jid, true, "клетка опустела — продано")
-                board.remove(p.cell); equipped.remove(p.cell); missingSince.remove(p.cell); fieldSellFails.remove(p.cell); pendingFieldSell = null
+                board.remove(p.cell); placedAt.remove(p.cell); equipped.remove(p.cell); missingSince.remove(p.cell); fieldSellFails.remove(p.cell); pendingFieldSell = null
                 elixirCache = null; swapFails = 0; boardFullHint = false; placeGate.reset(); counter = null; counterAt = 0L
                 check.act("продать с поля", p.cell, true); log("Продано с поля: «${p.name}»")
             } else if (now - p.at > 1100) {
@@ -2074,10 +2085,13 @@ class LocalLoop(
     private fun noteFight(bmp: Bitmap) {
         val own = board.entries.sortedBy { it.key }.joinToString(",") { (ix, u) -> "${u.troopId}${u.stars}.${ix / HexGrid.COLS}${ix % HexGrid.COLS}" }
         val foe = FoeBook.known(foeUnits.values.toList())
-        val c = if (foe.isEmpty() || board.isEmpty()) null else fight.chance(FoeBook.team(board.map { (ix, u) -> FightUnit(u.troopId, u.stars, ix) }), FoeBook.team(foe), 60)
+        val blind = foeUnits.values.count { it.id == UNKNOWN }
+        // По неполному составу прогноз врёт: на записи 0.18.0 бот дважды обещал 100 %, а с настоящими войсками соперника тот же симулятор даёт 1 % и 46 %.
+        val c = if (foe.isEmpty() || board.isEmpty() || blind > 0) null else fight.chance(FoeBook.team(board.map { (ix, u) -> FightUnit(u.troopId, u.stars, ix) }), FoeBook.team(foe), 60)
         check.battle(roundNo, ownHp, DigitReader.elixir(bmp) ?: 0, c, own, foeUnits.values.joinToString(",") { "${it.id}${it.stars}.${it.cell / HexGrid.COLS}${it.cell % HexGrid.COLS}" })
         if (newBrain() && board.isNotEmpty()) log("В бой: " + board.values.sortedByDescending { it.stars }.joinToString { "${unitName(knowledge(), it)} ${it.stars}★" })
         if (c != null) log("Прогноз боя: ${(c * 100).toInt()}% на победу")
+        else if (blind > 0) log("Не узнал войск соперника: $blind из ${foeUnits.size} — прогноз не считаю")
     }
 
     private fun noteResult(hp: Int) { check.result(hp)?.let { com.mergetacticsai.record.ScreenRecorder.note(it) } }
@@ -2097,7 +2111,7 @@ class LocalLoop(
     /** Переносит увиденное на экране в [hand]. */
     private fun fillHand(occ: List<Boolean>, bench: BooleanArray, stars: (Int) -> Int, shop: List<String?>, elixir: Int, full: Boolean, left: Float, battle: Boolean, build: Build, k: LoopKnowledge, arrows: List<Boolean> = NO_ARROWS) {
         val h = hand; h.n = 0
-        for (ix in occ.indices) if (occ[ix] || (battle && ix in board)) {
+        for (ix in occ.indices) if (occ[ix] || (ix in board && (battle || justPlaced(ix)))) {
             if (ix in dummyCells) continue
             val u = board[ix]; if (h.n >= Hand.MAX) break
             handRef[h.n] = ix
@@ -2120,7 +2134,7 @@ class LocalLoop(
         // Сборка, выбранная игроком, важнее расчёта: её войска цениться будут выше.
         var fav = 0L
         if (k.placeSel.isNotEmpty() || k.policy.traits.isNotEmpty()) for ((id, ix) in com.mergetacticsai.map.S12.index) if (CycleStrategy.inBuild(k.troops[id]?.trait, id, build)) fav = fav or (1L shl ix)
-        brain.keepBest = true
+        brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f
         // Игрок ничего не выбрал — тянемся к сборке топ-игроков, но не в ущерб силе: чужое войско 3★ всё равно важнее своего 1★.
         if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K }
     }
@@ -2229,7 +2243,7 @@ class LocalLoop(
         // Чучело одно: если оно уже на поле, на скамейке бот просто обознался.
         if (dummyTries >= 2 || now - dummyAt < 900 || dummyCells.isNotEmpty() || pendingPlace != null || pendingSell != null) return false
         val slot = dummyBench.firstOrNull { bench[it] } ?: return false
-        val to = badTile()?.takeIf { !occ[it] } ?: DUMMY_CELLS.firstOrNull { !occ[it] } ?: return false
+        val to = badTile()?.takeIf { !occ[it] } ?: DUMMY_CELLS.firstOrNull { !occ[it] && !justPlaced(it) } ?: return false
         val c = HexGrid.cells[to]
         if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
         // Запоминаем клетку сразу: новую полоску на ней бот принимал за только что купленное войско.
@@ -2251,13 +2265,13 @@ class LocalLoop(
     private suspend fun putUnit(slot: Int, id: Int, star: Int, occ: List<Boolean>, w: Int, h: Int, soft: Boolean = false): Boolean {
         val troop = held[slot]?.troopId
         val planned = position().plan.takeIf { it.isNotEmpty() && troop != null }?.let { SwapPlanner.planned(it, troop!!) }.orEmpty()
-            .mapNotNull { it.toGrid() }.map { HexGrid.indexOf(it) }.firstOrNull { !occ[it] && it !in badCells }
-        val to = planned ?: Formation.cell(com.mergetacticsai.map.S12.troops[id].range) { occ[it] || it in badCells || it == badTile() } ?: return false
+            .mapNotNull { it.toGrid() }.map { HexGrid.indexOf(it) }.firstOrNull { !occ[it] && !justPlaced(it) && it !in badCells }
+        val to = planned ?: Formation.cell(com.mergetacticsai.map.S12.troops[id].range) { occ[it] || justPlaced(it) || it in badCells || it == badTile() } ?: return false
         val c = HexGrid.cells[to]
         if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
         log("Выставляю «${troop?.let { knowledge().troops[it]?.name } ?: "войско"}» $star★ (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1})")
         pendingPlace = PendingPlace(slot, to, System.currentTimeMillis(), troop?.let { PlacedUnit(it, star) }, soft)
-        movedTo += to
+        movedTo += to; placedAt[to] = System.currentTimeMillis()
         delay(Timing.placeDelayMs)
         return true
     }

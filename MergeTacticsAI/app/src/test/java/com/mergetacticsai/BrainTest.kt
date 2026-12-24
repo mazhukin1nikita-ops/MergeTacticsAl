@@ -176,4 +176,24 @@ class BrainTest {
         h.strict = true; h.shop[0] = ix("goblins"); h.shop[1] = ix("mega_knight"); h.shop[2] = ix("royal_ghost")
         assertEquals(Turn(Turn.Kind.BUY, 1), Brain().decide(h))
     }
+
+    private fun careful() = Brain().apply { fav = Brain.PRO_MASK; favK = Brain.PRO_K; keepBest = true; iron3 = 1; iron2 = 5; ease = 18f }
+
+    /** Запись 0.18.0, раунд 5: Принцессу 3★ из состава бот продал за 15 капель, сила упала с 21,3 до 16,2. */
+    @Test fun threeStarOfLineUpIsNeverSold() {
+        fun pos(e: Int) = Hand().apply { round = 5; cap = 6; left = 25f; elixir = e; hp = 4; strict = true
+            for ((i, z) in listOf("pekka" to 3, "pekka" to 1, "mega_knight" to 2, "bomber" to 2, "musketeer" to 1, "princess" to 3)) add(ix(i), z, true)
+            add(ix("bandit"), 1, false); add(ix("mega_knight"), 1, false)
+            shop[0] = ix("boss_bandit"); shop[1] = ix("bomber"); shop[2] = ix("mini_pekka") }
+        for (e in 0..8) { val b = careful(); val h = pos(e)
+            for (k in listOf(b.decide(h).let { if (it.kind == Turn.Kind.SELL) it.a else -1 }, b.cash(h), b.ahead(h))) if (k >= 0) assertTrue("продал ${S12.troops[h.id[k]].id} ${h.star[k]}★ при $e", h.star[k] == 1 || h.star[k] == 2 && (e < 2 || !h.field[k])) }
+    }
+
+    /** Эликсира вдоволь — берём Босс-бандитку из сборки, а не самую дешёвую карточку. */
+    @Test fun richBotBuysBuildCards() {
+        val h = Hand().apply { round = 5; cap = 6; left = 25f; elixir = 21; strict = true
+            for ((i, z) in listOf("pekka" to 3, "mega_knight" to 2, "bomber" to 2, "musketeer" to 1, "knight" to 2, "giant" to 1)) add(ix(i), z, true)
+            shop[0] = ix("boss_bandit"); shop[1] = ix("goblins"); shop[2] = ix("mini_pekka") }
+        assertEquals(Turn(Turn.Kind.BUY, 0), careful().decide(h))
+    }
 }

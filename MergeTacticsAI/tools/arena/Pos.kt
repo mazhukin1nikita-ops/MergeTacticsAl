@@ -3,6 +3,8 @@ import com.mergetacticsai.strategy.*
 /** Один раунд из настоящей позиции записи: насколько прокрутка усиливает состав. */
 class P0(val name: String, val round: Int, val el: Int, val left: Float, val merges: Int, val units: String, val shop: String, val hp: Int, val mod: Mod)
 val POSN = listOf(
+ P0("m13 р5", 5, 8, 36f, 28, "f dark_prince2,f pekka3,f pekka1,f mega_knight2,f bomber2,f princess2,b princess1,b knight1", "mini_pekka,goblin_machine,dart_goblin", 4, Mod.NONE),
+ P0("m13 р4", 4, 6, 36f, 13, "f mega_knight1,f mega_knight2,f bomber2,f princess1,b dart_goblin1,b archer1,b dark_prince1", "giant,dart_goblin,musketeer", 6, Mod.NONE),
  P0("m11 р5", 5, 13, 34.5f, 25, "f pekka2,f mega_knight2,f giant2,f princess1,f firecracker3,b archer1,b musketeer2,b valkyrie1,b pekka1", "skeleton_king,goblins,mini_pekka", 2, Mod.FIRST_FREE),
  P0("m11 р4", 4, 6, 28f, 15, "f pekka2,f mega_knight2,f boss_bandit1,f giant2,b bomber1,b spear_goblin1,b magic_archer2", "knight,firecracker,goblins", 5, Mod.FIRST_FREE),
  P0("m10 р5", 5, 22, 30f, 22, "f mega_knight2,f golden_knight1,f pekka3,f bomber3,f firecracker2,b pekka1", "spear_goblin,magic_archer,dark_prince", 8, Mod.SMART_TRADE),

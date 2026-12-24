@@ -49,4 +49,15 @@ class EyesTest {
         val h = hand(0, 6f, 1); h.round = 2; h.add(u("musketeer"), 3, true)
         assertTrue(Brain().decide(h).kind != Turn.Kind.SELL)
     }
+
+    /** Войска соперника стоят к нам лицом: для них своя сеть. */
+    @Test fun knowsFoes() {
+        val e = UnitEyes.parse(File("src/main/assets/foe_eyes.json").readText())
+        val a = JSONArray(javaClass.getResourceAsStream("/frames/foe_eyes.json")!!.bufferedReader().readText()); var ok = 0
+        for (i in 0 until a.length()) { val f = a.getJSONObject(i).getJSONArray("f"); if (e.guess(FloatArray(f.length()) { f.getInt(it) / 255f }).id == a.getJSONObject(i).getString("id")) ok++ }
+        assertEquals(a.length(), ok)
+    }
+
+    /** Чучело соперника — не боец. */
+    @Test fun dummyIsNotAFighter() = assertEquals(1, FoeBook.known(listOf(FightUnit("dummy", 1, 2), FightUnit("giant", 2, 3))).size)
 }

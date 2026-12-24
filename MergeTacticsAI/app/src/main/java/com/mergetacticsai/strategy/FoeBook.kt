@@ -49,8 +49,8 @@ class FoeBook {
             return out
         }
 
-        /** Неузнанное войско считаем середняком: пропустить его — значит переоценить себя. */
-        fun known(units: List<FightUnit>) = units.map { if (it.id in S12.index) it else it.copy(id = "valkyrie") }
+        /** Неузнанное войско считаем середняком: пропустить его — значит переоценить себя. Чучело — не боец. */
+        fun known(units: List<FightUnit>) = units.filter { it.id != com.mergetacticsai.vision.UnitEyes.DUMMY }.map { if (it.id in S12.index) it else it.copy(id = "valkyrie") }
 
         fun team(units: List<FightUnit>): Team {
             val u = units.filter { it.id in S12.index }

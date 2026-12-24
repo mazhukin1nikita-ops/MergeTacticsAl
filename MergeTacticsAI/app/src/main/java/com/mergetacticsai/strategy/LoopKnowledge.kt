@@ -16,6 +16,8 @@ class LoopKnowledge(
     val meta: List<MetaTeam> = emptyList(),
     /** Узнаёт войска по фигуркам на поле и скамейке. null — файла нет, бот работает по памяти и окнам войск. */
     val eyes: com.mergetacticsai.vision.UnitEyes? = null,
+    /** То же для войск соперника: они стоят лицом к нам, и глаза, обученные на своих, ошибались в каждом третьем. */
+    val foeEyes: com.mergetacticsai.vision.UnitEyes? = null,
 ) {
     companion object {
         val EMPTY = LoopKnowledge(emptyMap(), TroopPolicy(emptySet(), emptySet(), false), KnownCards(), emptyList())
