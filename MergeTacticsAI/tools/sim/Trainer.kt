@@ -48,7 +48,7 @@ fun randomTeam(s: Stage, r: Rng): Team {
         val c = LinkedHashSet<Int>()
         for (x in u) while (true) {
             val row = if (S12.troops[x].range > 1) 2 + r.int(2) else r.int(2)
-            if (c.add(row * 6 + r.int(6))) break
+            if (c.add(row * 5 + r.int(5))) break
         }
         val t = Team(u.toIntArray(), IntArray(s.size) { 1 }, c.toIntArray())
         if (fits(t, s)) { spend(t, s, r); return t }
@@ -62,7 +62,7 @@ fun mutate(p: Team, s: Stage, r: Rng): Team {
             val k = r.int(t.size)
             when (r.int(5)) {
                 0, 1 -> { val x = s.shop[r.int(s.shop.size)]; if (x !in t.unit) { t.unit[k] = x; t.star[k] = 1 } }
-                2, 3 -> { val c = r.int(24); val o = t.cell.indexOf(c); if (o >= 0) t.cell[o] = t.cell[k]; t.cell[k] = c }
+                2, 3 -> { val c = r.int(20); val o = t.cell.indexOf(c); if (o >= 0) t.cell[o] = t.cell[k]; t.cell[k] = c }
                 else -> if (t.star[k] > 1) t.star[k]--
             }
         }
@@ -106,7 +106,7 @@ fun tune(ids: List<String>, s: Stage, foes: List<Team>, seed: Long): Team {
     val r = Rng(seed); val u = ids.map { S12.index.getValue(it) }.toIntArray()
     val c = List(500) {
         val used = LinkedHashSet<Int>()
-        for (x in u) while (true) { val row = if (S12.troops[x].range > 1) 2 + r.int(2) else r.int(2); if (used.add(row * 6 + r.int(6))) break }
+        for (x in u) while (true) { val row = if (S12.troops[x].range > 1) 2 + r.int(2) else r.int(2); if (used.add(row * 5 + r.int(5))) break }
         Team(u.clone(), IntArray(u.size) { 1 }, used.toIntArray()).also { spend(it, s, r) }
     }
     val sc = score(c, foes, 1, seed); return c[sc.indices.maxByOrNull { sc[it] }!!]
@@ -120,7 +120,7 @@ fun nash(m: Array<FloatArray>): FloatArray {
 }
 
 fun label(t: Team) = t.unit.indices.sortedBy { t.cell[it] }.joinToString(", ") {
-    "${S12.troops[t.unit[it]].id}${"*".repeat(t.star[it])}@${HexMap.label(HexCell(4 + t.cell[it] / 6, t.cell[it] % 6))}"
+    "${S12.troops[t.unit[it]].id}${"*".repeat(t.star[it])}@${HexMap.label(HexCell(4 + t.cell[it] / 5, t.cell[it] % 5))}"
 }
 
 class Found(val stage: Stage, val teams: List<Team>, val win: FloatArray, val field: FloatArray, val share: FloatArray, val humans: List<Triple<String, Team, Float>>)
@@ -182,7 +182,7 @@ fun main(args: Array<String>) {
             println("среди лучших ${"%.0f".format(f.field[i] * 100)}%, экзамен ${"%.0f".format(f.win[i] * 100)}%, мета ${"%.0f".format(f.share[i] * 100)}%  ${label(f.teams[i])}")
             val t = f.teams[i]
             rows += "  {\"stage\": \"${f.stage.name}\", \"win\": ${"%.3f".format(java.util.Locale.US, f.win[i])}, \"field\": ${"%.3f".format(java.util.Locale.US, f.field[i])}, \"meta\": ${"%.3f".format(java.util.Locale.US, f.share[i])}, \"units\": [" +
-                t.unit.indices.joinToString(", ") { k -> "{\"id\": \"${S12.troops[t.unit[k]].id}\", \"stars\": ${t.star[k]}, \"row\": ${4 + t.cell[k] / 6}, \"col\": ${t.cell[k] % 6}}" } + "]}"
+                t.unit.indices.joinToString(", ") { k -> "{\"id\": \"${S12.troops[t.unit[k]].id}\", \"stars\": ${t.star[k]}, \"row\": ${4 + t.cell[k] / 5}, \"col\": ${t.cell[k] % 5}}" } + "]}"
         }
         for (h in f.humans.sortedByDescending { it.third }) println("   игроки ${"%.0f".format(h.third * 100)}%  ${h.first}")
     }

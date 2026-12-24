@@ -287,7 +287,7 @@ private fun BoardCanvas(c: MapController, shown: Map<HexCell, PlacedUnit>, zone:
             }
         }
 
-        val midY = 1045f + 93.3f * 3.5f
+        val midY = (HexMap.rowY(3) + HexMap.rowY(4)) / 2
         drawLine(
             cs.onSurface.copy(alpha = 0.55f),
             px(HexMap.REGION_X0, midY), px(HexMap.REGION_X0 + HexMap.REGION_W, midY),

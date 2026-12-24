@@ -11,7 +11,7 @@ data class FormationMove(val from: Int, val to: Int)
  * В симуляторе каток она дала лучшее место, чем толпа по центру (в среднем 2,3 против 2,5 из четырёх): урон по площади задевает меньше войск.
  */
 object Formation {
-    private val COLS = intArrayOf(0, 5, 1, 4, 2, 3)
+    private val COLS = intArrayOf(0, 4, 1, 3, 2)
 
     /** Порядок клеток для войска: сначала нужный ряд, в нём — от краёв. */
     fun order(range: Int): List<Int> {

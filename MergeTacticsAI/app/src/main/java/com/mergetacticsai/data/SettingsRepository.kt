@@ -47,6 +47,10 @@ class SettingsRepository(context: Context) {
     fun playOn(): Boolean = p.getBoolean("playOn", true)
     fun setPlayOn(v: Boolean) { p.edit().putBoolean("playOn", v).apply() }
 
+    /** Новый стратег или правила версии 0.12.0. */
+    fun newBrain(): Boolean = p.getBoolean("newBrain", true)
+    fun setNewBrain(v: Boolean) { p.edit().putBoolean("newBrain", v).apply() }
+
     fun ruler(): String = p.getString("ruler", "") ?: ""
     fun setRuler(id: String) { p.edit().putString("ruler", id).apply() }
     fun traits(): Set<String> = (p.getString("traits", "") ?: "").split("|").filter { it.isNotBlank() }.toSet()

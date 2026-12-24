@@ -1,0 +1,12 @@
+#!/bin/sh
+# Самоигра и экзамены. Запускать из папки MergeTacticsAI, нужны kotlinc и org.json (json.jar). Примеры:
+#   tools/arena/run.sh Evolve 34 500 1 out.txt      — 34 поколения стратегий, 500 каток на каждую
+#   tools/arena/run.sh Exam 2500 8000009            — версии 0.12.0 и новая на катках, которых не было в обучении
+#   tools/arena/run.sh Exploit 14 500               — поиск контр-стратегии против чемпиона
+#   tools/arena/run.sh PowerFit 1000000 0 out.txt   — веса силы войск и свойств
+#   tools/arena/run.sh RealFights                   — сверка симулятора с 31 боем с записей
+set -e
+S=app/src/main/java/com/mergetacticsai; M=$1; shift
+kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/Lookahead.kt \
+  $S/strategy/SpinPlanner.kt $S/strategy/LineUp.kt $S/strategy/MetaAdvisor.kt tools/arena/*.kt -cp "${JSON:-json.jar}" -include-runtime -d /tmp/arena.jar
+java -Xmx2g -cp "/tmp/arena.jar:${JSON:-json.jar}" "$M" "$@"

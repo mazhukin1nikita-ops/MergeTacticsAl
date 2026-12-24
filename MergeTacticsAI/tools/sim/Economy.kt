@@ -48,8 +48,8 @@ class Match(seed: Long, val teams: List<MetaTeam>) {
         return 1.9f
     }
     fun toTeam(): Team {
-        val free = (0..23).toMutableList(); val cells = IntArray(board.size); val t = team!!
-        val spot = t.layout.entries.associate { it.value.troopId to (it.key.row - 4) * 6 + it.key.col }
+        val free = (0..19).toMutableList(); val cells = IntArray(board.size); val t = team!!
+        val spot = t.layout.entries.associate { it.value.troopId to (it.key.row - 4) * 5 + it.key.col }
         board.forEachIndexed { i, u -> val c = spot[id(u.id)]; if (c != null && c in free) { cells[i] = c; free.remove(c) } else cells[i] = -1 }
         board.forEachIndexed { i, u -> if (cells[i] < 0) { val rows = if (S12.troops[u.id].range > 1) free.filter { it >= 12 } else free.filter { it < 12 }; cells[i] = rows[r.int(rows.size)]; free.remove(cells[i]) } }
         return Team(board.map { it.id }.toIntArray(), board.map { it.star }.toIntArray(), cells)

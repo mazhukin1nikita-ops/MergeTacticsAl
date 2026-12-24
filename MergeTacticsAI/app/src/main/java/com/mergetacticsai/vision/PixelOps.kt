@@ -90,7 +90,7 @@ object PixelOps {
         fun at(x: Int, y: Int) = px[(y * s) * w + x * s]
         val m = BooleanArray(gw * gh) { i ->
             val c = at(i % gw, i / gw); val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
-            g > 212 && r > 185 && b in 120..212 && g - b > 38 && r - g < 14
+            g > 205 && r > 178 && b in 110..215 && g - b > 34 && r - g < 16
         }
         val st = IntArray(m.size); val k = 270f / (bmp.width / s)
         for (q0 in m.indices) {
@@ -106,7 +106,7 @@ object PixelOps {
                 }
             }
             val bw = (c - a + 1) * k; val bh = (d - t + 1) * k
-            if (bw !in 17f..32f || bh !in 11f..30f || n * k * k < bw * bh * 0.42f || bw < bh * 0.8f) continue
+            if (bw !in 15f..33f || bh !in 10f..31f || n * k * k < bw * bh * 0.36f || bw < bh * 0.7f) continue
             // Ободок: над ядром трава темнее обычной.
             val cx = (a + c) / 2; val bot = d; var dark = 0; var all = 0
             for (dy in 19..27) for (dx in -4..4) {
@@ -115,7 +115,7 @@ object PixelOps {
                 val p = at(x, y); all++
                 if (((p shr 8) and 255) in 90..172 && ((p shr 16) and 255) < ((p shr 8) and 255) - 12) dark++
             }
-            if (all == 0 || dark < all * 0.45f) continue
+            if (all == 0 || dark < all * 0.33f) continue
             return Point((x0 + (cx + 0.5f) * s) / bmp.width, (y0 + (bot - 11 / k) * s) / bmp.height)
         }
         return null

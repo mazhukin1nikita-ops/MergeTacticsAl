@@ -40,7 +40,7 @@ class ScoutTest {
     }
 
     @Test fun blockedCellIsSkipped() {
-        assertEquals(23, Formation.next(mapOf(8 to (3 to 10)), setOf(18), emptySet())!!.to)
+        assertEquals(19, Formation.next(mapOf(8 to (3 to 10)), setOf(15), emptySet())!!.to)
     }
 
     @Test fun foeGrowsBetweenMeetings() {
@@ -52,18 +52,18 @@ class ScoutTest {
     }
 
     @Test fun strongTeamWins() {
-        val strong = FoeBook.team(listOf(FightUnit("mega_knight", 3, 2), FightUnit("musketeer", 3, 20)))
-        val weak = FoeBook.team(listOf(FightUnit("goblins", 1, 2), FightUnit("archer", 1, 20)))
+        val strong = FoeBook.team(listOf(FightUnit("mega_knight", 3, 2), FightUnit("musketeer", 3, 15)))
+        val weak = FoeBook.team(listOf(FightUnit("goblins", 1, 2), FightUnit("archer", 1, 15)))
         val f = FightCheck()
         assertTrue(f.chance(strong, weak) > 0.9f); assertTrue(f.chance(weak, strong) < 0.1f)
         assertEquals(0f, f.chance(FoeBook.team(emptyList()), weak), 0f)
     }
 
     @Test fun arrangeKeepsCellsUniqueAndMovesFew() {
-        val own = FoeBook.team(listOf(FightUnit("giant", 2, 20), FightUnit("musketeer", 2, 1), FightUnit("archer", 2, 2)))
-        val foe = FoeBook.team(listOf(FightUnit("giant", 2, 2), FightUnit("musketeer", 2, 19), FightUnit("archer", 2, 22)))
+        val own = FoeBook.team(listOf(FightUnit("giant", 2, 17), FightUnit("musketeer", 2, 1), FightUnit("archer", 2, 2)))
+        val foe = FoeBook.team(listOf(FightUnit("giant", 2, 2), FightUnit("musketeer", 2, 19), FightUnit("archer", 2, 18)))
         FightCheck().arrange(own, foe, 200)?.let { c ->
-            assertEquals(3, c.toSet().size); assertTrue(c.all { it in 0..23 }); assertTrue(c.indices.count { c[it] != own.cell[it] } <= 3)
+            assertEquals(3, c.toSet().size); assertTrue(c.all { it in 0..19 }); assertTrue(c.indices.count { c[it] != own.cell[it] } <= 3)
         }
     }
 
@@ -86,8 +86,8 @@ class ScoutTest {
 
     @Test fun foeBarFound() {
         val w = 540; val h = 1200; val px = IntArray(w * h) { 0xFF7AA050.toInt() }
-        // Клетка (1,2): центр 507x1138 эталона, полоска на 127 выше.
-        val cx = 507 / 2; val cy = (1138 - 127) / 2
+        // Клетка (1,2): полоска висит на 138 выше центра.
+        val (x0, y0) = com.mergetacticsai.map.HexMap.centerPx(com.mergetacticsai.map.HexCell(1, 2)); val cx = x0.toInt() / 2; val cy = (y0.toInt() - 138) / 2
         for (y in cy - 5..cy + 5) for (x in cx - 25..cx + 25) px[y * w + x] = 0xFFE01830.toInt()
         val b = BarScanner.foes(px, w, h).single()
         assertNotNull(b.cell); assertEquals(1, b.cell!!.row); assertEquals(2, b.cell!!.col)

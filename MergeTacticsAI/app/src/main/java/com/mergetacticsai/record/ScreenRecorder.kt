@@ -146,6 +146,9 @@ object ScreenRecorder {
         }
     }
 
+    /** Бот нажал «Играть ещё»: следующая арена — уже другая катка, даже если загрузка похожа на поле. */
+    fun nextMatch() { finish() }
+
     /** Закрывает текущую запись и сохраняет архив. */
     fun finish() {
         val s = synchronized(this) { cur.also { cur = null } } ?: return

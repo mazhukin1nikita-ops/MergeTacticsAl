@@ -1,0 +1,91 @@
+package com.mergetacticsai
+
+import com.mergetacticsai.map.HexCell
+import com.mergetacticsai.map.HexMap
+import com.mergetacticsai.map.Rng
+import com.mergetacticsai.map.S12
+import com.mergetacticsai.strategy.Brain
+import com.mergetacticsai.strategy.Hand
+import com.mergetacticsai.strategy.Power
+import com.mergetacticsai.strategy.SelfCheck
+import com.mergetacticsai.strategy.Turn
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BrainTest {
+    private fun u(id: String) = S12.index.getValue(id)
+    private fun hand(elixir: Int, left: Float, cap: Int, vararg units: Pair<String, Int>, bench: List<Pair<String, Int>> = emptyList(), shop: List<String> = listOf("giant", "witch", "princess")) = Hand().apply {
+        units.forEach { add(u(it.first), it.second, true) }; bench.forEach { add(u(it.first), it.second, false) }
+        this.elixir = elixir; this.left = left; this.cap = cap; round = 3; for (i in 0..2) this.shop[i] = u(shop[i])
+    }
+
+    // ---- правила
+    @Test fun buyingPairMerges() {
+        val h = hand(5, 10f, 3, "knight" to 1, shop = listOf("knight", "witch", "giant")); h.buy(0, Rng(1))
+        assertEquals(1, h.n); assertEquals(2, h.star[0]); assertEquals(1, h.merges)
+        assertEquals(5 - 2 + 2, h.elixir) // капля за слияние и вторая — за первые пять в раунде
+    }
+    @Test fun mergeChainsToThreeStars() {
+        val h = hand(5, 10f, 4, "knight" to 1, "knight" to 2, shop = listOf("knight", "witch", "giant")); h.buy(0, Rng(1))
+        assertEquals(1, h.n); assertEquals(3, h.star[0]); assertEquals(2, h.merges)
+    }
+    @Test fun battleDoesNotTouchField() {
+        val h = hand(5, 10f, 3, "knight" to 1, shop = listOf("knight", "witch", "giant")); h.battle = true
+        assertFalse(h.pair(u("knight"))); h.buy(0, Rng(1)); assertEquals(2, h.n)
+        h.battle = false; h.settle(); assertEquals(1, h.n); assertEquals(2, h.star[0])
+    }
+    @Test fun refunds() { assertEquals(3, Hand.refund(u("knight"), 2)); assertEquals(2, Hand.refund(u("spear_goblin"), 1)); assertEquals(5, Hand.refund(u("spear_goblin"), 2)) }
+    @Test fun shopHasThreeDifferentCards() { val h = Hand(); val r = Rng(3); repeat(500) { h.roll(r); assertEquals(3, h.shop.toSet().size); assertTrue(h.shop.all { !S12.troops[it].quest }) } }
+
+    // ---- решения
+    @Test fun affordableMergeFirst() {
+        val m = Brain().decide(hand(4, 12f, 3, "knight" to 1, "archer" to 1, shop = listOf("goblins", "archer", "giant")))
+        assertEquals(Turn(Turn.Kind.BUY, 1), m)
+    }
+    @Test fun strongestGoOutBeforeBattle() {
+        val h = hand(0, 3f, 2, "goblins" to 1, "knight" to 1, bench = listOf("mega_knight" to 3))
+        val m = Brain().decide(h); assertEquals(Turn.Kind.SWAP, m.kind); assertEquals(2, m.a)
+    }
+    @Test fun strongTeamIsNotSoldBeforeBattle() {
+        val h = hand(0, 2f, 3, "mega_knight" to 3, "musketeer" to 2, "archer" to 2)
+        assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
+    }
+    @Test fun dummyIsNeverSold() {
+        val h = Hand().apply { add(u("knight"), 1, false, fixed = true); left = 12f; cap = 3; round = 3; shop[0] = u("giant"); shop[1] = u("witch"); shop[2] = u("princess") }
+        assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
+    }
+    @Test fun dummyDoesNotReplaceTroop() {
+        val h = hand(0, 2f, 2, "bomber" to 1, "musketeer" to 2); h.add(u("knight"), 1, false, fixed = true)
+        assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
+    }
+    @Test fun arrowOnCardMeansPair() {
+        val h = hand(3, 12f, 3, "archer" to 1, shop = listOf("giant", "bomber", "witch")); h.arrow[1] = true
+        assertEquals(Turn(Turn.Kind.BUY, 1), Brain().decide(h)); assertTrue(h.paired(1))
+    }
+    @Test fun bestTeamPrefersPower() {
+        val h = hand(0, 3f, 2, "goblins" to 1, "knight" to 1, bench = listOf("pekka" to 3, "archer" to 1)); val b = Brain(); val m = b.best(h)
+        assertTrue(m shr 2 and 1 == 1); assertEquals(2, Integer.bitCount(m))
+    }
+    @Test fun starsAlwaysAddPower() { for (i in S12.troops.indices) for (z in 1..3) assertTrue(S12.troops[i].id, Power.unit[i * 4 + z] > Power.unit[i * 4 + z - 1]) }
+
+    // ---- поле
+    @Test fun boardIsFiveWide() { assertEquals(40, HexMap.all.size); assertEquals(2, HexMap.neighbors(HexCell(7, 0)).count { it.row == 6 } + 1) }
+    @Test fun boardIsSymmetric() {
+        for (a in HexMap.all) for (b in HexMap.all) assertEquals(HexMap.distance(a, b), HexMap.distance(HexCell(7 - a.row, 4 - a.col), HexCell(7 - b.row, 4 - b.col)))
+        for (a in HexMap.all) assertTrue(HexMap.neighbors(a).all { HexMap.distance(a, it) == 1 })
+    }
+
+    // ---- самопроверка
+    @Test fun loopIsStopped() {
+        val c = SelfCheck(); repeat(2) { c.act("переставить", 5, false) }; assertFalse(c.blocked("переставить", 5))
+        c.act("переставить", 5, false); assertTrue(c.blocked("переставить", 5)); assertFalse(c.blocked("переставить", 6))
+        c.newRound(); assertFalse(c.blocked("переставить", 5)); assertTrue(c.report().any { "Зацикливался" in it })
+    }
+    @Test fun surpriseFightIsReported() {
+        val c = SelfCheck(); c.battle(4, 10, 7, 0.93f, "a", "b"); assertTrue(c.result(6)!!.contains("поражение −4"))
+        val r = c.report(); assertTrue(r.any { "ждали 93%, а проиграли" in it }); assertTrue(r.any { "р4 — 7" in it }); assertNull(c.result(6))
+    }
+}

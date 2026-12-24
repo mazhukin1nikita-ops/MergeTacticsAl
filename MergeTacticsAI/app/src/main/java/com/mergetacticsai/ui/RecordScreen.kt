@@ -14,11 +14,12 @@ import kotlinx.coroutines.delay
 fun RecordScreen(
     enabled: Boolean, onToggle: (Boolean) -> Unit, stats: () -> Pair<Int, Int>,
     onShare: () -> Unit, onClear: () -> Unit, onBack: () -> Unit, busy: Boolean, note: String,
-    playOn: Boolean, onPlayOn: (Boolean) -> Unit,
+    playOn: Boolean, onPlayOn: (Boolean) -> Unit, brain: Boolean, onBrain: (Boolean) -> Unit,
 ) {
     var s by remember { mutableStateOf(stats()) }
     var on by remember { mutableStateOf(enabled) }
     var again by remember { mutableStateOf(playOn) }
+    var smart by remember { mutableStateOf(brain) }
     LaunchedEffect(Unit) { while (true) { s = stats(); delay(1000) } }
     Scaffold(topBar = { TopAppBar(title = { Text("Запись каток") }, navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } }) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -42,6 +43,11 @@ fun RecordScreen(
                             Switch(checked = again, onCheckedChange = { again = it; onPlayOn(it) })
                         }
                         Text("Бот сам нажимает «Выйти», затем «Играть ещё».", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Новый стратег", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Switch(checked = smart, onCheckedChange = { smart = it; onBrain(it) })
+                        }
+                        Text("Сам выбирает состав и решает, что продать. Выключите, чтобы вернуть правила версии 0.12.0.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

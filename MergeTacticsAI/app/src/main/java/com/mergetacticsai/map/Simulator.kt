@@ -7,6 +7,7 @@ import kotlin.math.min
  *
  * ВАЖНО: с настоящей игрой не сверен. Цены, HP, урон и часть способностей взяты из справочников по 12-му сезону
  * и заметок Supercell; чего в источниках нет, задано допущением (est = true или поля [Rules]).
+ * HP, урон и скорость удара 15 войск сверены с окнами войск на записях (урон и HP падают примерно на 1,5 % за каждый уровень карты ниже 16-го).
  * Допущения в каждом бою случайно меняются ([Rules.random]): хороший состав должен побеждать при любых разумных значениях.
  */
 object S12 {
@@ -37,30 +38,29 @@ object S12 {
         Troop("spear_goblin", 2, T.GOBLIN, T.BLASTER, 520f, 130f, 1.42f, 3, FAST),
         Troop("bomber", 2, T.UNDEAD, T.BLASTER, 780f, 130f, 1.42f, 3, MED),
         Troop("barbarian", 2, T.CLAN, T.ASSASSIN, 1040f, 130f, 1.42f, 1, MED, quest = true),
-        Troop("firecracker", 2, T.FOREST, T.BLASTER, 780f, 195f, 1.66f, 3, MED),
+        Troop("firecracker", 2, T.FOREST, T.BLASTER, 780f, 195f, 2.0f, 3, MED),
         Troop("dart_goblin", 3, T.GOBLIN, T.RANGER, 750f, 93f, 1.11f, 4, FAST),
         Troop("magic_archer", 3, T.FOREST, T.RANGER, 672f, 84f, 1.11f, 4, MED),
-        Troop("royal_ghost", 3, T.UNDEAD, T.ASSASSIN, 672f, 111f, 0.83f, 1, FAST),
-        Troop("musketeer", 3, T.NOBLE, T.RANGER, 999f, 149f, 1.66f, 3, MED),
-        Troop("valkyrie", 3, T.CLAN, T.WARRIOR, 1500f, 93f, 1.66f, 1, MED),
-        // Урон П.Е.К.К.А. известен только из старой таблицы (390); для 3 эликсира он вероятно ниже, поэтому широкий разброс.
-        Troop("pekka", 3, T.ACE, T.SUPERSTAR, 1418f, 270f, 2.5f, 1, SLOW, est = true),
+        Troop("royal_ghost", 3, T.UNDEAD, T.ASSASSIN, 672f, 111f, 1.11f, 1, FAST),
+        Troop("musketeer", 3, T.NOBLE, T.RANGER, 999f, 124f, 1.42f, 3, MED),
+        Troop("valkyrie", 3, T.CLAN, T.WARRIOR, 1500f, 93f, 1.42f, 1, MED),
+        Troop("pekka", 3, T.ACE, T.SUPERSTAR, 1892f, 354f, 2.0f, 1, SLOW),
         Troop("dark_prince", 3, T.ACE, T.WARRIOR, 1418f, 118f, 1.42f, 1, FAST),
         Troop("executioner", 3, T.ACE, T.BLASTER, 826f, 130f, 2.0f, 4, MED, quest = true, est = true),
         Troop("giant_skeleton", 3, T.UNDEAD, T.TANK, 1418f, 58f, 1.66f, 1, SLOW, quest = true),
         Troop("goblin_demolisher", 3, T.GOBLIN, T.WARRIOR, 750f, 124f, 1.42f, 2, FAST, quest = true, est = true),
-        Troop("mini_pekka", 4, T.ACE, T.ASSASSIN, 750f, 124f, 1.66f, 1, FAST),
-        Troop("mega_knight", 4, T.ACE, T.TANK, 1792f, 111f, 1.66f, 1, SLOW),
-        Troop("giant", 4, T.CLAN, T.TANK, 1999f, 93f, 1.66f, 1, SLOW),
+        Troop("mini_pekka", 4, T.ACE, T.ASSASSIN, 750f, 124f, 1.42f, 1, FAST),
+        Troop("mega_knight", 4, T.ACE, T.TANK, 1792f, 111f, 2.0f, 1, SLOW),
+        Troop("giant", 4, T.CLAN, T.TANK, 1999f, 93f, 2.0f, 1, SLOW),
         Troop("witch", 4, T.UNDEAD, T.SUPERSTAR, 945f, 88f, 2.0f, 4, MED),
-        Troop("princess", 4, T.NOBLE, T.BLASTER, 672f, 111f, 2.0f, 6, MED),
+        Troop("princess", 4, T.NOBLE, T.BLASTER, 672f, 111f, 1.42f, 6, MED),
         Troop("bandit", 4, T.FOREST, T.ASSASSIN, 897f, 111f, 1.42f, 1, FAST),
         Troop("goblin_machine", 4, T.GOBLIN, T.SUPERSTAR, 1345f, 84f, 1.0f, 1, SLOW),
         Troop("royal_giant", 4, T.NOBLE, T.SUPERSTAR, 2080f, 97f, 2.0f, 3, SLOW, quest = true),
         Troop("skeleton_king", 5, T.UNDEAD, T.WARRIOR, 1732f, 107f, 2.0f, 1, SLOW),
         Troop("golden_knight", 5, T.NOBLE, T.WARRIOR, 1300f, 162f, 1.25f, 1, MED),
         Troop("archer_queen", 5, T.CLAN, T.SUPERSTAR, 867f, 107f, 1.42f, 3, MED),
-        Troop("boss_bandit", 5, T.FOREST, T.TANK, 1300f, 107f, 1.42f, 1, MED),
+        Troop("boss_bandit", 5, T.FOREST, T.TANK, 1300f, 107f, 1.11f, 1, MED),
     )
     val index: Map<String, Int> = troops.withIndex().associate { it.value.id to it.index }
 }
@@ -83,23 +83,26 @@ class Rules {
     var bomberRadius = 1
     var tankShield = 1f
     var leap = true
+    /** Во сколько раз бонус «Аса» больше у капитана. В описании — втрое, но по 31 бою с записей ближе к полутора. */
+    var captain = 1.5f
     val hp = FloatArray(S12.troops.size) { 1f }
     val dmg = FloatArray(S12.troops.size) { 1f }
 
     fun random(r: Rng): Rules {
         move = r.range(0.7f, 1.4f); ability = r.range(0.6f, 1.4f); period = r.range(0.75f, 1.35f)
-        cls = r.range(0.4f, 1.1f); bomberRadius = 1 + r.int(2); tankShield = r.range(0.4f, 1.1f)
+        cls = r.range(0.4f, 1.1f); bomberRadius = 1 + r.int(2); tankShield = r.range(0.4f, 1.1f); captain = r.range(1f, 2.4f)
         for (i in hp.indices) {
             val w = if (S12.troops[i].est) 0.25f else 0.08f
             hp[i] = r.range(1 - w, 1 + w)
-            val v = if (S12.troops[i].id == "pekka") 0.4f else w
-            dmg[i] = r.range(1 - v, 1 + v)
+            dmg[i] = r.range(1 - w, 1 + w)
+            // По окну у П.Е.К.К.А. 354 урона за 2 секунды, но на записях она бьёт слабее ожидаемого: часть замахов уходит в пустоту.
+            if (S12.troops[i].id == "pekka") dmg[i] = r.range(0.6f, 0.95f)
         }
         return this
     }
 }
 
-/** Состав: войска (индексы в [S12.troops]), звёзды 1..4 и клетки своей половины 0..23 (ряд сверху вниз × 6 + колонка). */
+/** Состав: войска (индексы в [S12.troops]), звёзды 1..4 и клетки своей половины 0..19 (ряд сверху вниз × 5 + колонка). */
 class Team(val unit: IntArray, val star: IntArray, val cell: IntArray) {
     val size get() = unit.size
     fun copy() = Team(unit.clone(), star.clone(), cell.clone())
@@ -109,14 +112,14 @@ class Team(val unit: IntArray, val star: IntArray, val cell: IntArray) {
 /** Один экземпляр — один поток. */
 class Battle(seed: Long) {
     private companion object {
-        const val N = 48
+        const val N = 40
         const val MAX = 40
         const val DT = 0.1f
         /** Таймер боя в игре — 30 секунд. */
         const val LIMIT = 300
         val DIST = Array(N) { a -> IntArray(N) { b -> HexMap.distance(cellOf(a), cellOf(b)) } }
-        val NEAR = Array(N) { a -> HexMap.neighbors(cellOf(a)).map { it.row * 6 + it.col }.toIntArray() }
-        fun cellOf(i: Int) = HexCell(i / 6, i % 6)
+        val NEAR = Array(N) { a -> HexMap.neighbors(cellOf(a)).map { it.row * 5 + it.col }.toIntArray() }
+        fun cellOf(i: Int) = HexCell(i / 5, i % 5)
         val KNIGHT = S12.index.getValue("knight"); val ARCHER = S12.index.getValue("archer")
         val BOMBER = S12.index.getValue("bomber"); val FIRE = S12.index.getValue("firecracker")
         val DART = S12.index.getValue("dart_goblin"); val MAGIC = S12.index.getValue("magic_archer")
@@ -133,9 +136,9 @@ class Battle(seed: Long) {
         const val SKELETON = -1
         /** Период способности в секундах по звёздам; 0 — способность не по времени. */
         val PERIOD: Array<FloatArray?> = arrayOfNulls<FloatArray>(S12.troops.size).also {
-            it[KNIGHT] = floatArrayOf(5f, 5f, 5f, 5f); it[GHOST] = floatArrayOf(6f, 6f, 6f, 6f)
+            it[KNIGHT] = floatArrayOf(5f, 5f, 5f, 5f); it[GHOST] = floatArrayOf(5f, 4f, 3f, 1f)
             it[PEKKA] = floatArrayOf(5f, 4f, 3f, 2f); it[MINI] = floatArrayOf(12f, 10f, 8f, 6f)
-            it[MEGA] = floatArrayOf(6f, 6f, 6f, 6f); it[GIANT] = floatArrayOf(5f, 5f, 5f, 5f)
+            it[MEGA] = floatArrayOf(5f, 4f, 3f, 2f); it[GIANT] = floatArrayOf(5f, 5f, 5f, 5f)
             it[WITCH] = floatArrayOf(5f, 5f, 5f, 5f); it[RGIANT] = floatArrayOf(5f, 4f, 3f, 2f)
         }
     }
@@ -185,8 +188,8 @@ class Battle(seed: Long) {
         val first = n
         for (k in 0 until t.size) {
             val tt = S12.troops[t.unit[k]]; val z = t.star[k] - 1
-            val own = 24 + t.cell[k]
-            val i = add(t.unit[k], s, t.star[k], if (s == 0) own else 47 - own,
+            val own = 20 + t.cell[k]
+            val i = add(t.unit[k], s, t.star[k], if (s == 0) own else 39 - own,
                 tt.hp[z] * rules.hp[t.unit[k]], tt.dmg[z] * rules.dmg[t.unit[k]])
             range[i] = tt.range; moveS[i] = tt.moveSec * rules.move
             var speed = 1f + pick(tr(i, S12.T.FOREST), .15f, .30f, .60f)
@@ -213,7 +216,7 @@ class Battle(seed: Long) {
             // «Капитан» — сильнейший союзник: тройной бонус.
             val v = pick(tiers[S12.T.ACE.ordinal], .08f, .15f, .30f)
             val had = if (has(captain, S12.T.ACE)) 1f + v else 1f
-            dmg[captain] *= (1f + 3 * v) / had; steal[captain] = 3 * v
+            dmg[captain] *= (1f + rules.captain * v) / had; steal[captain] = rules.captain * v
         }
         if (first == n) return
     }
@@ -278,7 +281,7 @@ class Battle(seed: Long) {
             PEKKA -> {
                 if (tgt < 0 || DIST[pos[i]][pos[tgt]] > 1) return false
                 val reach = if (z == 3) 4 else 3
-                line(i, tgt, reach, 1.5f)
+                line(i, tgt, reach, 1.25f)
             }
             MINI -> {
                 // Блинчик повышает уровень случайного союзника.
@@ -327,7 +330,9 @@ class Battle(seed: Long) {
         hits[i]++
         if (has(i, S12.T.RANGER) && tier[side[i]][S12.T.RANGER.ordinal] > 0 && stack[i] < 10) stack[i]++
         when (type[i]) {
-            ARCHER, DART -> strike(i, tgt, if (hits[i] > 6 - z) 1f + 0.5f * a else 1f)
+            // Окно лучницы: после 6/5/4/3 ударов стрелы до конца боя сильнее на 100 % (4★ — на 200 %).
+            ARCHER -> strike(i, tgt, if (hits[i] > 6 - z) (if (z == 3) 3f else 2f) else 1f)
+            DART -> strike(i, tgt, if (hits[i] > 6 - z) 1f + 0.5f * a else 1f)
             BOMBER -> splash(i, pos[tgt], rules.bomberRadius, 1f)
             FIRE -> {
                 strike(i, tgt, 1f)
@@ -337,7 +342,8 @@ class Battle(seed: Long) {
             }
             MAGIC, EXEC -> line(i, tgt, range[i] + 1, 1f)
             MUSK -> if (hits[i] % 4 == 0) { strike(i, tgt, if (z == 3) 3f else 2f); control(tgt, 0.5f) } else strike(i, tgt, 1f)
-            VALK -> splash(i, pos[i], if (z == 3) 3 else 1, 1f)
+            // Окно Валькирии: после 6/5/4/3 ударов она до конца боя вращается и бьёт всех вокруг.
+            VALK -> if (hits[i] > 6 - z) splash(i, pos[i], if (z == 3) 3 else 1, 1f) else strike(i, tgt, 1f)
             DARK -> {
                 if (hits[i] == 1 || (hits[i] == 3 && tier[side[i]][S12.T.SUPERSTAR.ordinal] > 0)) { strike(i, tgt, 1f + a); control(tgt, 1f) } else strike(i, tgt, 1f)
             }
@@ -395,8 +401,8 @@ class Battle(seed: Long) {
         place(own, 0); place(enemy, 1)
         if (r.leap) for (i in 0 until n) if (tr(i, S12.T.ASSASSIN) > 0) {
             // Прыжок в тыл: самая дальняя от себя половина врага, та же колонка.
-            val col = pos[i] % 6
-            jump(i, if (side[i] == 0) col else 42 + col)
+            val col = pos[i] % 5
+            jump(i, if (side[i] == 0) col else 35 + col)
         }
         val flip = rng.int(2)
         var forestClock = 0f

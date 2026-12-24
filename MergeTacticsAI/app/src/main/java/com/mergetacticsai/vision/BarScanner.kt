@@ -22,9 +22,7 @@ data class FieldBar(val side: BarSide, val cell: HexCell, val cx: Float, val cy:
  * Чистый Kotlin (IntArray ARGB): проверяется JVM-тестами.
  */
 object BarScanner {
-    const val BAR_DY = 127f
-    private const val ROW_Y0 = 1045f
-    private const val ROW_DY = 93.3f
+    const val BAR_DY = 148f
     private const val MAX_DX = 74f
 
     /** Цвет полоски вашего юнита (те же пороги, что в PixelOps.cellOccupied). */
@@ -84,12 +82,12 @@ object BarScanner {
     private fun locate(cx: Float, cy: Float, rows: IntRange = HexMap.OWN_FIRST_ROW until HexMap.ROWS): HexCell? {
         var best: HexCell? = null; var bestCost = Float.MAX_VALUE
         for (row in rows) {
-            val dy = ROW_Y0 + ROW_DY * row - cy
-            if (dy < 80f || dy > 195f) continue
+            val dy = HexMap.rowY(row) - cy
+            if (dy < 88f || dy > 205f) continue
             val x0 = HexMap.centerPx(HexCell(row, 0)).first
-            val col = ((cx - x0) / 135f).roundToInt()
+            val col = ((cx - x0) / HexMap.stepX(row)).roundToInt()
             if (col !in 0 until HexMap.COLS) continue
-            val off = abs(cx - x0 - 135f * col)
+            val off = abs(cx - x0 - HexMap.stepX(row) * col)
             if (off > MAX_DX) continue
             val cost = off / 40f + abs(dy - BAR_DY) / 50f
             if (cost < bestCost) { bestCost = cost; best = HexCell(row, col) }

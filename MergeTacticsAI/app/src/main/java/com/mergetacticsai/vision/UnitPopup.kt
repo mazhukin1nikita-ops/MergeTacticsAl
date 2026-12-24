@@ -36,15 +36,8 @@ object UnitPopup {
         if (!isOpen(bmp)) return null
         val own = share(part(bmp, 260, 301, 268, 307)) { b(it) > 160 && r(it) < 150 } > 0.5f
         val id = matcher?.best(CardMatcher.describe(bmp.width, bmp.height, { x, y -> bmp.getPixel(x, y) }, 257f / 540, 170f / 1200, 353f / 540, 290f / 1200))
-        var red = 0; var silver = 0; var gold = 0; var pink = 0
-        for (c in part(bmp, 372, 193, 393, 210)) {
-            val r = r(c); val g = g(c); val b = b(c)
-            if (r > 175 && g > 140 && r - b > 75 && r > g) gold++
-            else if (r > 130 && r - g > 45) red++
-            else if (minOf(r, g, b) > 125 && maxOf(r, g, b) - minOf(r, g, b) < 45) { if (r > g + 6) pink++ else silver++ }
-        }
-        val best = maxOf(red, silver, gold, pink)
-        val stars = when (best) { red -> 1; silver -> 2; gold -> 3; else -> 4 }
+        // Звёзды стоят в ряд через 21 точку: считаем, сколько их нарисовано. По цвету 4★ от 2★ не отличить — обе светлые.
+        val stars = (0..3).takeWhile { i -> part(bmp, 375 + 21 * i, 194, 389 + 21 * i, 208).count { maxOf(r(it), g(it), b(it)) > 145 } > 60 * (bmp.width / 540f) * (bmp.width / 540f) }.size.coerceAtLeast(1)
         // Кнопка стоит под описанием, а описания разной длины: ищем зелёное по всей нижней части окна.
         val green = part(bmp, 330, 420, 455, 700).count { g(it) > 170 && r(it) < 130 && b(it) in 40..170 && g(it) - r(it) > 80 }
         val k = bmp.width / 540f

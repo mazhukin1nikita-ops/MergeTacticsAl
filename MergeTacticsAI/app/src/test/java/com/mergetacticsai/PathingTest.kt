@@ -23,7 +23,7 @@ class PathingTest {
     }
 
     @Test fun pathMovesOnlyBetweenNeighbors() {
-        val p = PathFinder.find(cell(7, 0), cell(0, 5))!!
+        val p = PathFinder.find(cell(7, 0), cell(0, 4))!!
         for (i in 1 until p.size) assertTrue(p[i] in HexMap.neighbors(p[i - 1]))
     }
 
@@ -47,7 +47,7 @@ class PathingTest {
     @Test fun distanceFieldMatchesDistance() {
         val from = cell(4, 2)
         val f = PathFinder.distanceField(from)
-        assertEquals(48, f.size)
+        assertEquals(40, f.size)
         for (c in HexMap.all) assertEquals(HexMap.distance(from, c), f[c])
     }
 
@@ -111,7 +111,7 @@ class PathingTest {
     @Test fun reportPicksEarliestPair() {
         val layout = mapOf(
             cell(4, 2) to u("knight"), cell(3, 2) to u("x"),
-            cell(7, 0) to u("knight"), cell(0, 5) to u("x"),
+            cell(7, 0) to u("knight"), cell(0, 4) to u("x"),
         )
         val r = ContactModel.report(layout, mapOf("knight" to 1, "x" to 1), emptyMap())
         assertEquals(cell(4, 2), r.first!!.own)

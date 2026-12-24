@@ -21,7 +21,7 @@ class BarScannerFramesTest {
         return BarScanner.scanBand(px, w, h, bandTop, fullH).map { it.cell }.toSet()
     }
 
-    private val six = setOf(HexCell(4, 1), HexCell(4, 2), HexCell(4, 3), HexCell(4, 4), HexCell(7, 1), HexCell(7, 2))
+    private val six = setOf(HexCell(4, 0), HexCell(4, 1), HexCell(4, 2), HexCell(4, 3), HexCell(7, 1), HexCell(7, 2))
 
     @Test fun recordedDeployFrameFindsAllSixUnits() {
         // старое окно над клеткой находило на этом кадре только 4 клетки: пропускало (4,1) и (4,4)

@@ -14,7 +14,7 @@ object Final {
             text.lines().filter { "\"stage\": \"late" in it }.map { l ->
                 val u = UNIT.findAll(l).map { it.groupValues }.toList()
                 Team(u.map { S12.index.getValue(it[1]) }.toIntArray(), u.map { it[2].toInt() }.toIntArray(),
-                    u.map { (it[3].toInt() - 4) * 6 + it[4].toInt() }.toIntArray())
+                    u.map { (it[3].toInt() - 4) * 5 + it[4].toInt() }.toIntArray())
             }
         }.distinctBy { it.key() }
         val s = STAGES[2]
@@ -27,7 +27,7 @@ object Final {
         // Боту отдаём только составы, которые держатся хотя бы наравне с остальными сильными.
         val rows = order.filter { field[it] >= 0.5f }.map { i -> all[i].let { t ->
             "  {\"stage\": \"late\", \"field\": ${"%.3f".format(Locale.US, field[i])}, \"human\": ${"%.3f".format(Locale.US, vsH[i])}, \"units\": [" +
-                t.unit.indices.joinToString(", ") { k -> "{\"id\": \"${S12.troops[t.unit[k]].id}\", \"stars\": ${t.star[k]}, \"row\": ${4 + t.cell[k] / 6}, \"col\": ${t.cell[k] % 6}}" } + "]}" } }
+                t.unit.indices.joinToString(", ") { k -> "{\"id\": \"${S12.troops[t.unit[k]].id}\", \"stars\": ${t.star[k]}, \"row\": ${4 + t.cell[k] / 5}, \"col\": ${t.cell[k] % 5}}" } + "]}" } }
         val total = before + battles.get()
         File(a[0]).writeText("{\n \"season\": 12,\n \"battles\": $total,\n \"note\": \"Результат симулятора, с настоящей игрой не сверен\",\n \"teams\": [\n" + rows.joinToString(",\n") + "\n ]\n}\n")
         println("Всего боёв с обучением: $total")

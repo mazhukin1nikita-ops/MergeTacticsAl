@@ -157,7 +157,7 @@ class CombatTest {
         val ctx = PositionContext(radii = mapOf("knight" to 1), marks = marks)
         val ranked = PositionEngine.rank(u("knight"), free, emptyMap(), ctx)
         assertEquals(5, ranked.first().row)
-        assertTrue(ranked.takeLast(6).all { it.row == 4 })
+        assertTrue(ranked.takeLast(5).all { it.row == 4 })
     }
 
     @Test fun occupiedAndEnemyCellsAreSkipped() {

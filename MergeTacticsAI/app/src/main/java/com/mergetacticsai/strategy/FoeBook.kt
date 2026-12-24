@@ -6,7 +6,7 @@ import com.mergetacticsai.map.Rules
 import com.mergetacticsai.map.S12
 import com.mergetacticsai.map.Team
 
-/** Войско в бою: [cell] 0..23 — своя половина глазами хозяина (ряд от середины поля × 6 + колонка). */
+/** Войско в бою: [cell] 0..19 — своя половина глазами хозяина (ряд от середины поля × 5 + колонка). */
 data class FightUnit(val id: String, val stars: Int, val cell: Int)
 
 /**
@@ -27,7 +27,7 @@ class FoeBook {
         val out = s.units.toMutableList()
         repeat((round - s.round).coerceIn(0, 4)) {
             if (out.size < cap(s.round + it + 1)) {
-                val cell = (0..23).first { c -> out.none { u -> u.cell == c } }
+                val cell = (0..19).first { c -> out.none { u -> u.cell == c } }
                 out += FightUnit("valkyrie", 1, cell)
             }
             val i = out.indices.filter { k -> out[k].stars < 3 }.minByOrNull { k -> out[k].stars } ?: return@repeat
@@ -72,7 +72,7 @@ class FightCheck(seed: Long = 7L) {
         val end = System.currentTimeMillis() + budgetMs
         var best = own; var score = chance(own, foe, 40); val start = score
         while (System.currentTimeMillis() < end) {
-            val t = best.copy(); val i = idx[rng.int(idx.size)]; val to = rng.int(24)
+            val t = best.copy(); val i = idx[rng.int(idx.size)]; val to = rng.int(20)
             if (to in t.cell) continue
             t.cell[i] = to
             if ((0 until t.size).count { t.cell[it] != own.cell[it] } > moves) continue

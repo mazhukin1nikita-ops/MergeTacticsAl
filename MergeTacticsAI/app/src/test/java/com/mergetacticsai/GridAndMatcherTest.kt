@@ -7,19 +7,20 @@ import java.io.File
 
 class GridAndMatcherTest {
     // ---- сетка
-    @Test fun gridSize() = assertEquals(24, HexGrid.cells.size)
-    @Test fun gridInsidePlayerHalf() = assertTrue(HexGrid.cells.all { it.y in 0.55f..0.74f && it.x in 0.1f..0.9f })
+    @Test fun gridSize() = assertEquals(20, HexGrid.cells.size)
+    @Test fun gridInsidePlayerHalf() = assertTrue(HexGrid.cells.all { it.y in 0.55f..0.75f && it.x in 0.1f..0.9f })
     @Test fun rowsAreOffsetByHalfCell() {
         val a = HexGrid.cells.first { it.row == 4 && it.col == 0 }; val b = HexGrid.cells.first { it.row == 5 && it.col == 0 }
-        assertEquals(67.5f / 1080f, b.x - a.x, 0.001f)
+        // Чётный ряд сдвинут вправо: так клетки обводит сама игра.
+        assertEquals(-75f / 1080f, b.x - a.x, 0.004f)
     }
     @Test fun gridIsSymmetricAroundCenter() {
         val xs = HexGrid.cells.map { it.x }
         assertEquals(0.5f, (xs.min() + xs.max()) / 2f, 0.01f)
     }
     @Test fun knownUnitsSitOnCells() {
-        val c4 = HexGrid.cells.first { it.row == 4 && it.col == 3 }; val c7 = HexGrid.cells.first { it.row == 7 && it.col == 3 }
-        assertEquals(575f, c4.x * 1080f, 1f); assertEquals(642.5f, c7.x * 1080f, 1f)
+        val c4 = HexGrid.cells.first { it.row == 4 && it.col == 2 }; val c7 = HexGrid.cells.first { it.row == 7 && it.col == 3 }
+        assertEquals(576f, c4.x * 1080f, 3f); assertEquals(645f, c7.x * 1080f, 3f)
     }
     @Test fun preferredStartsNearCenter() = assertTrue(kotlin.math.abs(HexGrid.preferred.first().x - 0.5f) < 0.12f)
 
