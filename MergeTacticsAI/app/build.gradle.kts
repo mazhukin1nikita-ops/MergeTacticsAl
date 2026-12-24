@@ -10,8 +10,8 @@ android {
         applicationId = "com.mergetacticsai"
         minSdk = 30
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.17.0"
+        versionCode = 23
+        versionName = "0.18.0"
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

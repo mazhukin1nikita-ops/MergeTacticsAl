@@ -51,8 +51,9 @@ val OT = tb(T0).let { t -> FloatArray(48) { if (it % 4 == 0) 0f else t.getValue(
 val NU = Power.unit.clone(); val NT = Power.trait.clone()
 /** Бот 0.16.0 целиком: прежняя оценка силы, модификаторов не знает. Только в один поток. */
 fun v16(p: BrainParams, bt: Float) = Pl(p, 1.1f, 0, "0.16.0", { val b = Brain(p); { h: Hand -> OU.copyInto(Power.unit); OT.copyInto(Power.trait); val m = h.mod; h.mod = Mod.NONE; val t = b.decide(h); h.mod = m; NU.copyInto(Power.unit); NT.copyInto(Power.trait); t } }, cash = 3f, buyT = bt)
-fun v17(bt: Float) = Pl(BrainParams(), 1.1f, 0, "0.17.0", { val b = Brain(); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b::decide }, cash = 3f, buyT = bt)
-object Whole { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val q = a[1].toLong(); val o = load(a[3]); RMIN = 1f; RMAX = 2.2f; HALL += o.toArray(); PF = .4f
+fun v18(bt: Float) = Pl(BrainParams(), 1.1f, 0, "0.18.0", { val b = Brain(); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b::decide }, cash = 3f, ahead = true, buyT = bt)
+fun v17(bt: Float, p: BrainParams) = Pl(p, 1.1f, 0, "0.17.0", { val b = Brain(p); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b::decide }, cash = 3f, ahead = true, buyT = bt)
+/** 0.17.0 против 0.18.0 при конечном запасе магазина. [a]: каток, зерно, лишний эликсир, запас. */
+object Whole { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val q = a[1].toLong(); val o = load(a[3]); RMIN = 1f; RMAX = 2.2f; HALL += o.toArray(); PF = .4f; RG = 6
  val rv = { r: Rng, k: Int -> when (r.int(3)) { 0 -> Pl(o, r.range(1f, 1.3f), 0, cash = 3f); 1 -> oldPl(r.range(.95f, 1.4f), r.int(4)); else -> builder(r, k) } }
- for (rich in a[2].split(",").map { it.toInt() }) { RICH = rich; val me = v16(o, .93f); println("лишнего $rich, 0.16.0: " + eval(me, q, n, rv)); val x = plc(me, q, n, rv); for (bt in listOf(.93f, .8f, .65f)) { val t = System.currentTimeMillis(); cmp("0.17.0, покупка $bt", x, plc(v17(bt), q, n, rv), t); println("   " + eval(v17(bt), q, n, rv)); System.out.flush() } }
- if (a.size > 4) { RICH = 3; for (m in MODS) { MODX = m; val t = System.currentTimeMillis(); val x = plc(v16(o, .93f), q, n, rv); cmp("${m.title}: было %.3f".format(x.average()), x, plc(v17(.93f), q, n, rv), t) } } } }
+ for (c in a[4].split(",").map { it.toInt() }) for (rich in a[2].split(",").map { it.toInt() }) { COPIES = c; RICH = rich; val me = v17(1.0f, o); println("запас $c, лишнего $rich, 0.17.0: " + eval(me, q, n, rv)); val x = plc(me, q, n, rv); for (bt in listOf(1.0f, .75f)) { val t = System.currentTimeMillis(); cmp("0.18.0, покупка $bt", x, plc(v18(bt), q, n, rv), t); println("   " + eval(v18(bt), q, n, rv)); System.out.flush() } } } }

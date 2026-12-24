@@ -16,6 +16,8 @@ class Hand {
         /** Закрытая карточка «Таинственного магазина»: кто под ней, видно только после покупки. Стоит всегда 3. */
         const val MYSTERY = -2
         private val SPEAR = S12.index.getValue("spear_goblin")
+        /** Копий каждого войска в общем запасе магазина. По справочнику 8, по 561 магазину с записей — около 11. */
+        const val COPIES = 10
         fun refund(id: Int, star: Int): Int = COST[id] * (1 shl (star - 1)) - 1 + if (id == SPEAR) star else 0
     }
 
@@ -34,6 +36,8 @@ class Hand {
     /** Осталось слияний с добавочной каплей — награда за 20 слияний. */
     var perMerge = 0
     var income = 0; var extraCap = 0
+    /** Общий на всех игроков запас: сколько копий войска ещё в магазине. Null — не ограничен (на телефоне бот его не видит). */
+    @JvmField var pool: IntArray? = null
     /** Модификатор катки. [first] — в этом раунде ещё ничего не купили, [sold] — сколько продано для «Умной сделки». */
     @JvmField var mod = Mod.NONE; @JvmField var first = true; @JvmField var sold = 0
     /** Секунды до конца расстановки. В бою поле не трогаем. */
@@ -56,9 +60,18 @@ class Hand {
     fun remove(i: Int) { n--; id[i] = id[n]; star[i] = star[n]; field[i] = field[n]; stuck[i] = stuck[n] }
 
     fun roll(r: Rng) {
-        val a = r.int(POOL.size); var b = r.int(POOL.size - 1); if (b >= a) b++
-        var c: Int; do { c = r.int(POOL.size) } while (c == a || c == b)
+        val a: Int; var b: Int; var c: Int; val p = pool
+        if (p == null) { a = r.int(POOL.size); b = r.int(POOL.size - 1); if (b >= a) b++; do { c = r.int(POOL.size) } while (c == a || c == b) }
+        else { a = draw(p, r, -1, -1); b = draw(p, r, a, -1); c = draw(p, r, a, b) }
         strict = false; arrow.fill(false); shop[0] = POOL[a]; shop[1] = POOL[b]; shop[2] = if (mod == Mod.MYSTERY_SHOP) MYSTERY else POOL[c]
+    }
+
+    /** Чем больше копий осталось в запасе, тем чаще войско выпадает. */
+    private fun draw(p: IntArray, r: Rng, x: Int, y: Int): Int {
+        var s = 0; for (i in POOL.indices) if (i != x && i != y) s += maxOf(p[POOL[i]], 0)
+        if (s <= 0) { var k: Int; do { k = r.int(POOL.size) } while (k == x || k == y); return k }
+        var q = r.int(s); for (i in POOL.indices) if (i != x && i != y) { q -= maxOf(p[POOL[i]], 0); if (q < 0) return i }
+        return 0
     }
 
     /** Сколько эликсира попросят за карточку [i]. */
@@ -84,7 +97,7 @@ class Hand {
 
     /** Покупка с цепочкой слияний и новым магазином. */
     fun buy(i: Int, r: Rng) {
-        val c = cost(i); val u = if (shop[i] == MYSTERY) POOL[r.int(POOL.size)] else shop[i]; elixir -= c; buys++
+        val c = cost(i); val u = if (shop[i] == MYSTERY) POOL[r.int(POOL.size)] else shop[i]; elixir -= c; buys++; pool?.let { it[u]-- }
         val toField = !battle && onField() < cap
         add(u, if (first && mod == Mod.FIRST_CHOICE) 2 else 1, toField); first = false; join(n - 1); roll(r)
     }
@@ -108,7 +121,7 @@ class Hand {
     /** Купленное в бою сливается с полем, когда начинается расстановка. */
     fun settle() { var i = 0; while (i < n) { val before = n; join(i); if (n == before) i++ else i = 0 } }
 
-    fun sell(i: Int) { elixir += refund(id[i], star[i]); sold++; remove(i) }
+    fun sell(i: Int) { elixir += refund(id[i], star[i]); sold++; pool?.let { it[id[i]] += 1 shl (star[i] - 1) }; remove(i) }
 
     fun startRound(rd: Int, secs: Float) {
         round = rd; bonus = 0; battle = false; left = secs

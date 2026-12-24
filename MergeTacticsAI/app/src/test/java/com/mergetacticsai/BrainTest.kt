@@ -161,4 +161,19 @@ class BrainTest {
         h.shop.fill(-1)
         assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
     }
+
+    /** Запас магазина конечный: чего не осталось, то не выпадает, а проданное возвращается. */
+    @Test fun shopPoolIsShared() {
+        val r = com.mergetacticsai.map.Rng(3); val pool = IntArray(S12.troops.size) { 0 }; for (i in Hand.POOL.take(4)) pool[i] = 5
+        val h = Hand().apply { this.pool = pool; elixir = 50; cap = 6; round = 5; left = 30f }
+        repeat(50) { h.roll(r); assertTrue(h.shop.all { pool[it] > 0 }); assertEquals(3, h.shop.toSet().size) }
+        val u = h.shop[0]; h.buy(0, r); assertEquals(4, pool[u]); h.sell(0); assertEquals(5, pool[u])
+    }
+
+    /** Одиночная карточка: нужнее копия войска, которое уже 2★ на поле, а не случайное дешёвое войско. */
+    @Test fun looksForCopiesOfTwoStars() {
+        val h = Hand().apply { round = 5; cap = 6; left = 25f; elixir = 12; for (i in listOf("mega_knight", "giant", "pekka", "knight", "bomber", "archer")) add(ix(i), 2, true) }
+        h.strict = true; h.shop[0] = ix("goblins"); h.shop[1] = ix("mega_knight"); h.shop[2] = ix("royal_ghost")
+        assertEquals(Turn(Turn.Kind.BUY, 1), Brain().decide(h))
+    }
 }
