@@ -12,14 +12,18 @@ class Seat(val pl: Pl, seed: Long) { var foe: Team? = null; var sb: Battle? = nu
  fun few(t0: Team): Team { val e0 = foe ?: return t0; if (NOISE < 0f) return t0; if (t0.size == 0) return t0; if (sb == null) sb = Battle(r.next()); val e = if (RBST > 0f) { listOf(e0) + List(5) { blur(e0, RBST) } } else listOf(e0); var b = t0; var s = rch(b, e, 40); val s0 = s; repeat(60) { val t = b.copy(); val i = r.int(t.size); val to = r.int(20); if (to !in t.cell) { t.cell[i] = to; if ((0 until t.size).count { t.cell[it] != t0.cell[it] } <= MV) { val q = rch(t, e, 24); if (q > s + .05f) { val z = rch(t, e, 60); if (z > s + .03f) { b = t; s = z } } } } }; return if (s > s0 + .06f) b else t0 }
  fun ch(a: Team, e: Team, n: Int): Float { var x = 0f; repeat(n) { x += sb!!.fight(a, e, ru2.random(r)) }; return x / n }
  /** Расстановка и состав против соперника, каким его видели в прошлый раз. */
- fun tuned(t0: Team): Team { if (pl.scout == 4) return few(t0); val e = foe ?: return t0; if (t0.size == 0) return t0; if (sb == null) sb = Battle(r.next()); var b = t0; var s = ch(b, e, 40); if (pl.scout and 1 == 1) repeat(60) { val t = b.copy(); val i = r.int(t.size); val to = r.int(20); if (to !in t.cell) { t.cell[i] = to; val q = ch(t, e, 24); if (q > s + .05f) { val z = ch(t, e, 60); if (z > s + .03f) { b = t; s = z } } } }
+ /** Кого выставить против увиденного: меняем бойцов на скамеечных, если симулятор за это. */
+ fun swaps(t0: Team): Team { val e0 = foe ?: return t0; if (t0.size == 0) return t0; if (sb == null) sb = Battle(r.next()); val e = listOf(e0) + List(5) { blur(e0, RBST) }; var b = t0; var s = rch(b, e, 60); val used = BooleanArray(h.n)
+  repeat(3) { var bt: Team? = null; var bs = s; var bk = -1; for (k in 0 until h.n) if (!h.field[k] && !h.stuck[k] && !used[k]) for (i in 0 until b.size) { val a0 = Power.unit[h.id[k] * 4 + h.star[k] - 1]; val o = Power.unit[b.unit[i] * 4 + b.star[i] - 1]; if (a0 < o - SWD) continue; val t = b.copy(); t.unit[i] = h.id[k]; t.star[i] = h.star[k]; val q = rch(t, e, 24); if (q > bs + .06f) { val z = rch(t, e, 80); if (z > bs + .05f) { bt = t; bs = z; bk = k } } }; if (bt == null) return b; used[bk] = true; b = bt!!; s = bs }; return b }
+ fun tuned(t0: Team): Team { if (pl.scout == 4) return few(t0); if (pl.scout == 5) return few(swaps(t0)); val e = foe ?: return t0; if (t0.size == 0) return t0; if (sb == null) sb = Battle(r.next()); var b = t0; var s = ch(b, e, 40); if (pl.scout and 1 == 1) repeat(60) { val t = b.copy(); val i = r.int(t.size); val to = r.int(20); if (to !in t.cell) { t.cell[i] = to; val q = ch(t, e, 24); if (q > s + .05f) { val z = ch(t, e, 60); if (z > s + .03f) { b = t; s = z } } } }
   if (pl.scout and 2 == 2) { for (k in 0 until h.n) if (!h.field[k] && h.star[k] >= 2) for (i in 0 until b.size) { val t = b.copy(); if (Power.unit[h.id[k] * 4 + h.star[k] - 1] < Power.unit[t.unit[i] * 4 + t.star[i] - 1] - 1f) continue; t.unit[i] = h.id[k]; t.star[i] = h.star[k]; val q = ch(t, e, 24); if (q > s + .1f) { val z = ch(t, e, 60); if (z > s + .06f) { b = t; s = z } } } }; return b } val h = Hand(); val b = Brain(pl.p); val dec: (Hand) -> Turn = pl.mk?.invoke() ?: b::decide; val r = Rng(seed); var place = 0; val mr = IntArray(13); val st = IntArray(13); val un = IntArray(13); var left = 0; var rounds = 0; var wins = 0; var fights = 0
- fun act(): Boolean { val m = dec(h); val s = pl.speed
-  when (m.kind) { Turn.Kind.BUY -> { if (!h.canBuy(m.a)) return false; h.buy(m.a, r); h.left -= .9f * s; fresh = true; return true }
-   Turn.Kind.SELL -> { h.sell(m.a); h.left -= (if (fresh) .25f else .6f) * s; fresh = false }
+ var again = false
+ fun act(): Boolean { val m = dec(h); val s = pl.speed; var ag = false
+  when (m.kind) { Turn.Kind.BUY -> { if (!h.canBuy(m.a)) return false; h.buy(m.a, r); h.left -= .93f * s; fresh = true; again = false; return true }
+   Turn.Kind.SELL -> { h.sell(m.a); h.left -= (if (again) .25f else if (fresh) FS else .65f) * s; fresh = false; ag = true }
    Turn.Kind.PUT -> { h.field[m.a] = true; h.left -= (if (fresh) PF else .6f) * s; fresh = false }
    Turn.Kind.SWAP -> { h.field[m.a] = true; h.field[m.b] = false; h.elixir += Hand.refund(h.id[m.b], h.star[m.b]); h.remove(m.b); h.left -= 1.0f * s }
-   else -> return false }; return true }
+   else -> return false }; again = ag; return true }
  var fresh = false
  fun turn() { var g = 0; while (h.left > 0f && g++ < 200) { if (!act()) { h.left -= .5f; if (h.left > pl.tail) h.left = pl.tail } }; mr[h.round] = h.merges; var c = 0; var q = 0; for (i in 0 until h.n) if (h.field[i]) { c++; q += h.star[i] }; st[h.round] = q; un[h.round] = c; left += h.elixir; rounds++ }
  fun fight() { h.battle = true; h.left = 17f; var g = 0; while (h.left > 0f && g++ < 60) if (!act()) break; h.battle = false }
@@ -30,7 +34,7 @@ var LOG: ArrayList<Team>? = null
 val CO = intArrayOf(0, 4, 1, 3, 2); val CE = intArrayOf(2, 1, 3, 0, 4); val LE = intArrayOf(0, 1, 2, 3, 4); val MI = intArrayOf(1, 3, 2, 0, 4)
 /** Порядок колонок для ближнего боя и для стрелков. */
 val FORMS = arrayOf(CO, CE, MI, LE, CE, MI, CO, LE, CE); val FORMR = arrayOf(CO, CE, MI, LE, CO, CO, CE, CO, LE); val RB = intArrayOf(3, 2, 1, 0); val RF = intArrayOf(0, 1, 2, 3)
-var EXACT = false; var PEEK = 0f; var RBST = 0f; var MV = 99; var NOISE = 0f; var PF = .6f
+var FS = .65f; var RICH = 0; var SWD = 1.5f; var EXACT = false; var PEEK = 0f; var RBST = 0f; var MV = 99; var NOISE = 0f; var PF = .6f
 val FIGHTS = AtomicLong(); val GAMES = AtomicLong()
 /** Одна катка. seats[0] — испытуемый. Одинаковое seed — те же соперники, пары и правила боя. */
 fun play(seed: Long, pls: List<Pl>): List<Seat> { val g = Rng(seed * 77 + 5); val bt = Battle(seed); val ru = Rules(); val gen = Rng(seed + 9)
@@ -39,8 +43,8 @@ fun play(seed: Long, pls: List<Pl>): List<Seat> { val g = Rng(seed * 77 + 5); va
  val rul = List(12) { Rules().random(gen) }; if (WIDE > 0f) { val kh = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; val kd = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; for (q in rul) for (i in kh.indices) { q.hp[i] *= kh[i]; q.dmg[i] *= kd[i] } }
  for (rd in 1..12) { val al = s.filter { it.h.hp > 0 }; if (al.size < 2) break
   val o = al.toMutableList(); for (i in o.indices.reversed()) { val j = g.int(i + 1); val x = o[i]; o[i] = o[j]; o[j] = x }
-  for (p in al) { p.h.startRound(rd, LENS[rd - 1]); if (rd > 1) p.h.elixir++; if (p.pl.scout == 4 && rd > 1) p.h.left -= PEEK; p.turn() }
-  for (i in o.indices) { val v = if (i % 2 == 0) (if (i + 1 < o.size) o[i + 1] else o[0]) else o[i - 1]; o[i].foe = if (EXACT || o[i].pl.scout == 4) o[i].blur(v.team()) else seen[o[i] to v] }; val tm = al.associateWith { if (it.pl.scout > 0) it.tuned(it.team()) else it.team() }; val lost = HashMap<Seat, Int>()
+  for (p in al) { p.h.startRound(rd, LENS[rd - 1]); if (rd > 1) p.h.elixir += 1 + RICH; if (p.pl.scout >= 4 && rd > 1) p.h.left -= PEEK; p.turn() }
+  for (i in o.indices) { val v = if (i % 2 == 0) (if (i + 1 < o.size) o[i + 1] else o[0]) else o[i - 1]; o[i].foe = if (EXACT || o[i].pl.scout >= 4) o[i].blur(v.team()) else seen[o[i] to v] }; val tm = al.associateWith { if (it.pl.scout > 0) it.tuned(it.team()) else it.team() }; val lost = HashMap<Seat, Int>()
   fun duel(a: Seat, b: Seat, both: Boolean) { val x = bt.fight(tm[a]!!, tm[b]!!, rul[rd - 1]); FIGHTS.incrementAndGet(); seen[a to b] = tm[b]!!; seen[b to a] = tm[a]!!; a.fights++; if (both) b.fights++; if (x < .5f) { lost[a] = 1 + bt.survivors(1); if (both) b.wins++ } else if (x > .5f) { a.wins++; if (both) lost[b] = 1 + bt.survivors(0) } }
   for (i in 0 until o.size - 1 step 2) duel(o[i], o[i + 1], true); if (o.size % 2 == 1) duel(o.last(), o[0], false)
   val before = al.size; for ((p, d) in lost) p.h.hp -= d; val dead = al.filter { it.h.hp <= 0 }.sortedBy { it.h.hp }; dead.forEachIndexed { i, p -> p.place = before - i }

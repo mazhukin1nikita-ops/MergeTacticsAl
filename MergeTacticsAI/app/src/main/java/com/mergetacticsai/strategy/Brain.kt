@@ -141,7 +141,11 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
             }
             if (b >= 0) return Turn(Turn.Kind.BUY, b)
         }
-        if (!spin) return Turn(Turn.Kind.WAIT)
+        if (!spin) {
+            // Круг окончен, а место на поле пустое и поставить некого: купленная карточка сама встанет на поле.
+            if (room && h.left > .5f) { var b = -1; for (i in 0..2) if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir && (b < 0 || Power.unit[h.shop[i] * 4] > Power.unit[h.shop[b] * 4])) b = i; if (b >= 0) return Turn(Turn.Kind.BUY, b) }
+            return Turn(Turn.Kind.WAIT)
+        }
         // Нет места или денег: продаём то, что дешевле всего обойдётся составу.
         var min = 9; for (i in 0..2) if (h.shop[i] >= 0) min = minOf(min, Hand.COST[h.shop[i]])
         var b = -1; var br = Float.MAX_VALUE; var two = 0; var g1 = 0; var g2 = 0
@@ -172,7 +176,15 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         return b
     }
 
-    private fun sellable(h: Hand, k: Int) = !h.stuck[k] && !(h.battle && h.field[k])
+    /** Какое войско со скамейки составу нужно меньше всех: его место понадобилось для награды. -1 — продавать некого. */
+    fun spare(h: Hand): Int {
+        losses(h, best(h)); var b = -1
+        for (k in 0 until h.n) if (!h.field[k] && !h.stuck[k] && (b < 0 || loss[k] < loss[b])) b = k
+        return b
+    }
+
+    /** 3★ в последние десять секунд не продаём: на прокрутку вырученного уже нет времени (в симуляторе это ничего не стоит: +0,002 ± 0,010). */
+    private fun sellable(h: Hand, k: Int) = !h.stuck[k] && !(h.battle && h.field[k]) && !(h.star[k] >= 3 && !h.battle && h.left < 10f)
 
     /** Выставить лучший состав: на свободное место или вместо того, кто в него не вошёл. */
     private fun lineUp(h: Hand, mask: Int, room: Boolean, spin: Boolean): Turn? {

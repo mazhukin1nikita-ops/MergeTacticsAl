@@ -170,6 +170,17 @@ object ScreenState {
         return out
     }
 
+    /** Полоски войск на скамейке: слот → центр и верх полоски в пикселях эталона 1080x2400. */
+    fun benchBoxes(bmp: Bitmap): Map<Int, Pair<Float, Float>> {
+        val out = HashMap<Int, Pair<Float, Float>>()
+        for (q in bars(bmp, 1735f, 1850f)) {
+            val c = (q.x0 + q.x1) / 2f / bmp.width - 0.018f
+            val i = (0 until 5).minByOrNull { abs(ScreenRegions.benchX[it] - c) }!!
+            if (abs(ScreenRegions.benchX[i] - c) < 0.06f) out[i] = (q.x0 + q.x1) / 2f * 1080f / bmp.width to (q.y0 + q.y1) / 2f * 2400f / bmp.height
+        }
+        return out
+    }
+
     /** В каких слотах скамейки стоит войско: над каждым в расстановке висит синяя полоска здоровья. */
     fun benchBars(bmp: Bitmap): BooleanArray {
         val out = BooleanArray(5)

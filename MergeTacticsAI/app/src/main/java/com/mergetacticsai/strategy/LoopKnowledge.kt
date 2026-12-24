@@ -14,6 +14,8 @@ class LoopKnowledge(
     val placeSel: Set<String> = emptySet(),
     /** Сильные составы сезона, найденные на симуляторе: бот берёт их, если игрок сам ничего не выбрал. */
     val meta: List<MetaTeam> = emptyList(),
+    /** Узнаёт войска по фигуркам на поле и скамейке. null — файла нет, бот работает по памяти и окнам войск. */
+    val eyes: com.mergetacticsai.vision.UnitEyes? = null,
 ) {
     companion object {
         val EMPTY = LoopKnowledge(emptyMap(), TroopPolicy(emptySet(), emptySet(), false), KnownCards(), emptyList())

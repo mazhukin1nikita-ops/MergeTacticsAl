@@ -43,7 +43,8 @@ class FoeBook {
         /** Кто есть кто: [now] — войска соперника без имён (клетка и звёзды), [old] — его состав с прошлой встречи. Сначала по клетке, потом по звёздам. */
         fun match(old: List<FightUnit>, now: List<FightUnit>): List<FightUnit> {
             val rest = old.filter { it.id != "?" }.toMutableList(); val out = now.toMutableList()
-            for (i in out.indices) rest.firstOrNull { it.cell == out[i].cell && it.stars <= out[i].stars }?.let { out[i] = out[i].copy(id = it.id); rest -= it }
+            for (u in now) if (u.id != "?") rest.firstOrNull { it.id == u.id }?.let { rest -= it }
+            for (i in out.indices) if (out[i].id == "?") rest.firstOrNull { it.cell == out[i].cell && it.stars <= out[i].stars }?.let { out[i] = out[i].copy(id = it.id); rest -= it }
             for (i in out.indices.sortedByDescending { out[it].stars }) if (out[i].id == "?") rest.filter { it.stars <= out[i].stars }.maxByOrNull { it.stars }?.let { out[i] = out[i].copy(id = it.id); rest -= it }
             return out
         }

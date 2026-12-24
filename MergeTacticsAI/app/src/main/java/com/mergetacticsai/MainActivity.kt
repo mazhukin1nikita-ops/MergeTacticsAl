@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
         runCatching { com.mergetacticsai.strategy.MetaAdvisor.parse(assets.open("meta_s12.json").bufferedReader().use { it.readText() }) }
             .getOrElse { Logger.log("Составы сезона не прочитаны: ${it.message}"); emptyList() }
     }
+    private val eyes by lazy { runCatching { com.mergetacticsai.vision.UnitEyes.parse(assets.open("unit_eyes.json").bufferedReader().use { it.readText() }) }
+        .onFailure { Logger.log("Глаза не загрузились: ${it.message}. Войска узнаю по памяти и окнам") }.getOrNull() }
     private val matcher by lazy { runCatching { CardMatcher.parse(assets.open("card_refs.json").bufferedReader().use { it.readText() }) }.getOrNull() }
     private var known by mutableStateOf(KnownCards())
     private var pendingList by mutableStateOf(emptyList<Pair<Long, Bitmap>>())
@@ -284,7 +286,7 @@ class MainActivity : ComponentActivity() {
         plan = mapCtl.buildLayout.filterValues { placeSel.isEmpty() || it.troopId in placeSel },
     )
 
-    private fun knowledge() = LoopKnowledge(troopById, TroopPolicy(enabledSel, traitSel, strictTraits), known, traits, matcher, placeSel, metaTeams)
+    private fun knowledge() = LoopKnowledge(troopById, TroopPolicy(enabledSel, traitSel, strictTraits), known, traits, matcher, placeSel, metaTeams, eyes)
 
     private fun refreshPending() {
         pendingList = pendingCards.list().mapNotNull { (sig, f) -> BitmapFactory.decodeFile(f.path)?.let { sig to it } }

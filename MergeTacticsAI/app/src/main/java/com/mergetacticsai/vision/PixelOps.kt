@@ -3,6 +3,7 @@ package com.mergetacticsai.vision
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.mergetacticsai.ai.Point
+import kotlin.math.abs
 
 /** Локальное распознавание по цвету. Пороги подобраны по скриншотам 1080x2400 и работают в долях экрана. */
 object PixelOps {
@@ -77,6 +78,43 @@ object PixelOps {
         }
         return null
     }
+
+    /**
+     * Шары с вопросом: награда, которой не хватило места на скамейке, ждёт на поле, пока её не тронут. Цвет — ступень награды:
+     * голубой, оранжевый, фиолетовый. Ищем круг одного цвета диаметром 60 точек (при ширине 540), вокруг которого этого цвета нет, —
+     * поэтому стоящие вплотную войска и второй шар не мешают. На восьми записях найдены все, ложных дольше одного кадра нет.
+     */
+    fun findSpheres(bmp: Bitmap): List<Point> {
+        val k = bmp.width / 540f; val x0 = (40 * k).toInt(); val y0 = (440 * k).toInt(); val w = (470 * k).toInt(); val h = (500 * k).toInt().coerceAtMost(bmp.height - y0)
+        val px = IntArray(w * h); bmp.getPixels(px, 0, w, x0, y0, w, h)
+        val gw = 157; val gh = 166; val st = 3 * k
+        val col = ByteArray(gw * gh) { i ->
+            val x = ((i % gw) * st).toInt(); val y = ((i / gw) * st).toInt()
+            if (x >= w || y >= h) 0 else {
+                val c = px[y * w + x]; val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+                (if (r - g > 28 && b - g > 38 && b >= r - 25) 1 else if (r - g > 8 && r - b > 75 && g - b > 25) 2 else if (b - r > 70 && g - r > 55 && b - g < 75) 3 else 0).toByte()
+            }
+        }
+        val out = ArrayList<Point>(); val best = ArrayList<Float>()
+        for (cy in 9 until gh - 9) for (cx in 9 until gw - 9) {
+            val c = col[cy * gw + cx].toInt()
+            // Центр закрывает знак вопроса того же цвета, поэтому пустой центр — точно не шар.
+            if (c == 0 || SPHERE_PROBE.any { (dx, dy) -> col[(cy + dy) * gw + cx + dx].toInt() != c }) continue
+            var n = 0; var all = 0; var rim = 0; var ring = 0
+            for (dy in -12..12) for (dx in -12..12) {
+                val d = dx * dx + dy * dy
+                if (d <= 81) { all++; if (col[(cy + dy).coerceIn(0, gh - 1) * gw + (cx + dx).coerceIn(0, gw - 1)].toInt() == c) n++ }
+                else if (d in 128..161) { ring++; if (cy + dy in 0 until gh && cx + dx in 0 until gw && col[(cy + dy) * gw + cx + dx].toInt() == c) rim++ }
+            }
+            val q = n.toFloat() / all - 0.6f * rim / ring
+            if (n < all * 0.9f || rim > ring * 0.2f) continue
+            val x = cx * 3f; val y = cy * 3f
+            val near = out.indices.firstOrNull { abs(out[it].x - x) < 34 && abs(out[it].y - y) < 34 }
+            if (near == null) { out += Point(x, y); best += q } else if (q > best[near]) { out[near] = Point(x, y); best[near] = q }
+        }
+        return out.map { Point((it.x + 40f) / 540f, (it.y + 440f) / (bmp.height / k)) }
+    }
+    private val SPHERE_PROBE = listOf(-7 to 0, 7 to 0, 0 to -7, 0 to 7)
 
     /**
      * Жёлто-зелёная сфера с эликсиром: падает на поле в начале расстановки и лежит, пока её не тронут, — часто вплотную к войску.
