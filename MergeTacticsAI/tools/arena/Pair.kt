@@ -6,4 +6,4 @@ fun cmp(t: String, x: IntArray, y: IntArray, t0: Long) { val n = x.size; val d =
 
 
 fun ed(p: BrainParams, vararg c: Pair<Int, Float>) = BrainParams.of(p.toArray().also { x -> for ((i, v) in c) x[i] = v })
-fun pl9(p: BrainParams, i3: Int, i2: Int, bt: Float, nm: String = "", es: Float = 99f) = Pl(p, 1.1f, 0, nm, { val b = Brain(p); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b.keepBest = true; b.iron3 = i3; b.iron2 = i2; b.ease = es; b::decide }, cash = 3f, ahead = true, buyT = bt).also { it.kb = true; it.i3 = i3; it.i2 = i2; it.es = es }
+fun pl9(p: BrainParams, i3: Int, i2: Int, bt: Float, nm: String = "", es: Float = 99f, cs: Float = 3f) = Pl(p, 1.1f, 0, nm, { val b = Brain(p); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b.keepBest = true; b.iron3 = i3; b.iron2 = i2; b.ease = es; b::decide }, cash = cs, ahead = true, buyT = bt).also { it.kb = true; it.i3 = i3; it.i2 = i2; it.es = es }

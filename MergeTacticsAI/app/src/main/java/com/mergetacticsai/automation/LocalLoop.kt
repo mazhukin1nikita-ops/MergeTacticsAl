@@ -222,7 +222,7 @@ class LocalLoop(
 
     /** Сколько прошло между двумя последними нажатиями на карточки: только близкие нажатия что-то говорят о пределе телефона. */
     private var buyGap = 0f
-    private fun tapped() { val t = System.currentTimeMillis(); buyGap = (t - lastBuyTapAt).toFloat().coerceAtMost(5000f); lastBuyTapAt = t }
+    private fun tapped() { purse.reset(); val t = System.currentTimeMillis(); buyGap = (t - lastBuyTapAt).toFloat().coerceAtMost(5000f); lastBuyTapAt = t }
     // Между «можно» и самим нажатием проходит ещё 0,1–0,2 с на чтение экрана. Раньше засчитывались только нажатия впритык, и пауза застряла на 0,78 с.
     private fun onTime() { if (buyGap < earlyMs + 260f) earlyMs = (earlyMs - 4f).coerceAtLeast(400f) }
     private fun tooEarly() {
@@ -552,6 +552,10 @@ class LocalLoop(
     private val movedTo = mutableSetOf<Int>()
     /** Клетки, на которые только что поставили войско: полоска появляется не сразу, и второе войско бот ставил туда же, выбивая первое. */
     private val placedAt = HashMap<Int, Long>()
+    private val placedFrom = HashMap<Int, Int>()
+    private val purse = com.mergetacticsai.strategy.Purse()
+    /** Для какой покупки уже продали войско на лету: одна покупка — одна такая продажа. */
+    private var quickSoldFor = 0L
     private fun justPlaced(ix: Int) = placedAt[ix]?.let { System.currentTimeMillis() - it < 1500 } == true
     /** Куда поставить войска против известного соперника: клетка → клетка. Считается один раз за раунд. */
     private var against: MutableMap<Int, Int>? = null
@@ -896,7 +900,8 @@ class LocalLoop(
         }
         // Имя, которое бот уже знает, меняем с третьего кадра: войско в прыжке или под вспышкой на миг похоже на другое.
         // Подтверждённое — только с девятого и не раньше чем через секунду: Босс-бандитка в замахе похожа на Лучницу, и бот на записи 0.17.0 продал её 2★ как Лучницу.
-        fun firm(r: Int) = votes[r]?.let { if (agreed[r] == nameOf(r) && agreed[r] != null) it.n >= 9 && now - it.from > 1000 else it.n >= 3 } == true
+        // Войско 3★ и выше дороже ошибки: чужое имя ему даём только через четыре секунды — в эмуляторе П.Е.К.К.А. 4★ за спиной соседа стала «Валькирией» и была продана.
+        fun firm(r: Int) = votes[r]?.let { if (nameOf(r) != null && (if (r >= 100) benchMem[r - 100] else board[r]?.stars ?: 0) >= 3) it.n >= 30 && now - it.from > 4000 else if (agreed[r] == nameOf(r) && agreed[r] != null) it.n >= 9 && now - it.from > 1000 else it.n >= 3 } == true
         val fixes = ArrayList<String>()
         fun name(id: String?) = id?.let { k.troops[it]?.name ?: it } ?: "?"
         for (b in com.mergetacticsai.vision.BitmapBars.field(bmp)) {
@@ -1036,7 +1041,8 @@ class LocalLoop(
         val left = ScreenState.timeLeft(bmp) * phaseSecs(roundNo)
         if ((if (newBrain()) left - 1.8f < brain.p.tail + 3f else roundNo !in 2..5 || mergesDone >= SpinPlanner.MERGE_GOAL || left < 8.5f) || sellFails > 0 || now - (recentBuy?.at ?: 0L) > 700) return
         if (newBrain()) {
-            val e = DigitReader.elixir(bmp) ?: return
+            if (quickSoldFor == lastBuyTapAt) return
+            val e = purse.see(DigitReader.elixir(bmp) ?: return, now)
             // Пусто — продаём готовое 2★. Полно, а скамейка занята — освобождаем слот, пока вылетают карточки: купить сейчас всё равно нельзя.
             if (e in 3..5) return
             val st = ScreenState.benchStars(bmp)
@@ -1048,6 +1054,7 @@ class LocalLoop(
             val r = handRef[i]; if (r < 0 || unsure(r)) return
             val why = if (e <= 2) "эликсир на прокрутку" else "место под следующую карточку"
             if (if (r >= 100) held[r - 100] == null else r !in board) return
+            quickSoldFor = lastBuyTapAt; purse.sold(e, Hand.refund(hand.id[i], hand.star[i]), now)
             if (r >= 100) sellBench(r - 100, why, k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h)
             return
         }
@@ -1091,7 +1098,7 @@ class LocalLoop(
     private suspend fun battleStep(bmp: Bitmap) {
         if (!perms().canControlGame || roundNo == 0 || battleFails >= 3) return
         val now = System.currentTimeMillis()
-        val e = DigitReader.elixir(bmp)
+        val e = DigitReader.elixir(bmp)?.let { purse.see(it, now) }
         val ready = ScreenState.shopReady(bmp)
         val sigs = LongArray(3) { PixelOps.cardSignature(bmp, it) }
         val ids = if (newBrain() && ready) shopIds(bmp, knowledge()) else null
@@ -1170,6 +1177,7 @@ class LocalLoop(
             }
             is SpinAction.Sell -> if (act { GestureController.drag(ScreenRegions.benchX[move.slot] * w, ScreenRegions.BENCH_Y * h, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, if (battleFails > 0) 300 else FAST_DRAG) }) {
                 log("Во время боя продаю «${held[move.slot]?.troopId?.let { k.troops[it]?.name } ?: "войско"}» (слот ${move.slot + 1}): ${move.reason}")
+                held[move.slot]?.troopId?.let { s12(it) }?.let { purse.sold(e, Hand.refund(it, benchMem[move.slot].coerceIn(1, 4)), now) }
                 battleAct = BattleAct(null, move.slot, System.currentTimeMillis())
             }
             else -> return
@@ -1766,7 +1774,7 @@ class LocalLoop(
                 if (hs != null && held.none { it?.sig != null && close(it.sig, hs) }) ownedSigs.removeAll { close(it.first, hs) }
             }
             else if (now - p.at > 900) {
-                journal?.outcome(p.jid, false, "слот не опустел за 0,9 с — продажа не подтверждена"); sellFails++; pendingSell = null; check.act("продать со скамейки", p.slot, false)
+                journal?.outcome(p.jid, false, "слот не опустел за 0,9 с — продажа не подтверждена"); sellFails++; purse.reset(); pendingSell = null; check.act("продать со скамейки", p.slot, false)
                 // Незнакомец не продаётся со второго раза — это чучело.
                 if (++slotSellFails[p.slot] >= 2 && held[p.slot]?.troopId == null) { fixedSlots += p.slot; sellFails = 0; log("Слот ${p.slot + 1} не продаётся — похоже, чучело. Больше не трогаю") }
             }
@@ -1781,7 +1789,7 @@ class LocalLoop(
                 check.act("продать с поля", p.cell, true); log("Продано с поля: «${p.name}»")
             } else if (now - p.at > 1100) {
                 val n = (fieldSellFails[p.cell] ?: 0) + 1
-                fieldSellFails[p.cell] = n; pendingFieldSell = null; check.act("продать с поля", p.cell, false)
+                fieldSellFails[p.cell] = n; purse.reset(); pendingFieldSell = null; check.act("продать с поля", p.cell, false)
                 journal?.outcome(p.jid, false, "войско осталось на клетке")
                 log("«${p.name}» с поля не продалось (попытка $n из 3)")
                 if (n >= 2 && board[p.cell] == null) { fixed += p.cell; log("Не продаётся — похоже, чучело. Больше не трогаю") }
@@ -2110,7 +2118,9 @@ class LocalLoop(
 
     /** Переносит увиденное на экране в [hand]. */
     private fun fillHand(occ: List<Boolean>, bench: BooleanArray, stars: (Int) -> Int, shop: List<String?>, elixir: Int, full: Boolean, left: Float, battle: Boolean, build: Build, k: LoopKnowledge, arrows: List<Boolean> = NO_ARROWS) {
-        val h = hand; h.n = 0
+        val h = hand; h.n = 0; val t = System.currentTimeMillis()
+        // Поле было полным, и войско отскочило обратно на скамейку: на клетке его нет. На записи 0.19.0 Золотой рыцарь был «и там и там», и ради второго бот продал Лучницу.
+        if (!battle) for (ix in placedAt.keys.toList()) if (!occ[ix] && t - placedAt.getValue(ix) > 250) placedFrom[ix]?.let { sl -> if (bench[sl] && ix in board && held[sl]?.troopId == board[ix]?.troopId) { placedAt.remove(ix); board.remove(ix) } }
         for (ix in occ.indices) if (occ[ix] || (ix in board && (battle || justPlaced(ix)))) {
             if (ix in dummyCells) continue
             val u = board[ix]; if (h.n >= Hand.MAX) break
@@ -2129,7 +2139,9 @@ class LocalLoop(
         // На записи 0.13.0 игра показала стрелку у всех 59 настоящих пар, а 11 «пар» без стрелки оказались ошибкой бота.
         h.strict = true
         val on = h.onField()
-        h.cap = if (battle) on else if (full) on else maxOf(on + 1, FoeBook.cap(roundNo))
+        // Счётчик на экране тоже отстаёт: войско уже стоит, а место «ещё есть».
+        val filled = on >= FoeBook.cap(roundNo) && placedAt.values.any { t - it < 1200 }
+        h.cap = if (battle || full || filled) on else maxOf(on + 1, FoeBook.cap(roundNo))
         h.elixir = elixir; h.round = roundNo.coerceAtLeast(1); h.left = left; h.battle = battle; h.hp = if (ownHp > 0) ownHp else 10; h.merges = mergesDone
         // Сборка, выбранная игроком, важнее расчёта: её войска цениться будут выше.
         var fav = 0L
@@ -2167,7 +2179,7 @@ class LocalLoop(
     private suspend fun brainStep(bmp: Bitmap, now: Long, k: LoopKnowledge, build: Build, bench: BooleanArray, stars: IntArray, cards: List<ShopCard>, sigs: LongArray, full: Boolean, left: Float, w: Int, h: Int, ids: List<String>?, early: Boolean) {
         val occ = occupiedCells(bmp)
         syncBoard(occ)
-        val elixir = elixirNow(bmp, now)
+        val elixir = elixirNow(bmp, now)?.let { purse.see(it, now) }
         if (elixir != null) lastElixir = elixir
         if (!early) doubt(cards, bench, stars, occ, now)
         val star: (Int) -> Int = { i -> if (stars[i] > 0) stars[i] else benchMem[i].coerceAtLeast(1) }
@@ -2224,7 +2236,7 @@ class LocalLoop(
                 if (!c.affordable || left < 1.2f) return
                 planReason = if (hand.paired(move.a)) "слияние" else "ищу пару"
                 buyCard(move.a, cards, sigs, k, w, h, ids, early) }
-            Turn.Kind.SELL -> { val r = handRef[move.a]; val why = "эликсир сейчас нужнее (вернёт ${Hand.refund(hand.id[move.a], hand.star[move.a])})"
+            Turn.Kind.SELL -> { val r = handRef[move.a]; purse.sold(lastElixir, Hand.refund(hand.id[move.a], hand.star[move.a]), now); val why = "эликсир сейчас нужнее (вернёт ${Hand.refund(hand.id[move.a], hand.star[move.a])})"
                 if (r >= 100) sellBench(r - 100, why, k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h) }
             else -> if (now - lastPlanAt > 10000) { lastPlanAt = now; log(if (spin) "Крутить пока не на что" else "Поле готово к бою") }
         }
@@ -2271,7 +2283,7 @@ class LocalLoop(
         if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
         log("Выставляю «${troop?.let { knowledge().troops[it]?.name } ?: "войско"}» $star★ (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1})")
         pendingPlace = PendingPlace(slot, to, System.currentTimeMillis(), troop?.let { PlacedUnit(it, star) }, soft)
-        movedTo += to; placedAt[to] = System.currentTimeMillis()
+        movedTo += to; placedAt[to] = System.currentTimeMillis(); placedFrom[to] = slot
         delay(Timing.placeDelayMs)
         return true
     }

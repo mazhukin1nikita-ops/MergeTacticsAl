@@ -196,4 +196,12 @@ class BrainTest {
             shop[0] = ix("boss_bandit"); shop[1] = ix("goblins"); shop[2] = ix("mini_pekka") }
         assertEquals(Turn(Turn.Kind.BUY, 0), careful().decide(h))
     }
+
+    /** Цифра эликсира отстаёт от продажи: «2» и рядом «+3». Второе войско продавать нельзя. */
+    @Test fun purseIsAheadOfScreen() {
+        val p = com.mergetacticsai.strategy.Purse()
+        assertEquals(2, p.see(2, 1000)); p.sold(2, 3, 1000)
+        assertEquals(5, p.see(2, 1300)); assertEquals(6, p.see(6, 1400)); assertEquals(2, p.see(2, 2000))
+        p.sold(2, 3, 3000); p.reset(); assertEquals(2, p.see(2, 3100))
+    }
 }
