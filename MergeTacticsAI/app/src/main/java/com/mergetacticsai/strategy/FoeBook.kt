@@ -64,6 +64,8 @@ class FightCheck(seed: Long = 7L) {
     private val battle = Battle(seed)
     private val rng = Rng(seed + 1)
     private val rules = Rules()
+    /** Модификатор катки: «Зелье роста» и «Последний герой» меняют сам бой. */
+    var mod: Mod = Mod.NONE; set(v) { field = v; rules.potion = v == Mod.MONSTER_DRINK; rules.lastHero = v == Mod.LAST_STAND }
 
     /** Доля побед 0..1. */
     fun chance(own: Team, foe: Team, fights: Int = 40): Float {

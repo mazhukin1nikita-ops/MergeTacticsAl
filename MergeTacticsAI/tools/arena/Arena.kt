@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.*
 import java.util.stream.IntStream
 val LENS = floatArrayOf(12f, 19f, 24f, 29f, 34f, 39f, 44f, 44f, 44f, 44f, 44f, 44f)
 /** Игрок: стратегия, скорость рук (1 — бот на телефоне), расстановка: 0 — углы, 1 — центр. */
-class Pl(val p: BrainParams, val speed: Float, val form: Int, val name: String = "", val mk: (() -> (Hand) -> Turn)? = null, val tail: Float = p.tail, val scout: Int = 0, val cash: Float = 0f)
+class Pl(val p: BrainParams, val speed: Float, val form: Int, val name: String = "", val mk: (() -> (Hand) -> Turn)? = null, val tail: Float = p.tail, val scout: Int = 0, val cash: Float = 0f, val ahead: Boolean = false, val buyT: Float = .93f)
 class Seat(val pl: Pl, seed: Long) { var foe: Team? = null; var sb: Battle? = null; val ru2 = Rules()
  /** Что увидел бот за 9 секунд до боя: часть войск соперник ещё поменяет. */
  fun blur(t: Team, nz: Float = NOISE): Team { val o = t.copy(); for (i in 0 until o.size) { if (r.range(0f, 1f) < nz) { if (r.int(2) == 0) o.star[i] = maxOf(1, o.star[i] - 1) else o.unit[i] = Hand.POOL[r.int(Hand.POOL.size)] }; if (r.range(0f, 1f) < nz) { val to = r.int(20); if (to !in o.cell) o.cell[i] = to } }; return o }
@@ -19,7 +19,7 @@ class Seat(val pl: Pl, seed: Long) { var foe: Team? = null; var sb: Battle? = nu
   if (pl.scout and 2 == 2) { for (k in 0 until h.n) if (!h.field[k] && h.star[k] >= 2) for (i in 0 until b.size) { val t = b.copy(); if (Power.unit[h.id[k] * 4 + h.star[k] - 1] < Power.unit[t.unit[i] * 4 + t.star[i] - 1] - 1f) continue; t.unit[i] = h.id[k]; t.star[i] = h.star[k]; val q = ch(t, e, 24); if (q > s + .1f) { val z = ch(t, e, 60); if (z > s + .06f) { b = t; s = z } } } }; return b } val h = Hand(); val b = Brain(pl.p); val dec: (Hand) -> Turn = pl.mk?.invoke() ?: b::decide; val r = Rng(seed); var place = 0; val mr = IntArray(13); val st = IntArray(13); val un = IntArray(13); var left = 0; var rounds = 0; var wins = 0; var fights = 0
  var again = false
  fun act(): Boolean { val m = dec(h); val s = pl.speed; var ag = false
-  when (m.kind) { Turn.Kind.BUY -> { if (!h.canBuy(m.a)) return false; h.buy(m.a, r); h.left -= .93f * s; fresh = true; again = false; if (pl.cash > 0f && !h.battle && h.elixir <= 2 && h.left > b.p.tail + pl.cash) { val k = b.cash(h); if (k >= 0) { h.sell(k); h.left -= .15f * s } }; return true }
+  when (m.kind) { Turn.Kind.BUY -> { if (!h.canBuy(m.a)) return false; h.buy(m.a, r); h.left -= pl.buyT * s; if (pl.ahead) { fresh = false; again = false; if (h.battle || h.left > b.p.tail + pl.cash) { val k = if (h.elixir >= RG) b.ahead(h) else if (h.battle) -1 else if (h.elixir <= 2) b.cash(h) else -1; if (k >= 0) { h.sell(k); h.left -= AH * s; again = true } }; return true }; fresh = true; again = false; if (pl.cash > 0f && !h.battle && h.elixir <= 2 && h.left > b.p.tail + pl.cash) { val k = b.cash(h); if (k >= 0) { h.sell(k); h.left -= .15f * s } }; return true }
    Turn.Kind.SELL -> { h.sell(m.a); h.left -= (if (again) .25f else if (fresh) FS else .65f) * s; fresh = false; ag = true }
    Turn.Kind.PUT -> { h.field[m.a] = true; h.left -= (if (fresh) PF else .6f) * s; fresh = false }
    Turn.Kind.SWAP -> { h.field[m.a] = true; h.field[m.b] = false; h.elixir += Hand.refund(h.id[m.b], h.star[m.b]); h.remove(m.b); h.left -= 1.0f * s }
@@ -34,13 +34,16 @@ var LOG: ArrayList<Team>? = null
 val CO = intArrayOf(0, 4, 1, 3, 2); val CE = intArrayOf(2, 1, 3, 0, 4); val LE = intArrayOf(0, 1, 2, 3, 4); val MI = intArrayOf(1, 3, 2, 0, 4)
 /** Порядок колонок для ближнего боя и для стрелков. */
 val FORMS = arrayOf(CO, CE, MI, LE, CE, MI, CO, LE, CE); val FORMR = arrayOf(CO, CE, MI, LE, CO, CO, CE, CO, LE); val RB = intArrayOf(3, 2, 1, 0); val RF = intArrayOf(0, 1, 2, 3)
+/** Сколько времени отнимает продажа, пока вылетают карточки. */
+var AH = .15f; var RG = 0; var MODX: Mod? = null
+val MODS = arrayOf(Mod.NONE, Mod.SMART_TRADE, Mod.FIRST_FREE, Mod.MYSTERY_SHOP, Mod.TRAIT_GIFT, Mod.MONSTER_DRINK, Mod.LAST_STAND, Mod.FIRST_CHOICE)
 var FS = .65f; var RICH = 0; var SWD = 1.5f; var EXACT = false; var PEEK = 0f; var RBST = 0f; var MV = 99; var NOISE = 0f; var PF = .6f
 val FIGHTS = AtomicLong(); val GAMES = AtomicLong()
 /** Одна катка. seats[0] — испытуемый. Одинаковое seed — те же соперники, пары и правила боя. */
 fun play(seed: Long, pls: List<Pl>): List<Seat> { val g = Rng(seed * 77 + 5); val bt = Battle(seed); val ru = Rules(); val gen = Rng(seed + 9)
- val s = pls.mapIndexed { i, p -> Seat(p, seed * 13 + i * 7919) }; for (q in s) { q.h.roll(q.r); q.h.add(Hand.POOL[g.int(Hand.POOL.size)].let { u -> if (Hand.COST[u] > 2) Hand.POOL.filter { Hand.COST[it] == 2 }[u % 6] else u }, 1, true) }
+ val s = pls.mapIndexed { i, p -> Seat(p, seed * 13 + i * 7919) }; val md = MODX ?: MODS[Rng(seed * 31 + 3).int(MODS.size)]; for (q in s) { q.h.mod = md; q.h.roll(q.r); q.h.add(Hand.POOL[g.int(Hand.POOL.size)].let { u -> if (Hand.COST[u] > 2) Hand.POOL.filter { Hand.COST[it] == 2 }[u % 6] else u }, 1, true) }
  val rich = if (RICH < 0) ((seed * 2654435761L ushr 7) % 8).toInt().let { if (it < 0) it + 8 else it } else RICH; val seen = HashMap<Pair<Seat, Seat>, Team>()
- val rul = List(12) { Rules().random(gen) }; if (WIDE > 0f) { val kh = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; val kd = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; for (q in rul) for (i in kh.indices) { q.hp[i] *= kh[i]; q.dmg[i] *= kd[i] } }
+ val rul = List(12) { Rules().random(gen).also { it.potion = md == Mod.MONSTER_DRINK; it.lastHero = md == Mod.LAST_STAND } }; if (WIDE > 0f) { val kh = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; val kd = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; for (q in rul) for (i in kh.indices) { q.hp[i] *= kh[i]; q.dmg[i] *= kd[i] } }
  for (rd in 1..12) { val al = s.filter { it.h.hp > 0 }; if (al.size < 2) break
   val o = al.toMutableList(); for (i in o.indices.reversed()) { val j = g.int(i + 1); val x = o[i]; o[i] = o[j]; o[j] = x }
   for (p in al) { p.h.startRound(rd, LENS[rd - 1]); if (rd > 1) p.h.elixir += 1 + rich; if (p.pl.scout >= 4 && rd > 1) p.h.left -= PEEK; p.turn() }

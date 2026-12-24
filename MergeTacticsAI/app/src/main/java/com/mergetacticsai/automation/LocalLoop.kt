@@ -111,7 +111,9 @@ class LocalLoop(
     private var mergeCount = 0
     private var mergeRound = -1
     private class Held(val sig: Long?, val cost: Int?, val trait: String?, val troopId: String?, val boughtAt: Long = 0L)
-    private class PendingBuy(val index: Int, val sig: Long, val cost: Int?, val trait: String?, val troopId: String?, val at: Long, val jid: Long = -1L, val arrow: Boolean = false)
+    private class PendingBuy(val index: Int, val sig: Long, val cost: Int?, val trait: String?, val troopId: String?, val at: Long, val jid: Long = -1L, val arrow: Boolean = false,
+        /** Три карточки магазина в момент нажатия. Пока новые вылетают, отпечатки портретов пляшут, а имена читаются верно. */
+        val ids: List<String>? = null, val early: Boolean = false)
     private class PendingPlace(val slot: Int, val cell: Int, val at: Long, val unit: PlacedUnit? = null, val soft: Boolean = false)
     private class PendingSell(val slot: Int, val at: Long, val held: Held?, val jid: Long = -1L)
     /** Лишнее войско уходит с поля на свободный слот скамейки (когда она не полная). */
@@ -180,6 +182,64 @@ class LocalLoop(
     private var blockedCard: Long? = null
     private var lastTried: Long? = null
     private var boughtShop: LongArray? = null
+    private var boughtIds: List<String>? = null
+
+    /**
+     * Через сколько миллисекунд после покупки можно нажимать снова. Имена новых карточек видны уже на первом кадре, а бот ждал, пока
+     * закончится анимация, — до 0,4 с на каждой прокрутке. Предел у телефона свой: нажатие не прошло — ждём дольше, проходят подряд — пробуем раньше.
+     */
+    private var earlyMs = 560f
+    private var lastBuyTapAt = 0L
+    /** Отпечаток спокойной карточки: по нему бот помнит, что купил, даже если нажал во время анимации. */
+    private val calmSig = HashMap<String, Long>()
+    /** Купленное войско ещё летит на скамейку или сливается: на экране его пока нет. */
+    private var flying: PendingBuy? = null
+
+    /** Модификатор катки — по значку справа от магазина. */
+    private var mod = com.mergetacticsai.strategy.Mod.NONE
+    private var modSeen = com.mergetacticsai.strategy.Mod.NONE
+    private var modVotes = 0
+    private var modLookAt = 0L
+    private var modLogged = false
+    /** В этом раунде уже покупали. */
+    private var boughtRound = false
+    /** Особая клетка этого раунда (невидимка или проклятая). */
+    private var tile: Int? = null
+    private var tileVotes = 0
+
+    /** Чучела на скамейке и на поле. Места бойца чучело не занимает: у топ-игроков на записях 6/6 бойцов и чучело впереди. */
+    private val dummyBench = mutableSetOf<Int>()
+    private val dummyCells = mutableSetOf<Int>()
+    private var dummyTries = 0
+    private var dummyAt = 0L
+
+    /** Имена всех трёх карточек или null, если хоть одну не узнать. Закрытая карточка — «?». */
+    private fun shopIds(bmp: Bitmap, k: LoopKnowledge): List<String>? {
+        val m = k.matcher ?: return null; val out = ArrayList<String>(3)
+        for (i in 0..2) out += if (i == 2 && mod == com.mergetacticsai.strategy.Mod.MYSTERY_SHOP) "?" else m.match(bmp, i) ?: return null
+        return out
+    }
+
+    /** Сколько прошло между двумя последними нажатиями на карточки: только близкие нажатия что-то говорят о пределе телефона. */
+    private var buyGap = 0f
+    private fun tapped() { val t = System.currentTimeMillis(); buyGap = (t - lastBuyTapAt).toFloat().coerceAtMost(5000f); lastBuyTapAt = t }
+    private fun onTime() { if (buyGap < earlyMs + 60f) earlyMs = (earlyMs - 5f).coerceAtLeast(400f) }
+    private fun tooEarly() {
+        if (buyGap < 950f) earlyMs = (maxOf(earlyMs, buyGap) + 50f).coerceAtMost(950f)
+        com.mergetacticsai.record.ScreenRecorder.note("Нажал рано (${buyGap.toInt()} мс после прошлой покупки): теперь жду ${earlyMs.toInt()} мс")
+    }
+
+    private fun readMod(bmp: Bitmap, now: Long) {
+        if (now - modLookAt < (if (modVotes < 3) 250 else 4000)) return
+        modLookAt = now
+        val m = com.mergetacticsai.vision.ModEye.read(bmp) ?: return
+        if (m.first == modSeen) modVotes++ else { modSeen = m.first; modVotes = 1 }
+        if (modVotes == 3 && (!modLogged || (mod != modSeen && modSeen != com.mergetacticsai.strategy.Mod.NONE))) {
+            mod = modSeen; modLogged = true; fight.mod = mod
+            log(if (mod == com.mergetacticsai.strategy.Mod.NONE) "Модификатор мне незнаком: играю как обычно" else "Модификатор «${mod.title}»: ${mod.plan}")
+            if (knowledge().placeSel.isEmpty()) log("Основная сборка: " + Brain.PRO.joinToString(", ") { knowledge().troops[it]?.name ?: it })
+        }
+    }
     private val owned = mutableSetOf<String>()
     private val loggedUnknown = mutableSetOf<Long>()
 
@@ -497,12 +557,12 @@ class LocalLoop(
         val occ = occupiedCells(bmp)
         syncBoard(occ)
         val plan = position().plan
-        fun free(to: Int) = !occ[to] && to !in badCells
+        fun free(to: Int) = !occ[to] && to !in badCells && to != badTile()
         val mine = board.filter { (ix, u) -> occ[ix] && !check.blocked("переставить", ix) && SwapPlanner.planned(plan, u.troopId).isEmpty() }
         plannedMove(k, mine, occ)?.let { (ix, to) -> return relocate(ix, to, "против того, что соперник выставил", k, w, h) }
         if (aimed != null) return false
         val byRole = Formation.next(mine.mapValues { (_, u) -> range(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) },
-            occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells + relocGiveUp.map { it.second }, movedTo)
+            occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells + setOfNotNull(badTile()) + relocGiveUp.map { it.second }, movedTo)
         var why = "по местам: стрелки вниз, бойцы вперёд, от краёв"
         val move = byRole?.let { it.from to it.to } ?: run {
             val foe = FoeBook.team(foeNow() ?: return false)
@@ -532,7 +592,7 @@ class LocalLoop(
         val who = mine.map { "${it.value.troopId}${it.value.stars}" }.sorted().toSet()
         if (aimed == null || who != aimedFor) {
             aimedFor = who
-            val blocked = occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells
+            val blocked = occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells + setOfNotNull(badTile())
             val goal = Formation.settled(mine.mapValues { (_, u) -> range(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) }, blocked)
             val cells = mine.keys.filter { mine.getValue(it).troopId in com.mergetacticsai.map.S12.index }
             val own = FoeBook.team(cells.map { FightUnit(mine.getValue(it).troopId, mine.getValue(it).stars, goal.getValue(it)) })
@@ -829,16 +889,16 @@ class LocalLoop(
         for (b in com.mergetacticsai.vision.BitmapBars.field(bmp)) {
             val ix = b.cell.toGrid()?.let { HexGrid.indexOf(it) } ?: continue
             val id = vote(ix, b.cx, b.cy) ?: continue
-            if (id == com.mergetacticsai.vision.UnitEyes.DUMMY) { fixed += ix; board.remove(ix); continue }
-            fixed -= ix; val u = board[ix]
+            if (id == com.mergetacticsai.vision.UnitEyes.DUMMY) { fixed += ix; dummyCells += ix; board.remove(ix); continue }
+            fixed -= ix; dummyCells -= ix; val u = board[ix]
             if (u?.troopId == id || (u != null && (!firm(ix) || u.troopId in k.troops && !eyes.knows(u.troopId)))) continue
             if (u != null) fixes += "${HexMap.label(b.cell)} ${name(u.troopId)} → ${name(id)}"
             board[ix] = PlacedUnit(id, (fieldNow[b.cell] ?: 0).takeIf { it > 0 } ?: u?.stars ?: 1); equipped.remove(ix); missingSince.remove(ix)
         }
         for ((i, c) in ScreenState.benchBoxes(bmp)) if (bench[i]) {
             val id = vote(100 + i, c.first, c.second) ?: continue
-            if (id == com.mergetacticsai.vision.UnitEyes.DUMMY) { fixedSlots += i; held[i] = null; continue }
-            fixedSlots -= i; val u = held[i]
+            if (id == com.mergetacticsai.vision.UnitEyes.DUMMY) { fixedSlots += i; dummyBench += i; held[i] = null; continue }
+            fixedSlots -= i; dummyBench -= i; val u = held[i]
             if (u?.troopId == id || (u?.troopId != null && (!firm(100 + i) || !eyes.knows(u.troopId)))) continue
             if (u != null) fixes += "слот ${i + 1} ${name(u.troopId)} → ${name(id)}"
             val t = k.troops[id]
@@ -959,16 +1019,18 @@ class LocalLoop(
         if ((if (newBrain()) left - 1.8f < brain.p.tail + 3f else roundNo !in 2..5 || mergesDone >= SpinPlanner.MERGE_GOAL || left < 8.5f) || sellFails > 0 || now - (recentBuy?.at ?: 0L) > 700) return
         if (newBrain()) {
             val e = DigitReader.elixir(bmp) ?: return
-            if (e > 2) return
+            // Пусто — продаём готовое 2★. Полно, а скамейка занята — освобождаем слот, пока вылетают карточки: купить сейчас всё равно нельзя.
+            if (e in 3..5) return
             val st = ScreenState.benchStars(bmp)
             if ((0 until 5).any { bench[it] && st[it] == 0 }) return
             val occ = occupiedCells(bmp)
             syncBoard(occ)
             fillHand(occ, bench, { st[it] }, listOf(null, null, null), e, !ScreenState.hasRoom(bmp), left - 1.2f, false, build, k)
-            val i = brain.cash(hand); if (i < 0) return
-            val r = handRef[i]
+            val i = if (e <= 2) brain.cash(hand) else brain.ahead(hand); if (i < 0) return
+            val r = handRef[i]; if (r < 0) return
+            val why = if (e <= 2) "эликсир на прокрутку" else "место под следующую карточку"
             if (if (r >= 100) held[r - 100] == null else r !in board) return
-            if (r >= 100) sellBench(r - 100, "эликсир на прокрутку", k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", "эликсир на прокрутку", w, h)
+            if (r >= 100) sellBench(r - 100, why, k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h)
             return
         }
         val save = saveField(left)
@@ -997,6 +1059,10 @@ class LocalLoop(
     private var battleAct: BattleAct? = null
     private var battleFails = 0
     private var battleBad: Long? = null
+    private var battleBadIds: Pair<List<String>, Int>? = null
+    /** Сколько слотов было занято в момент покупки: выросло — карточка уже села. */
+    private var battleCount = 0
+    private fun wood0(bmp: Bitmap) = (0 until 5).count { PixelOps.woodFraction(bmp, it) < 0.9f && !(it == 4 && glowBench) }
     private var battleShop: LongArray? = null
     private var battleWood = BooleanArray(5)
     /** Звёзды войск на скамейке: в бою полосок над ними нет, помним по расстановке. */
@@ -1008,18 +1074,20 @@ class LocalLoop(
         val e = DigitReader.elixir(bmp)
         val ready = ScreenState.shopReady(bmp)
         val sigs = LongArray(3) { PixelOps.cardSignature(bmp, it) }
+        val ids = if (newBrain() && ready) shopIds(bmp, knowledge()) else null
         battleAct?.let { a ->
             val b = a.buy
             if (b != null) {
                 // Магазин на миг прячется и от неудачного нажатия, поэтому ждём, что он покажет. На записи 0.15.0 бот так «купил» одну карточку десять раз.
-                if (ready && !close(b.sig, sigs[b.index])) {
-                    battleBad = null
-                    onBought(b); recentBuy = PendingBuy(b.index, b.sig, b.cost, b.trait, b.troopId, now); battleAct = null; battleFails = 0
+                if (if (b.ids != null) ids != null && ids != b.ids else ready && !close(b.sig, sigs[b.index])) {
+                    battleBad = null; battleBadIds = null; if (b.early) onTime()
+                    onBought(b); recentBuy = PendingBuy(b.index, b.sig, b.cost, b.trait, b.troopId, now, arrow = b.arrow); if (b.arrow || wood0(bmp) <= battleCount) flying = recentBuy; battleAct = null; battleFails = 0
                     if (b.arrow) {
                         mergesDone++
                         (0 until 5).firstOrNull { held[it]?.troopId == b.troopId && b.troopId != null && benchMem[it] <= 1 }?.let { benchMem[it] = 2 }
                     }
-                } else if (now - a.at > (if (ready) 800 else 2000)) { battleAct = null; battleBad = b.sig } else return
+                } else if (b.early && ready && now - a.at > 450) { battleAct = null; tooEarly()
+                } else if (now - a.at > (if (ready) 800 else 2000)) { battleAct = null; battleBad = b.sig; battleBadIds = b.ids?.let { it to b.index } } else return
             } else if (PixelOps.woodFraction(bmp, a.slot) >= 0.9f) {
                 log("Продан лишний юнит"); held[a.slot] = null; prevBench[a.slot] = false; benchMem[a.slot] = 0; fixedSlots -= a.slot; battleAct = null; battleFails = 0
             } else if (now - a.at > 1000) {
@@ -1032,10 +1100,13 @@ class LocalLoop(
         val wood = BooleanArray(5) { PixelOps.woodFraction(bmp, it) < 0.9f && !(it == 4 && glowBench) }
         val calm = battleShop?.let { (0..2).all { i -> close(it[i], sigs[i]) } } == true && wood.contentEquals(battleWood)
         battleShop = sigs; battleWood = wood
-        if (!calm) return
+        if (newBrain() && now - lastBuyTapAt < earlyMs) return
+        val early = !calm && ids != null
+        if (!calm && !early) return
+        if (ids != null && ids == boughtIds && now - (recentBuy?.at ?: 0L) < 900) return
         if (now - (recentBuy?.at ?: 0L) < 900 && boughtShop?.let { (0..2).all { i -> close(it[i], sigs[i]) } } == true) return
         // Карточка не купилась — ждём, пока магазин сменится: он меняется от любой другой покупки.
-        val bad = battleBad?.let { b -> (0..2).firstOrNull { close(b, sigs[it]) } }
+        val bad = battleBadIds?.let { (l, i) -> i.takeIf { ids == l } } ?: battleBad?.let { b -> (0..2).firstOrNull { close(b, sigs[it]) } }
         if (bad == null) battleBad = null
         for (i in 0 until 5) {
             if (!wood[i]) { if (!(i == 4 && glowBench)) { held[i] = null; prevBench[i] = false; benchMem[i] = 0; prizeSlots -= i } }
@@ -1043,16 +1114,16 @@ class LocalLoop(
                 val rb = recentBuy
                 val prize = fromSphere(rb, now)
                 held[i] = if (!prize && rb != null && now - rb.at < 4000) Held(rb.sig, rb.cost, rb.trait, rb.troopId, rb.at) else null
-                prevBench[i] = true; benchMem[i] = if (prize) 3 else 1
+                prevBench[i] = true; benchMem[i] = if (prize) 3 else 1; if (!prize) flying = null
                 if (prize) { prizeSlots += i; prizeFlying = false; log("Награда из шара — в слоте ${i + 1}, не продаю") }
             }
         }
         if (prizeWait(now)) return
         val k = knowledge(); val build = currentBuild(k); val (w, h) = screen()
-        val troops = (0..2).map { k.known.lookup(sigs[it])?.let { id -> k.troops[id] } ?: matchTroop(k, sigs[it], bmp, it) }
+        val troops = (0..2).map { ids?.let { l -> k.troops[l[it]] } ?: k.known.lookup(sigs[it])?.let { id -> k.troops[id] } ?: matchTroop(k, sigs[it], bmp, it) }
         val shop = (0..2).map { i ->
             val t = troops[i]
-            SpinCard(i, t?.id ?: repKey(sigs[i]), t?.cost ?: 3, PixelOps.cardAffordable(bmp, i) && i != bad, PixelOps.cardMergeArrow(bmp, i), CycleStrategy.inBuild(t?.trait, t?.id, build), prefer(t?.id, k))
+            SpinCard(i, t?.id ?: repKey(sigs[i]), t?.cost ?: 3, (early || PixelOps.cardAffordable(bmp, i)) && i != bad, PixelOps.cardMergeArrow(bmp, i), CycleStrategy.inBuild(t?.trait, t?.id, build), prefer(t?.id, k))
         }
         val arrows = shop.filter { it.arrow }.map { it.id }
         val units = (0 until 5).map { i ->
@@ -1071,8 +1142,9 @@ class LocalLoop(
                 val t = troops[move.index]
                 if (act { GestureController.tap(ScreenRegions.cardX[move.index] * w, ScreenRegions.CARD_Y * h) }) {
                     log("Во время боя, ${move.reason}: покупаю «${t?.name ?: "карточка ${move.index + 1}"}»")
-                    boughtShop = sigs
-                    battleAct = BattleAct(PendingBuy(move.index, sigs[move.index], t?.cost, t?.trait?.takeIf { it.isNotEmpty() }, t?.id, now, arrow = if (newBrain()) hand.paired(move.index) else shop[move.index].arrow), -1, System.currentTimeMillis())
+                    boughtShop = sigs; boughtIds = ids; tapped(); battleCount = wood.count { it }
+                    val sig = if (early) t?.id?.let { calmSig[it] } ?: sigs[move.index] else sigs[move.index]
+                    battleAct = BattleAct(PendingBuy(move.index, sig, t?.cost, t?.trait?.takeIf { it.isNotEmpty() }, t?.id, now, arrow = if (newBrain()) hand.paired(move.index) else shop[move.index].arrow, ids = ids, early = early), -1, System.currentTimeMillis())
                 }
             }
             is SpinAction.Sell -> if (act { GestureController.drag(ScreenRegions.benchX[move.slot] * w, ScreenRegions.BENCH_Y * h, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, if (battleFails > 0) 300 else FAST_DRAG) }) {
@@ -1105,7 +1177,7 @@ class LocalLoop(
         roundNo = 0; roundSeen = 0; mergesDone = 0; glowBench = false; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
         board.clear(); held.fill(null); prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
         equipped.clear(); pendingItem = null; itemFails = 0; itemFrames = 0; benchMem.fill(0)
-        fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
+        fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); dummyBench.clear(); dummyCells.clear(); flying = null; boughtIds = null; mod = com.mergetacticsai.strategy.Mod.NONE; modSeen = mod; modVotes = 0; modLogged = false; fight.mod = mod; tile = null; tileVotes = 0; sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
         foes.clear(); names.clear(); foeId = null; foeDone = 0; foeStart = 0L; foeCount = 0; foeQueue.clear(); hold = false; ownHp = 0; foeUnits.clear(); peeking = false; peekRound = 0; peekFails = 0; dummyRound = 0; sphereRuns = 0; spheres = emptyList(); slotWanted = false; votes.clear(); foeVotes.clear()
     }
 
@@ -1130,7 +1202,7 @@ class LocalLoop(
                 // полосок ещё нет, а войска на скамейке те же — их названия не забываем.
                 // Подсветка бывает и другого цвета: полторы секунды без полоски в расстановке — тоже пусто.
                 val long = now - maxOf(barSeenAt[i], deploySince) > 1500
-                if (long || PixelOps.woodFraction(bmp, i) >= 0.9f || ScreenState.glowSlot(bmp, i)) { if (held[i] != null && pendingSell?.slot != i && pendingPlace?.slot != i) { ghost[i] = held[i]; ghostAt[i] = now }; held[i] = null; prevBench[i] = false; fixedSlots -= i; prizeSlots -= i; slotSellFails[i] = 0; strangeTries.remove(100 + i) }
+                if (long || PixelOps.woodFraction(bmp, i) >= 0.9f || ScreenState.glowSlot(bmp, i)) { if (held[i] != null && pendingSell?.slot != i && pendingPlace?.slot != i) { ghost[i] = held[i]; ghostAt[i] = now }; held[i] = null; prevBench[i] = false; fixedSlots -= i; prizeSlots -= i; dummyBench -= i; slotSellFails[i] = 0; strangeTries.remove(100 + i) }
                 continue
             }
             if (!prevBench[i]) {
@@ -1144,6 +1216,7 @@ class LocalLoop(
                 held[i] = if (merged) was else if (!prize && rb != null && now - rb.at < 4000) Held(rb.sig, rb.cost, rb.trait, rb.troopId, rb.at) else null
                 ghost[i] = null
                 prevBench[i] = true
+                if (!merged && !prize) flying = null
             }
         }
         _info.value = _info.value.copy(bench = bench.count { it }, bought = ownedSigs.size)
@@ -1195,7 +1268,7 @@ class LocalLoop(
                 if (now - missingSince.getOrPut(ix) { now } > (if (gone) 900 else 3500)) { board.remove(ix); missingSince.remove(ix) }
             }
         }
-        for (ix in HexGrid.cells.indices) if (now - cellSeenAt[ix] > 1500 && now - deploySince > 1500) { fixed -= ix; strangeTries.remove(ix) }
+        for (ix in HexGrid.cells.indices) if (now - cellSeenAt[ix] > 1500 && now - deploySince > 1500) { fixed -= ix; dummyCells -= ix; strangeTries.remove(ix) }
     }
 
     /**
@@ -1209,10 +1282,10 @@ class LocalLoop(
         val g = guess ?: return
         if (System.currentTimeMillis() - g.at > 3000) { guess = null; return }
         for ((ix, c) in HexGrid.cells.withIndex()) {
-            if (ix in board || ix == pendingPlace?.cell || ix == pendingRelocate?.to) continue
+            if (ix in board || ix in dummyCells || ix == pendingPlace?.cell || ix == pendingRelocate?.to) continue
             val s = fieldNow[c.toHex()] ?: continue; val was = g.before[c.toHex()]
             val hit = if (was == null) !g.merge else g.merge && was in 1..3 && s == was + 1
-            if (hit) { board[ix] = PlacedUnit(g.id, s.coerceAtLeast(1)); guess = null; return }
+            if (hit) { board[ix] = PlacedUnit(g.id, s.coerceAtLeast(1)); guess = null; flying = null; return }
         }
     }
 
@@ -1565,6 +1638,7 @@ class LocalLoop(
         if (straightenPopup(bmp, nowMatch)) return
         if (handleReward(bmp)) return
         if (handleOrb(bmp)) return
+        readMod(bmp, nowMatch)
 
         // Счётчик N/M виден только в расстановке; одиночное срабатывание в бою отсекаем тремя кадрами подряд.
         deployFrames = if (ScreenState.isDeploy(bmp)) deployFrames + 1 else 0
@@ -1589,7 +1663,7 @@ class LocalLoop(
             return
         }
         controller.transition(AgentState.ANALYZING)
-        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
+        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
         // Номер раунда написан на экране. Меньше прежнего — это уже другой матч. Ему верим, только если число держится полсекунды.
         val onScreen = if (deployFrames > 0) DigitReader.round(bmp) else null
         if (onScreen != roundSeen) { roundSeen = onScreen ?: roundSeen; roundSeenAt = nowMatch }
@@ -1613,6 +1687,10 @@ class LocalLoop(
         trackBench(bmp, bench, now)
         occupiedCells(bmp)
         lookAround(bmp, bench, knowledge(), now)
+        if (tileVotes < 3 && (mod == com.mergetacticsai.strategy.Mod.NONE && modLogged || mod == com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE || mod == com.mergetacticsai.strategy.Mod.CURSED_TILE)) {
+            val t = com.mergetacticsai.vision.ModEye.tile(bmp) { occupiedCells(bmp)[it] }
+            if (t != null && t == tile) { if (++tileVotes == 3) log("Особая клетка: ряд ${HexGrid.cells[t].row - HexGrid.FIRST_ROW + 1}, клетка ${HexGrid.cells[t].col + 1}") } else { tile = t; tileVotes = 0 }
+        }
         if (prizeWait(now)) return
         val sigs = LongArray(3) { PixelOps.cardSignature(bmp, it) }
         val afford = BooleanArray(3) { PixelOps.cardAffordable(bmp, it) && blockedCard?.let { b -> close(b, sigs[it]) } != true }
@@ -1628,12 +1706,16 @@ class LocalLoop(
         // Проверка покупки: после неё магазин сразу прячет все карточки и показывает новые.
         val shopReady = ScreenState.shopReady(bmp)
         pendingBuy?.let { p ->
-            if (!shopReady || java.lang.Long.bitCount(p.sig xor sigs[p.index]) > CardMemory.MAX_DIST) {
-                memory.recordBuy(p.sig); onBought(p); recentBuy = PendingBuy(p.index, p.sig, p.cost, p.trait, p.troopId, System.currentTimeMillis())
+            val passed = if (p.ids == null) java.lang.Long.bitCount(p.sig xor sigs[p.index]) > CardMemory.MAX_DIST else shopReady && shopIds(bmp, knowledge())?.let { it != p.ids } == true
+            if (!shopReady || passed) {
+                if (p.early) onTime()
+                boughtRound = true
+                memory.recordBuy(p.sig); onBought(p); recentBuy = PendingBuy(p.index, p.sig, p.cost, p.trait, p.troopId, System.currentTimeMillis(), arrow = p.arrow); flying = recentBuy
                 journal?.outcome(p.jid, true, "магазин обновился — покупка прошла")
                 buyFails = 0; pendingBuy = null; blockedCard = null; check.act("купить", p.index, true)
                 if (p.arrow) mergesDone++
                 p.cost?.let { cst -> elixirCache?.let { (e, t) -> elixirCache = (e - cst).coerceAtLeast(0) to t } }
+            } else if (p.early && now - p.at > 420) { pendingBuy = null; tooEarly()
             } else if (now - p.at > Timing.verifyDelayMs) {
                 journal?.outcome(p.jid, false, "магазин не обновился за ${Timing.verifyDelayMs} мс — покупка не подтверждена")
                 buyFails++; lastTried = p.sig; pendingBuy = null; check.act("купить", p.index, false)
@@ -1724,7 +1806,12 @@ class LocalLoop(
         }
         val calm = shopSeen?.let { (0..2).all { i -> close(it[i], sigs[i]) } } == true
         shopSeen = sigs
-        if (!calm) return
+        // Раньше нажатие пропадёт: игра ещё убирает старые карточки.
+        if (newBrain() && now - lastBuyTapAt < earlyMs) return
+        val ids = if (newBrain()) shopIds(bmp, k) else null
+        if (!calm && ids == null) return
+        if (calm && ids != null) for (i in 0..2) if (arrow[i] || afford[i]) calmSig[ids[i]] = sigs[i]
+        if (ids != null && ids == boughtIds && now - (recentBuy?.at ?: 0L) < 900) return
         // Сразу после покупки на миг снова видны старые карточки.
         if (now - (recentBuy?.at ?: 0L) < 900 && boughtShop?.let { (0..2).all { i -> close(it[i], sigs[i]) } } == true) return
         val stars = ScreenState.benchStars(bmp)
@@ -1738,13 +1825,14 @@ class LocalLoop(
 
         // Карточки магазина: цена, свойство (из «Обучения» или по значку), допуск по выбору пользователя.
         val cards = (0..2).map { i ->
-            val troop = k.known.lookup(sigs[i])?.let { k.troops[it] } ?: matchTroop(k, sigs[i], bmp, i)
-            if (troop == null && sigs[i] !in loggedUnknown) {
+            val mystery = i == 2 && mod == com.mergetacticsai.strategy.Mod.MYSTERY_SHOP
+            val troop = if (mystery) null else ids?.let { k.troops[it[i]] } ?: k.known.lookup(sigs[i])?.let { k.troops[it] } ?: matchTroop(k, sigs[i], bmp, i)
+            if (troop == null && calm && !mystery && sigs[i] !in loggedUnknown) {
                 loggedUnknown += sigs[i]
                 onUnknownCard(sigs[i], PixelOps.cardCrop(bmp, i))
             }
             val trait = troop?.trait?.takeIf { it.isNotEmpty() } ?: TraitIcons.classify(bmp, i)
-            var cost = troop?.cost ?: costs.get(sigs[i])
+            var cost = if (mystery) 3 else troop?.cost ?: costs.get(sigs[i])
             val tries = costTries[sigs[i]]
             val nowCost = System.currentTimeMillis()
             if (cost == null && afford[i] && (tries == null || (tries.first < 3 && nowCost - tries.second > 1000))) {
@@ -1760,7 +1848,7 @@ class LocalLoop(
             // Выбрана «сборка на 7 карт» — покупаем только её войск. Неопознанные карточки не берём: так эликсир не уходит на лишних.
             val inPick = k.placeSel.isEmpty() || (troop != null && troop.id in k.placeSel)
             val filler = troop != null && bench.any { !it }
-            ShopCard(i, sigs[i], cost, trait, troop?.id, afford[i], arrow[i], arrow[i] || filler || (allowed && inPick))
+            ShopCard(i, if (calm) sigs[i] else troop?.id?.let { calmSig[it] } ?: sigs[i], cost, trait, troop?.id, if (calm) afford[i] else true, arrow[i], arrow[i] || filler || (allowed && inPick))
         }
 
         // 0) Две одинаковые 1★ на скамейке не слились за 4 секунды — тянем один на другого.
@@ -1789,7 +1877,7 @@ class LocalLoop(
 
         // Первый раунд начинаем с вопроса «кто стоит на поле»: от этого зависит, какие карточки — пары.
         if (newBrain() && roundNo == 1 && ownedSigs.isEmpty() && strangeTries.isEmpty() && now - deploySince < 1500 && occupiedCells(bmp).withIndex().any { (ix, o) -> o && ix !in board }) return
-        if (newBrain()) { brainStep(bmp, now, k, build, bench, stars, cards, sigs, boardFull, ScreenState.timeLeft(bmp) * phaseSecs(roundNo), w, h); return }
+        if (newBrain()) { brainStep(bmp, now, k, build, bench, stars, cards, LongArray(3) { cards[it].sig }, boardFull, ScreenState.timeLeft(bmp) * phaseSecs(roundNo), w, h, ids, !calm); return }
 
         // 1) Выставляем со скамейки на поле по сетке: только на свободные клетки, не чаще раза в 20 с после неудачи.
         val left = ScreenState.timeLeft(bmp) * phaseSecs(roundNo)
@@ -2000,12 +2088,20 @@ class LocalLoop(
     private fun fillHand(occ: List<Boolean>, bench: BooleanArray, stars: (Int) -> Int, shop: List<String?>, elixir: Int, full: Boolean, left: Float, battle: Boolean, build: Build, k: LoopKnowledge, arrows: List<Boolean> = NO_ARROWS) {
         val h = hand; h.n = 0
         for (ix in occ.indices) if (occ[ix] || (battle && ix in board)) {
+            if (ix in dummyCells) continue
             val u = board[ix]; if (h.n >= Hand.MAX) break
             handRef[h.n] = ix
             h.add(s12(u?.troopId) ?: commoner, (u?.stars ?: fieldNow[HexGrid.cells[ix].toHex()] ?: 1).coerceIn(1, 4), true, ix in fixed || (fieldSellFails[ix] ?: 0) >= 3 || (u == null && (fieldNow[HexGrid.cells[ix].toHex()] ?: 1) >= 3))
         }
         for (i in 0 until 5) if (bench[i] && h.n < Hand.MAX) { handRef[h.n] = 100 + i; h.add(s12(held[i]?.troopId) ?: commoner, stars(i).coerceIn(1, 4), false, keepSlot(i) || (dummyRound == roundNo && i == dummySlot) || check.blocked("продать со скамейки", i)) }
         for (i in 0..2) { h.shop[i] = s12(shop[i]) ?: -1; h.arrow[i] = arrows[i] }
+        h.mod = mod; h.first = !battle && !boughtRound
+        if (mod == com.mergetacticsai.strategy.Mod.MYSTERY_SHOP && shop.any { it != null }) h.shop[2] = Hand.MYSTERY
+        flying?.takeIf { System.currentTimeMillis() - it.at < 800 }?.let { f ->
+            val u = s12(f.troopId); val twin = if (u == null || !f.arrow) -1 else (0 until h.n).firstOrNull { h.id[it] == u && h.star[it] == 1 && !h.stuck[it] } ?: -1
+            if (twin >= 0) { h.star[twin] = 2; h.stuck[twin] = true }
+            else if (!f.arrow && h.n < Hand.MAX) { handRef[h.n] = -1; h.add(u ?: commoner, 1, !battle && !full, true) }
+        }
         // На записи 0.13.0 игра показала стрелку у всех 59 настоящих пар, а 11 «пар» без стрелки оказались ошибкой бота.
         h.strict = true
         val on = h.onField()
@@ -2014,11 +2110,12 @@ class LocalLoop(
         // Сборка, выбранная игроком, важнее расчёта: её войска цениться будут выше.
         var fav = 0L
         if (k.placeSel.isNotEmpty() || k.policy.traits.isNotEmpty()) for ((id, ix) in com.mergetacticsai.map.S12.index) if (CycleStrategy.inBuild(k.troops[id]?.trait, id, build)) fav = fav or (1L shl ix)
-        brain.fav = fav
+        // Игрок ничего не выбрал — тянемся к сборке топ-игроков, но не в ущерб силе: чужое войско 3★ всё равно важнее своего 1★.
+        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K }
     }
 
     private fun handText() = (0 until hand.n).joinToString(", ") { i -> val r = handRef[i]
-        (if (r >= 100) "с${r - 99}" else HexMap.label(HexGrid.cells[r].toHex())) + "=" + com.mergetacticsai.map.S12.troops[hand.id[i]].id + "*".repeat(hand.star[i]) + if (hand.stuck[i]) "!" else "" }
+        (if (r >= 100) "с${r - 99}" else if (r < 0) "летит" else HexMap.label(HexGrid.cells[r].toHex())) + "=" + com.mergetacticsai.map.S12.troops[hand.id[i]].id + "*".repeat(hand.star[i]) + if (hand.stuck[i]) "!" else "" }
 
     /** Последний прочитанный эликсир. */
     private var lastElixir = 5
@@ -2042,15 +2139,17 @@ class LocalLoop(
     }
 
     /** Ход нового стратега в расстановке. */
-    private suspend fun brainStep(bmp: Bitmap, now: Long, k: LoopKnowledge, build: Build, bench: BooleanArray, stars: IntArray, cards: List<ShopCard>, sigs: LongArray, full: Boolean, left: Float, w: Int, h: Int) {
+    private suspend fun brainStep(bmp: Bitmap, now: Long, k: LoopKnowledge, build: Build, bench: BooleanArray, stars: IntArray, cards: List<ShopCard>, sigs: LongArray, full: Boolean, left: Float, w: Int, h: Int, ids: List<String>?, early: Boolean) {
         val occ = occupiedCells(bmp)
         syncBoard(occ)
         val elixir = elixirNow(bmp, now)
         if (elixir != null) lastElixir = elixir
-        doubt(cards, bench, stars, occ, now)
+        if (!early) doubt(cards, bench, stars, occ, now)
         val star: (Int) -> Int = { i -> if (stars[i] > 0) stars[i] else benchMem[i].coerceAtLeast(1) }
         // Почти две секунды в конце уходит на предметы и перестановки. На записи 0.15.0 их не хватило: Бандитка 2★ осталась на скамейке, а Рыцарь 1★ вышел в бой.
         fillHand(occ, bench, star, cards.map { it.troopId }, elixir ?: lastElixir, full, left - 1.8f, false, build, k, cards.map { it.arrow })
+        // Стрелки дорисовываются последними: на раннем кадре верим своей памяти о войсках.
+        hand.strict = !early
         ownBoard = board.values.filter { !FieldFixer.isPseudo(it.troopId) }.map { Seen(it.troopId, it.stars) }
         hand.bonus = (mergesDone - mergesAtStart).coerceIn(0, 5)
         // Взгляд вперёд с новой оценкой продажи больше ничего не даёт (−0,003 ± 0,020 к месту): решаем сразу.
@@ -2084,11 +2183,12 @@ class LocalLoop(
             if (peek(bmp, k, if (idle && !late) ((left - brain.p.tail - 1f) * 1000).toLong().coerceIn(1500L, 3800L) else 0L)) { against = null; aimed = null; return }
         }
         when (move.kind) {
-            Turn.Kind.PUT -> { if ((placeGate.canTry() || badCells.size < 3) && putUnit(handRef[move.a] - 100, hand.id[move.a], hand.star[move.a], occ, w, h)) return }
+            Turn.Kind.PUT -> { if (handRef[move.a] >= 100 && (placeGate.canTry() || badCells.size < 3) && putUnit(handRef[move.a] - 100, hand.id[move.a], hand.star[move.a], occ, w, h)) return }
             Turn.Kind.SWAP -> if (left > 2f && sellFromField(handRef[move.b], board[handRef[move.b]]?.let { unitName(k, it) } ?: "незнакомое войско", "место для войска сильнее", w, h)) return
             else -> {}
         }
-        if (!spin && left > 2.2f && full && dummyOut(occ, bench, w, h)) return
+        if (left > 1.2f && dummyIn(occ, bench, w, h, now)) return
+        if (!spin && left > 1.4f && tileMove(k, occ, w, h)) return
         if (!spin && left > 1f) {
             if (handleItem(k, bmp, build, w, h)) return
             if (arrange(k, bmp, w, h)) return
@@ -2097,7 +2197,7 @@ class LocalLoop(
             Turn.Kind.BUY -> { val c = cards[move.a]
                 if (!c.affordable || left < 1.2f) return
                 planReason = if (hand.paired(move.a)) "слияние" else "ищу пару"
-                buyCard(move.a, cards, sigs, k, w, h) }
+                buyCard(move.a, cards, sigs, k, w, h, ids, early) }
             Turn.Kind.SELL -> { val r = handRef[move.a]; val why = "эликсир сейчас нужнее (вернёт ${Hand.refund(hand.id[move.a], hand.star[move.a])})"
                 if (r >= 100) sellBench(r - 100, why, k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h) }
             else -> if (now - lastPlanAt > 10000) { lastPlanAt = now; log(if (spin) "Крутить пока не на что" else "Поле готово к бою") }
@@ -2108,18 +2208,31 @@ class LocalLoop(
     private var dummyRound = 0
     private var dummySlot = -1
 
-    /** Чучело продать нельзя, но место бойца оно занимать не должно: перед боем уносим его на свободный слот скамейки. */
-    private suspend fun dummyOut(occ: List<Boolean>, bench: BooleanArray, w: Int, h: Int): Boolean {
-        if (swapFails >= 2 || pendingBoardMove != null || dummyRound == roundNo) return false
-        val cell = fixed.firstOrNull { occ[it] } ?: return false
-        val slot = (0 until 5).firstOrNull { !bench[it] && !(it == 4 && glowBench) } ?: return false
-        // Ради новичка 1★ двигать не стоит: чучело хотя бы принимает удары.
-        if ((0 until hand.n).none { !hand.field[it] && !hand.stuck[it] && com.mergetacticsai.strategy.Power.unit[hand.id[it] * 4 + hand.star[it] - 1] > 1.4f }) return false
-        val c = HexGrid.cells[cell]
-        if (!act { GestureController.drag(c.x * w, (c.y - 0.012f) * h, ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, 180) }) return false
-        log("Уношу чучело на скамейку: место нужно бойцу")
-        pendingBoardMove = PendingBoardMove(cell, slot, System.currentTimeMillis(), PlacedUnit(com.mergetacticsai.vision.UnitEyes.DUMMY, 1)); delay(80)
+    /** Клетка, на которую бойцов не ставим: проклятая или незнакомая. */
+    private fun badTile(): Int? = tile?.takeIf { tileVotes >= 3 && mod != com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE }
+    private val DUMMY_CELLS = intArrayOf(2, 1, 3, 0, 4, 7, 6, 8)
+
+    /** Чучело со скамейки — вперёд, на середину: принимает первые удары, а слот освобождается для прокрутки. */
+    private suspend fun dummyIn(occ: List<Boolean>, bench: BooleanArray, w: Int, h: Int, now: Long): Boolean {
+        // Чучело одно: если оно уже на поле, на скамейке бот просто обознался.
+        if (dummyTries >= 2 || now - dummyAt < 900 || dummyCells.isNotEmpty() || pendingPlace != null || pendingSell != null) return false
+        val slot = dummyBench.firstOrNull { bench[it] } ?: return false
+        val to = badTile()?.takeIf { !occ[it] } ?: DUMMY_CELLS.firstOrNull { !occ[it] } ?: return false
+        val c = HexGrid.cells[to]
+        if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
+        // Запоминаем клетку сразу: новую полоску на ней бот принимал за только что купленное войско.
+        dummyAt = now; dummyTries++; dummyCells += to; fixed += to; cellSeenAt[to] = now
+        log("Ставлю чучело вперёд (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1}): места бойца оно не занимает")
+        delay(Timing.placeDelayMs)
         return true
+    }
+
+    /** Клетка-невидимка: на неё — главный стрелок. */
+    private suspend fun tileMove(k: LoopKnowledge, occ: List<Boolean>, w: Int, h: Int): Boolean {
+        val t = tile?.takeIf { tileVotes >= 3 } ?: return false
+        if (mod != com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE || occ[t] || pendingRelocate != null || relocFails >= 3) return false
+        val from = board.filter { (ix, u) -> occ[ix] && ix !in fixed && range(u.troopId) > 1 }.maxByOrNull { (_, u) -> ItemBook.fit(ItemBook.items.first { it.id == "axe" }, u.troopId, u.stars, false) }?.key ?: return false
+        return relocate(from, t, "на клетку-невидимку: 5 секунд его не бьют", k, w, h)
     }
 
     /** Со скамейки на поле: стрелок — в нижний ряд, боец — вперёд, от краёв к центру. */
@@ -2127,7 +2240,7 @@ class LocalLoop(
         val troop = held[slot]?.troopId
         val planned = position().plan.takeIf { it.isNotEmpty() && troop != null }?.let { SwapPlanner.planned(it, troop!!) }.orEmpty()
             .mapNotNull { it.toGrid() }.map { HexGrid.indexOf(it) }.firstOrNull { !occ[it] && it !in badCells }
-        val to = planned ?: Formation.cell(com.mergetacticsai.map.S12.troops[id].range) { occ[it] || it in badCells } ?: return false
+        val to = planned ?: Formation.cell(com.mergetacticsai.map.S12.troops[id].range) { occ[it] || it in badCells || it == badTile() } ?: return false
         val c = HexGrid.cells[to]
         if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
         log("Выставляю «${troop?.let { knowledge().troops[it]?.name } ?: "войско"}» $star★ (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1})")
@@ -2137,7 +2250,7 @@ class LocalLoop(
         return true
     }
 
-    private suspend fun buyCard(pick: Int, cards: List<ShopCard>, sigs: LongArray, k: LoopKnowledge, w: Int, h: Int) {
+    private suspend fun buyCard(pick: Int, cards: List<ShopCard>, sigs: LongArray, k: LoopKnowledge, w: Int, h: Int, ids: List<String>? = null, early: Boolean = false) {
         val pc = cards[pick]
         val ok = act { GestureController.tap(ScreenRegions.cardX[pick] * w, ScreenRegions.CARD_Y * h) }
         if (ok) {
@@ -2147,9 +2260,9 @@ class LocalLoop(
             val jid = journal?.log("BUY", "Покупка: карточка ${pick + 1}" + (pc.troopId?.let { " «" + (k.troops[it]?.name ?: it) + "»" } ?: ""),
                 planReason,
                 "Цена: ${pc.cost?.let { "$it эликсира" } ?: "не прочитана"}\nСвойство: ${pc.trait?.let { traitName(it, k) } ?: "не определено"}\nСлияние: ${pc.arrow}\n" + planDetails, "PLANNED") ?: -1L
-            boughtShop = sigs
+            boughtShop = sigs; boughtIds = ids; tapped()
             if (pc.troopId != null && (!pc.arrow || held.none { it?.troopId == pc.troopId })) guess = Guess(pc.troopId, fieldNow, System.currentTimeMillis(), pc.arrow)
-            pendingBuy = PendingBuy(pick, sigs[pick], pc.cost, pc.trait, pc.troopId, System.currentTimeMillis(), jid, pc.arrow)
+            pendingBuy = PendingBuy(pick, sigs[pick], pc.cost, pc.trait, pc.troopId, System.currentTimeMillis(), jid, pc.arrow || (early && hand.paired(pick)), ids, early)
         }
         delay(Timing.buyDelayMs)
     }

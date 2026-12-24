@@ -11,7 +11,7 @@ class OldMind { var team: MetaTeam? = null
   if (!h.battle && (!spin || full || (!circle && (room || h.left < 6f)))) { val s = LineUp.next((0 until h.n).map { LineUnit(it, h.field[it], nm(it), if (h.stuck[it]) 4 else h.star[it], sc(it), nm(it) in GOBL) }, h.cap, if (rd <= 2) 2 else 0)
    if (s != null) { if (s.victim == null) return Turn(Turn.Kind.PUT, s.bench); if (!spin || !circle) return Turn(Turn.Kind.SWAP, s.bench, s.victim!!) } }
   val k = (0 until h.n).map { nm(it) }.filter { it in GOBL }.toSet()
-  val cards = (0..2).map { i -> val c = S12.troops[h.shop[i]]; SpinCard(i, c.id, c.cost, c.cost <= h.elixir, h.pair(h.shop[i]), c.id in b, if (c.id == "spear_goblin") 2 else if (rd <= 2 && c.id in GOBL && c.id !in k && k.size < 2) 1 else 0) }; val ar = cards.filter { it.arrow }.map { it.id }.toSet()
+  val cards = (0..2).filter { h.shop[it] >= 0 }.map { i -> val c = S12.troops[h.shop[i]]; SpinCard(i, c.id, c.cost, c.cost <= h.elixir, h.pair(h.shop[i]), c.id in b, if (c.id == "spear_goblin") 2 else if (rd <= 2 && c.id in GOBL && c.id !in k && k.size < 2) 1 else 0) }; val ar = cards.filter { it.arrow }.map { it.id }.toSet()
   fun un(i: Int) = SpinUnit(i, nm(i), Hand.COST[h.id[i]], h.star[i], nm(i) in b, h.star[i] == 1 && nm(i) in ar, h.stuck[i] || (rd <= 2 && nm(i) in GOBL && (h.star[i] == 1 || h.left < 8f) && k.size <= 2) || (rd >= 5 && h.star[i] >= 2 && nm(i) in b), !h.stuck[i] && (h.star[i] == 1 || h.left > 12f))
   val be = arrayOfNulls<SpinUnit>(5); var q = 0; for (i in 0 until h.n) if (!h.field[i]) be[q++] = un(i); val fl = if (h.battle) emptyList() else (0 until h.n).filter { h.field[it] }.map { un(it) }
   if (circle && !spin) return Turn(Turn.Kind.WAIT)

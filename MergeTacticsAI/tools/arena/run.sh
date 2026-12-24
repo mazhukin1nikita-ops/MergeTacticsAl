@@ -6,9 +6,11 @@
 #   tools/arena/run.sh PowerFit 1000000 0 out.txt   — веса силы войск и свойств
 #   tools/arena/run.sh Peek 7000 7700001 0 1:.25:.2 — чего стоит просмотр соперника (секунды:неточность:запас)
 #   tools/arena/run.sh Real 3000 9960001 5 tools/arena/brain_c.txt — 0.15.0 против 0.16.0 с настоящей ценой ходов и лишним эликсиром (5 за раунд)
+#   tools/arena/run.sh Fit 10 1 cv                  — подгонка правил боя по 76 настоящим боям с перекрёстной проверкой (Fit 0 — только сверка)
+#   tools/arena/run.sh Whole 3000 9900017 1,4 tools/arena/brain_c.txt mods — 0.16.0 целиком против 0.17.0 (в один поток)
 #   tools/arena/run.sh RealFights                   — сверка симулятора с 31 боем с записей
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
-kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/Lookahead.kt \
+kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/Lookahead.kt \
   $S/strategy/SpinPlanner.kt $S/strategy/LineUp.kt $S/strategy/MetaAdvisor.kt tools/arena/*.kt -cp "${JSON:-json.jar}" -include-runtime -d /tmp/arena.jar
 java -Xmx2g -cp "/tmp/arena.jar:${JSON:-json.jar}" "$M" "$@"

@@ -6,7 +6,7 @@ class Builder(seed: Long) { val old = OldMind().also { it.team = METAS[Rng(seed)
   fun nm(i: Int) = S12.troops[h.id[i]].id
   val room = !h.battle && h.onField() < h.cap
   if (!h.battle && (room || h.left < 6f)) { val s = LineUp.next((0 until h.n).map { LineUnit(it, h.field[it], nm(it), h.star[it], Hand.COST[h.id[it]] * (1 shl (2 * (h.star[it] - 1))) * (if (nm(it) in b) 2 else 1), false) }, h.cap, 0); if (s != null) return if (s.victim == null) Turn(Turn.Kind.PUT, s.bench) else Turn(Turn.Kind.SWAP, s.bench, s.victim!!) }
-  val cards = (0..2).map { i -> val c = S12.troops[h.shop[i]]; SpinCard(i, c.id, c.cost, c.cost <= h.elixir, h.pair(h.shop[i]), c.id in b) }; val ar = cards.filter { it.arrow }.map { it.id }.toSet()
+  val cards = (0..2).filter { h.shop[it] >= 0 }.map { i -> val c = S12.troops[h.shop[i]]; SpinCard(i, c.id, c.cost, c.cost <= h.elixir, h.pair(h.shop[i]), c.id in b) }; val ar = cards.filter { it.arrow }.map { it.id }.toSet()
   fun un(i: Int) = SpinUnit(i, nm(i), Hand.COST[h.id[i]], h.star[i], nm(i) in b, h.star[i] == 1 && nm(i) in ar)
   val be = arrayOfNulls<SpinUnit>(5); var q = 0; for (i in 0 until h.n) if (!h.field[i]) be[q++] = un(i); val fl = if (h.battle) emptyList() else (0 until h.n).filter { h.field[it] }.map { un(it) }
   return when (val a = SpinPlanner.decide(cards, be.toList(), own, h.elixir, fl, h.battle || h.left < 4f)) { is SpinAction.Buy -> Turn(Turn.Kind.BUY, a.index); is SpinAction.Sell -> Turn(Turn.Kind.SELL, a.slot); is SpinAction.SellField -> Turn(Turn.Kind.SELL, a.cell); else -> Turn(Turn.Kind.WAIT) } } }

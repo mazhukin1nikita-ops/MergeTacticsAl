@@ -6,6 +6,8 @@ import com.mergetacticsai.map.Rng
 import com.mergetacticsai.map.S12
 import com.mergetacticsai.strategy.Brain
 import com.mergetacticsai.strategy.Hand
+import com.mergetacticsai.strategy.ItemBook
+import com.mergetacticsai.strategy.Mod
 import com.mergetacticsai.strategy.Power
 import com.mergetacticsai.strategy.SelfCheck
 import com.mergetacticsai.strategy.Turn
@@ -111,5 +113,52 @@ class BrainTest {
     @Test fun surpriseFightIsReported() {
         val c = SelfCheck(); c.battle(4, 10, 7, 0.93f, "a", "b"); assertTrue(c.result(6)!!.contains("поражение −4"))
         val r = c.report(); assertTrue(r.any { "ждали 93%, а проиграли" in it }); assertTrue(r.any { "р4 — 7" in it }); assertNull(c.result(6))
+    }
+
+    private fun ix(id: String) = com.mergetacticsai.map.S12.index.getValue(id)
+
+    /** «Первый бесплатно»: первой берём самую дорогую карточку, даже без эликсира. */
+    @Test fun firstFreeCardIsTheExpensiveOne() {
+        val h = Hand().apply { mod = Mod.FIRST_FREE; first = true; cap = 2; round = 2; left = 15f; elixir = 0; add(ix("knight"), 1, true) }
+        h.shop[0] = ix("bomber"); h.shop[1] = ix("golden_knight"); h.shop[2] = ix("goblins")
+        assertEquals(Turn(Turn.Kind.BUY, 1), Brain().decide(h))
+        h.buy(1, com.mergetacticsai.map.Rng(5)); assertEquals(0, h.elixir)
+        h.shop[0] = ix("bomber"); h.shop[1] = ix("golden_knight"); h.shop[2] = ix("goblins")
+        assertFalse(h.canBuy(0))
+    }
+
+    /** Закрытая карточка «Таинственного магазина» стоит 3 и покупается, когда пары нет. */
+    @Test fun mysteryCardIsPlayable() {
+        val h = Hand().apply { mod = Mod.MYSTERY_SHOP; first = false; cap = 3; round = 3; left = 20f; elixir = 3; add(ix("knight"), 1, true) }
+        h.shop[0] = ix("golden_knight"); h.shop[1] = ix("archer_queen"); h.shop[2] = Hand.MYSTERY
+        assertEquals(3, h.cost(2)); assertEquals(Turn(Turn.Kind.BUY, 2), Brain().decide(h))
+        h.buy(2, com.mergetacticsai.map.Rng(5)); assertEquals(0, h.elixir); assertEquals(2, h.n)
+    }
+
+    /** «Умная сделка»: каждая продажа возвращает каплю в следующем раунде. */
+    @Test fun smartTradePaysNextRound() {
+        val h = Hand().apply { mod = Mod.SMART_TRADE; add(ix("knight"), 1, false); add(ix("bomber"), 1, false) }
+        h.sell(1); h.sell(0); assertEquals(2, h.elixir)
+        h.startRound(3, 20f); assertEquals(2 + 5 + 2, h.elixir)
+    }
+
+    /** Четыре «Танка» с Хлопушкой и Принцессой сильнее сборки из асов тех же звёзд: так играют топ-игроки на видео. */
+    @Test fun tankLineUpBeatsAces() {
+        val b = Brain()
+        fun p(ids: List<String>) = Hand().let { h -> for (i in ids) h.add(ix(i), 2, true); b.power(h, (1 shl h.n) - 1) }
+        assertTrue(p(Brain.PRO) > p(listOf("pekka", "mega_knight", "dark_prince", "mini_pekka", "bomber", "firecracker")) + 1f)
+    }
+
+    /** Топор — Хлопушке, а не бойцу впереди. */
+    @Test fun axeGoesToFirecracker() {
+        val axe = ItemBook.items.first { it.id == "axe" }
+        assertTrue(ItemBook.fit(axe, "firecracker", 2, true) > ItemBook.fit(axe, "mega_knight", 3, true))
+    }
+
+    /** Чучело со скамейки не считается бойцом: ставит его сам бот, места оно не занимает. */
+    @Test fun dummyIsNeverPutAsFighter() {
+        val h = Hand().apply { cap = 3; round = 3; left = 2f; elixir = 0; add(ix("knight"), 1, true); add(ix("knight"), 1, false, true) }
+        h.shop.fill(-1)
+        assertEquals(Turn.Kind.WAIT, Brain().decide(h).kind)
     }
 }

@@ -13,6 +13,8 @@ class Hand {
         /** Войска магазина: без тех, что дают только за задания. */
         val POOL: IntArray = S12.troops.indices.filter { !S12.troops[it].quest }.toIntArray()
         val COST = IntArray(S12.troops.size) { S12.troops[it].cost }
+        /** Закрытая карточка «Таинственного магазина»: кто под ней, видно только после покупки. Стоит всегда 3. */
+        const val MYSTERY = -2
         private val SPEAR = S12.index.getValue("spear_goblin")
         fun refund(id: Int, star: Int): Int = COST[id] * (1 shl (star - 1)) - 1 + if (id == SPEAR) star else 0
     }
@@ -32,6 +34,8 @@ class Hand {
     /** Осталось слияний с добавочной каплей — награда за 20 слияний. */
     var perMerge = 0
     var income = 0; var extraCap = 0
+    /** Модификатор катки. [first] — в этом раунде ещё ничего не купили, [sold] — сколько продано для «Умной сделки». */
+    @JvmField var mod = Mod.NONE; @JvmField var first = true; @JvmField var sold = 0
     /** Секунды до конца расстановки. В бою поле не трогаем. */
     var left = 0f; var battle = false; var hp = 10
     /** Слияний без покупки не бывает; здесь — сколько карточек куплено, для статистики. */
@@ -43,7 +47,7 @@ class Hand {
         arrow[0] = o.arrow[0]; arrow[1] = o.arrow[1]; arrow[2] = o.arrow[2]
         shop[0] = o.shop[0]; shop[1] = o.shop[1]; shop[2] = o.shop[2]
         elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
-        left = o.left; battle = o.battle; hp = o.hp; buys = o.buys; strict = o.strict
+        left = o.left; battle = o.battle; hp = o.hp; buys = o.buys; strict = o.strict; mod = o.mod; first = o.first; sold = o.sold
     }
 
     fun onField(): Int { var c = 0; for (i in 0 until n) if (field[i]) c++; return c }
@@ -54,17 +58,20 @@ class Hand {
     fun roll(r: Rng) {
         val a = r.int(POOL.size); var b = r.int(POOL.size - 1); if (b >= a) b++
         var c: Int; do { c = r.int(POOL.size) } while (c == a || c == b)
-        strict = false; arrow.fill(false); shop[0] = POOL[a]; shop[1] = POOL[b]; shop[2] = POOL[c]
+        strict = false; arrow.fill(false); shop[0] = POOL[a]; shop[1] = POOL[b]; shop[2] = if (mod == Mod.MYSTERY_SHOP) MYSTERY else POOL[c]
     }
 
+    /** Сколько эликсира попросят за карточку [i]. */
+    fun cost(i: Int): Int { val u = shop[i]; return if (u == -1) 99 else if (first && mod == Mod.FIRST_FREE) 0 else if (u == MYSTERY) 3 else COST[u] }
+
     /** Есть ли пара: такая же 1★. В бою войска на поле не сливаются. */
-    fun pair(u: Int): Boolean { for (i in 0 until n) if (id[i] == u && star[i] == 1 && !stuck[i] && !(battle && field[i])) return true; return false }
+    fun pair(u: Int): Boolean { val z = if (first && mod == Mod.FIRST_CHOICE) 2 else 1; for (i in 0 until n) if (id[i] == u && star[i] == z && !stuck[i] && !(battle && field[i])) return true; return false }
 
     /** Карточка [i] даст слияние. В бою стрелка светится и для пары на поле, но сольются они только после боя: на полной скамейке покупка не пройдёт. */
-    fun paired(i: Int): Boolean = shop[i] >= 0 && (if (battle) pair(shop[i]) else arrow[i] || (!strict && pair(shop[i])))
+    fun paired(i: Int): Boolean = shop[i] >= 0 && (if (battle || (first && mod == Mod.FIRST_CHOICE)) pair(shop[i]) else arrow[i] || (!strict && pair(shop[i])))
 
     fun canBuy(i: Int): Boolean {
-        val u = shop[i]; if (u < 0 || COST[u] > elixir) return false
+        if (cost(i) > elixir) return false
         return onBench() < 5 || (!battle && onField() < cap) || paired(i)
     }
 
@@ -77,10 +84,13 @@ class Hand {
 
     /** Покупка с цепочкой слияний и новым магазином. */
     fun buy(i: Int, r: Rng) {
-        val u = shop[i]; elixir -= COST[u]; buys++
+        val c = cost(i); val u = if (shop[i] == MYSTERY) POOL[r.int(POOL.size)] else shop[i]; elixir -= c; buys++
         val toField = !battle && onField() < cap
-        add(u, 1, toField); join(n - 1); roll(r)
+        add(u, if (first && mod == Mod.FIRST_CHOICE) 2 else 1, toField); first = false; join(n - 1); roll(r)
     }
+
+    /** Сколько свойств активно на поле. */
+    fun traits(): Int { val c = IntArray(12); var seen = 0L; for (i in 0 until n) if (field[i] && seen and (1L shl id[i]) == 0L) { seen = seen or (1L shl id[i]); c[S12.troops[id[i]].a.ordinal]++; c[S12.troops[id[i]].b.ordinal]++ }; return c.count { it >= 2 } }
 
     /** Слияние войска [k] со всеми, с кем можно. */
     private fun join(k0: Int) {
@@ -98,11 +108,14 @@ class Hand {
     /** Купленное в бою сливается с полем, когда начинается расстановка. */
     fun settle() { var i = 0; while (i < n) { val before = n; join(i); if (n == before) i++ else i = 0 } }
 
-    fun sell(i: Int) { elixir += refund(id[i], star[i]); remove(i) }
+    fun sell(i: Int) { elixir += refund(id[i], star[i]); sold++; remove(i) }
 
     fun startRound(rd: Int, secs: Float) {
         round = rd; bonus = 0; battle = false; left = secs
         elixir += 5 + (if (income > 0) { income--; 1 } else 0)
+        if (mod == Mod.SMART_TRADE) elixir += sold
+        if (mod == Mod.TRAIT_GIFT && rd > 1) elixir += traits()
+        sold = 0; first = true
         cap = intArrayOf(2, 3, 4, 5, 6, 6)[minOf(rd - 1, 5)] + extraCap
         settle()
     }

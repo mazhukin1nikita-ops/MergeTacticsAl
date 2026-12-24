@@ -78,10 +78,19 @@ class Rng(seed: Long) {
 /** Значения, которых нет в источниках или по которым источники расходятся. Одни и те же для обеих сторон боя. */
 class Rules {
     var move = 1f; var ability = 1f; var period = 1f; var est = 1f
+    /** Сила отдельных свойств относительно справочника. */
+    var noble = 1f; var clan = 1f; var forest = 1f; var ace = 1f; var warrior = 1f; var ranger = 1f; var assassin = 1f; var blaster = 1f
+    /** Множитель урона ближников: замахи уходят в пустоту, пока цель бегает и толпа не пускает к ней. */
+    var melee = 1f
+    /** «Ярость» в последние 10 секунд боя: множитель скорости ударов. */
+    var frenzy = 1f
+    /** Модификаторы: «Зелье роста» (слабейшему +100 % HP и +50 % урона) и «Последний герой» (последнему +100 % урона). */
+    var potion = false; var lastHero = false
     /** Множитель силы свойств классов (их числа в справочнике помечены как возможно старые). */
     var cls = 1f
     var bomberRadius = 1
-    var tankShield = 1f
+    /** Щит «Танка» относительно справочника (40/80 %). По 76 боям с записей и видео — в 1,7 раза сильнее. */
+    var tankShield = 1.7f
     var leap = true
     /** Во сколько раз бонус «Аса» больше у капитана. В описании — втрое, но по 31 бою с записей ближе к полутора. */
     var captain = 1.5f
@@ -90,22 +99,22 @@ class Rules {
 
     fun random(r: Rng): Rules {
         move = r.range(0.7f, 1.4f); ability = r.range(0.6f, 1.4f); period = r.range(0.75f, 1.35f)
-        cls = r.range(0.4f, 1.1f); bomberRadius = 1 + r.int(2); tankShield = r.range(0.4f, 1.1f); captain = r.range(1f, 2.4f)
+        cls = r.range(0.4f, 1.1f); bomberRadius = 1 + r.int(2); tankShield = r.range(1.25f, 2.2f); captain = r.range(1f, 2.4f)
         for (i in hp.indices) {
             val w = if (S12.troops[i].est) 0.25f else 0.08f
             hp[i] = r.range(1 - w, 1 + w)
             dmg[i] = r.range(1 - w, 1 + w)
             // По окну у П.Е.К.К.А. 354 урона за 2 секунды, но на записях она бьёт слабее ожидаемого: часть замахов уходит в пустоту.
-            if (S12.troops[i].id == "pekka") dmg[i] = r.range(0.6f, 0.95f)
+            if (S12.troops[i].id == "pekka") dmg[i] = r.range(0.42f, 0.66f)
         }
         return this
     }
 }
 
 /** Состав: войска (индексы в [S12.troops]), звёзды 1..4 и клетки своей половины 0..19 (ряд сверху вниз × 5 + колонка). */
-class Team(val unit: IntArray, val star: IntArray, val cell: IntArray) {
+class Team(val unit: IntArray, val star: IntArray, val cell: IntArray, /** Множитель HP и урона: уровень карты ниже 16-го. */ val mul: FloatArray? = null) {
     val size get() = unit.size
-    fun copy() = Team(unit.clone(), star.clone(), cell.clone())
+    fun copy() = Team(unit.clone(), star.clone(), cell.clone(), mul)
     fun key() = unit.sorted().joinToString(",")
 }
 
@@ -190,20 +199,21 @@ class Battle(seed: Long) {
             val tt = S12.troops[t.unit[k]]; val z = t.star[k] - 1
             val own = 20 + t.cell[k]
             val i = add(t.unit[k], s, t.star[k], if (s == 0) own else 39 - own,
-                tt.hp[z] * rules.hp[t.unit[k]], tt.dmg[z] * rules.dmg[t.unit[k]])
+                tt.hp[z] * rules.hp[t.unit[k]] * (t.mul?.get(k) ?: 1f), tt.dmg[z] * rules.dmg[t.unit[k]] * (t.mul?.get(k) ?: 1f))
             range[i] = tt.range; moveS[i] = tt.moveSec * rules.move
-            var speed = 1f + pick(tr(i, S12.T.FOREST), .15f, .30f, .60f)
+            var speed = 1f + pick(tr(i, S12.T.FOREST), .15f, .30f, .60f) * rules.forest
             val w = tr(i, S12.T.WARRIOR)
-            if (w > 0) { rage[i] = 5f; rageV[i] = pick(w, .4f, .8f, .8f) * c }
+            if (w > 0) { rage[i] = 5f; rageV[i] = pick(w, .4f, .8f, .8f) * c * rules.warrior }
             hit[i] = tt.hit / speed
             val nob = tr(i, S12.T.NOBLE)
-            dmg[i] *= 1f + pick(nob, .15f, .30f, .60f)
+            dmg[i] *= 1f + pick(nob, .15f, .30f, .60f) * rules.noble
+            if (tt.range == 1) dmg[i] *= rules.melee
             val tk = tr(i, S12.T.TANK)
-            if (tk > 0) shield[i] = maxHp[i] * pick(tk, .4f, .8f, .8f) * rules.tankShield
+            if (tk > 0) shield[i] = maxHp[i] * pick(tk, .4f, .8f, 1.2f) * rules.tankShield
             if (tr(i, S12.T.BLASTER) > 0) range[i]++
             val ace = tr(i, S12.T.ACE)
             if (ace > 0) {
-                val v = pick(ace, .08f, .15f, .30f)
+                val v = pick(ace, .08f, .15f, .30f) * rules.ace
                 dmg[i] *= 1f + v; steal[i] = v
             }
             val ss = tr(i, S12.T.SUPERSTAR)
@@ -214,11 +224,14 @@ class Battle(seed: Long) {
         }
         if (tiers[S12.T.ACE.ordinal] > 0 && captain >= 0) {
             // «Капитан» — сильнейший союзник: тройной бонус.
-            val v = pick(tiers[S12.T.ACE.ordinal], .08f, .15f, .30f)
+            val v = pick(tiers[S12.T.ACE.ordinal], .08f, .15f, .30f) * rules.ace
             val had = if (has(captain, S12.T.ACE)) 1f + v else 1f
             dmg[captain] *= (1f + rules.captain * v) / had; steal[captain] = rules.captain * v
         }
-        if (first == n) return
+        if (rules.potion && first < n) {
+            var w = first; for (i in first until n) if (maxHp[i] < maxHp[w]) w = i
+            maxHp[w] *= 2f; hp[w] *= 2f; dmg[w] *= 1.5f
+        }
     }
 
     private fun alive(i: Int) = hp[i] > 0f
@@ -228,11 +241,14 @@ class Battle(seed: Long) {
         if (!alive(j)) return
         var d = dmg[i] * k
         val b = tr(i, S12.T.BLASTER)
-        if (b > 0) d *= 1f + DIST[pos[i]][pos[j]] * pick(b, .10f, .15f, .15f) * rules.cls
-        d *= 1f - pick(tr(j, S12.T.NOBLE), .15f, .30f, .60f)
+        if (b > 0) d *= 1f + DIST[pos[i]][pos[j]] * pick(b, .10f, .15f, .15f) * rules.cls * rules.blaster
+        d *= 1f - (pick(tr(j, S12.T.NOBLE), .15f, .30f, .60f) * rules.noble).coerceAtMost(.8f)
+        if (rules.lastHero && lone(side[i]) == i) d *= 2f
         pend[j] += d
         if (steal[i] > 0f) hp[i] = min(maxHp[i], hp[i] + d * steal[i])
     }
+
+    private fun lone(s: Int): Int { var w = -1; for (i in 0 until n) if (side[i] == s && alive(i) && type[i] >= 0) { if (w >= 0) return -1; w = i }; return w }
 
     private fun splash(i: Int, center: Int, radius: Int, k: Float, skip: Int = -1) {
         for (j in 0 until n) if (j != skip && side[j] != side[i] && alive(j) && DIST[center][pos[j]] <= radius) strike(i, j, k)
@@ -370,7 +386,7 @@ class Battle(seed: Long) {
         val kill = pend[tgt] >= hp[tgt] + shield[tgt]
         if (kill) {
             val s = tr(i, S12.T.ASSASSIN)
-            if (s > 0) { rage[i] = 3f; rageV[i] = pick(s, .3f, .6f, .6f) * rules.cls }
+            if (s > 0) { rage[i] = 3f; rageV[i] = pick(s, .3f, .6f, .6f) * rules.cls * rules.assassin }
             if (type[i] == SKING) { val c = freeNear(pos[tgt]); if (c >= 0) add(SKELETON, side[i], 1, c, maxHp[i] * 0.15f, dmg[i] * 0.3f) }
             if (type[i] == GOLD) {
                 var low = -1
@@ -417,7 +433,8 @@ class Battle(seed: Long) {
                 if (stun[i] > 0f) { stun[i] -= DT; continue }
                 var speed = 1f
                 if (rage[i] > 0f) { rage[i] -= DT; speed += rageV[i] }
-                if (stack[i] > 0) speed += stack[i] * pick(tr(i, S12.T.RANGER), .10f, .15f, .15f) * rules.cls
+                if (stack[i] > 0) speed += stack[i] * pick(tr(i, S12.T.RANGER), .10f, .15f, .15f) * rules.cls * rules.ranger
+                if (tick >= 200) speed *= rules.frenzy
                 wait[i] -= DT * speed
                 val tgt = nearest(i)
                 if (type[i] >= 0) {
@@ -463,7 +480,7 @@ class Battle(seed: Long) {
                         healed[j] = true
                         val c = tr(j, S12.T.CLAN)
                         if (c > 0) {
-                            hp[j] = min(maxHp[j], hp[j] + maxHp[j] * pick(c, .3f, .5f, 1f))
+                            hp[j] = min(maxHp[j], hp[j] + maxHp[j] * pick(c, .3f, .5f, 1f) * rules.clan)
                             rage[j] = 3f; rageV[j] = pick(c, .15f, .30f, .60f)
                         }
                         if (type[j] == QUEEN) { hidden[j] = 2f * rules.ability; dmg[j] *= 1f + 0.3f * rules.ability }

@@ -13,25 +13,25 @@ data class Turn(val kind: Kind, val a: Int = -1, val b: Int = -1) {
  */
 class BrainParams(
     /** Сколько силы состава не жалко за каплю эликсира, по раундам 1–8. Много — крутим всё подряд, 0 — состав не разбираем. */
-    val price: FloatArray = floatArrayOf(0.680f, 1.433f, 1.450f, 1.024f, 1.236f, 1.822f, 1.565f, 0.558f),
+    val price: FloatArray = floatArrayOf(1.108f, 1.272f, 1.520f, 1.285f, 2.771f, 1.212f, 1.050f, 0.800f),
     /** За сколько секунд до боя прекращаем крутить и выставляем лучших. */
-    val tail: Float = 3.710f,
-    /** За сколько секунд до этого цена капли плавно падает до нуля. Самоигра дала 0,7, но 6 не хуже (+0,001 ± 0,02), а на телефоне спокойнее. */
-    val fade: Float = 6f,
+    val tail: Float = 3.601f,
+    /** За сколько секунд до этого цена капли плавно падает до нуля. Самоигра дважды сошлась около 6. */
+    val fade: Float = 5.822f,
     /** Множитель цены капли, когда здоровья 3 и меньше. */
-    val danger: Float = 1.868f,
+    val danger: Float = 0.875f,
     /** Ценность одиночки: доля прибавки от будущего слияния. */
-    val single: Float = 1.386f,
+    val single: Float = 1.036f,
     /** Добавка к цене, когда продажа сразу даёт слияние. */
-    val merge: Float = 1.087f,
+    val merge: Float = 1.179f,
     /** Выбор карточки для прокрутки: штраф за цену и вес силы войска на 2★. */
-    val cheap: Float = 1.319f, val strong: Float = 1.871f,
+    val cheap: Float = 2.219f, val strong: Float = 3.267f,
     /** Цена капли в бою: войска со скамейки пригодятся в следующем раунде. */
-    val fight: Float = 0.295f,
+    val fight: Float = 0.173f,
     /** Скамейка полная: сколько капель стоит освобождённое место. Без него бот не различал «нужны деньги» и «нужно место» и продавал самых дорогих. */
-    val slot: Float = 5.368f,
+    val slot: Float = 6.211f,
     /** Сколько капель в секунду успеваем потратить. Что сверх этого до конца раунда, стоит [carry] обычной капли. */
-    val spend: Float = 1.146f, val carry: Float = 0.076f,
+    val spend: Float = 0.673f, val carry: Float = 0.443f,
 ) {
     fun toArray() = price + floatArrayOf(tail, fade, danger, single, merge, cheap, strong, fight, slot, spend, carry)
     companion object {
@@ -44,6 +44,20 @@ class BrainParams(
  * Отсюда и выбор состава, и ответ на вопрос «продать или оставить»: продаём, пока капля эликсира стоит дороже потерянной силы.
  */
 class Brain(@JvmField val p: BrainParams = BrainParams()) {
+    companion object {
+        /** Капля «Умной сделки» придёт только в следующем раунде, поэтому стоит чуть дешевле обычной. */
+        @JvmField var TRADE = 0.8f
+        /** Сила состава за каждое активное свойство при «Подарке особенности». */
+        @JvmField var GIFT = 0.5f
+        /**
+         * Сборка по умолчанию: ею играют все три топ-игрока на видео (3000+), и её же ставит на 5-е место из 134 596 оценка, подогнанная по 76 боям.
+         * Четыре «Танка» впереди (Рыцарь, Мегарыцарь, Гигант, Босс-бандитка), сзади Хлопушка и Принцесса. В самоигре ценить её на 15–35 % выше — это −0,021 ± 0,019 к среднему месту.
+         */
+        val PRO = listOf("knight", "mega_knight", "giant", "boss_bandit", "firecracker", "princess")
+        const val PRO_K = 1.25f
+        val PRO_MASK = PRO.fold(0L) { m, id -> m or (1L shl S12.index.getValue(id)) }
+        private val AVG2 = Hand.POOL.map { Power.unit[it * 4 + 1] }.average().toFloat()
+    }
     private val cnt = IntArray(12)
     private val loss = FloatArray(Hand.MAX)
 
@@ -56,8 +70,13 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
 
     /** Войска сборки, которую выбрал игрок (биты — номера в S12.troops): ценим их в полтора раза выше. */
     @JvmField var fav = 0L
+    /** Во сколько раз ценим войска сборки выше: выбранную игроком — в полтора, сборку по умолчанию — чуть-чуть. */
+    @JvmField var favK = 1.5f
 
-    fun power(h: Hand, mask: Int) = Power.of(h.id, h.star, h.n, mask, cnt, fav)
+    /** Сколько капель добавляет продажа по модификатору: у «Умной сделки» капля придёт в следующем раунде. */
+    private fun extra(h: Hand) = if (h.mod == Mod.SMART_TRADE) TRADE else 0f
+
+    fun power(h: Hand, mask: Int): Float { val s = Power.of(h.id, h.star, h.n, mask, cnt, fav, favK); if (h.mod != Mod.TRAIT_GIFT) return s; var c = 0; for (t in 0 until 12) if (cnt[t] >= 2) c++; return s + GIFT * c }
 
     /** Лучший состав из всего, что есть: маска войск. Чучело со скамейки берём, только если место иначе пропадёт. Жадный выбор и обмены, пока сила растёт. */
     fun best(h: Hand, cap: Int = h.cap): Int {
@@ -69,7 +88,6 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         while (c < cap) {
             var b = -1; var bw = -1f
             for (i in 0 until n) if (mask shr i and 1 == 0 && !h.stuck[i]) { val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; if (w > bw) { bw = w; b = i } }
-            if (b < 0) { for (i in 0 until n) if (mask shr i and 1 == 0) { b = i; break } }
             if (b < 0) break
             mask = mask or (1 shl b); c++
         }
@@ -109,6 +127,15 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         val mask = best(h)
         if (deploy && (!spin || benchFull)) lineUp(h, mask, room, spin)?.let { return it }
 
+        // Первая карточка раунда бесплатная или сразу 2★: берём ту, от которой больше всего толку, — пару или самую дорогую.
+        if (h.first && !h.battle && (h.mod == Mod.FIRST_FREE || h.mod == Mod.FIRST_CHOICE)) {
+            val z = if (h.mod == Mod.FIRST_CHOICE) 2 else 1; var fb = -1; var fs = -1f
+            for (i in 0..2) if (h.shop[i] != -1 && h.canBuy(i)) {
+                val u = h.shop[i]; val g = if (u == Hand.MYSTERY) 2.3f else Hand.refund(u, z).toFloat() + .5f * Power.unit[u * 4 + z]
+                val s = g - h.cost(i) + (if (h.paired(i)) 2.5f else 0f); if (s > fs) { fs = s; fb = i }
+            }
+            if (fb >= 0) return Turn(Turn.Kind.BUY, fb)
+        }
         // Слияние по карману — всегда: возвращает 1–2 капли и делает войско сильнее. Из нескольких — самое полезное.
         var pick = -1; var pw = -1f
         for (i in 0..2) if (h.paired(i) && Hand.COST[h.shop[i]] <= h.elixir) {
@@ -131,7 +158,7 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
             var b = -1; var bl = Float.MAX_VALUE; var sum = 0; var cheapest = -1; var cr = Float.MAX_VALUE
             for (k in 0 until h.n) {
                 if (!sellable(h, k) || (h.id[k] == u && h.star[k] == 1)) continue
-                val g = Hand.refund(h.id[k], h.star[k]); if (loss[k] > (price + p.merge * price) * useful(h.elixir, g)) continue
+                val g = Hand.refund(h.id[k], h.star[k]); if (loss[k] > (price + p.merge * price) * (useful(h.elixir, g) + extra(h))) continue
                 sum += g
                 if (g >= need && loss[k] < bl) { bl = loss[k]; b = k }
                 val r = loss[k] / g; if (r < cr) { cr = r; cheapest = k }
@@ -144,7 +171,10 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         val free = room || !benchFull
         if (free && spin) {
             var b = -1; var bs = -1e9f
-            for (i in 0..2) if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir) {
+            for (i in 0..2) if (h.shop[i] == Hand.MYSTERY && h.cost(i) <= h.elixir) {
+                // Под закрытой карточкой в среднем войско дороже трёх: теряем на ней меньше, чем на любой другой.
+                val s = -p.cheap * (1f - rich) * (3f - .7f) + p.strong * AVG2; if (s > bs) { bs = s; b = i }
+            } else if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir) {
                 val u = h.shop[i]; val s = -p.cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1]
                 if (s > bs) { bs = s; b = i }
             }
@@ -156,11 +186,11 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
             return Turn(Turn.Kind.WAIT)
         }
         // Нет места или денег: продаём то, что дешевле всего обойдётся составу — в пересчёте на пользу от продажи.
-        var min = 9; for (i in 0..2) if (h.shop[i] >= 0) min = minOf(min, Hand.COST[h.shop[i]])
+        var min = 9; for (i in 0..2) if (h.shop[i] != -1) min = minOf(min, h.cost(i))
         val place = if (free) 0f else p.slot
         var b = -1; var br = Float.MAX_VALUE; var two = 0; var g1 = 0; var g2 = 0
         for (k in 0 until h.n) if (sellable(h, k)) {
-            val g = Hand.refund(h.id[k], h.star[k]); val q = useful(h.elixir, g) + place
+            val g = Hand.refund(h.id[k], h.star[k]); val q = useful(h.elixir, g) + place + extra(h)
             if (q <= 0f || loss[k] > price * q) continue
             two++; if (g > g1) { g2 = g1; g1 = g } else if (g > g2) g2 = g
             if (h.elixir + g < min && free) continue
@@ -187,6 +217,25 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         return b
     }
 
+    /**
+     * Что продать, не дожидаясь новых карточек: скамейка полная, и следующим ходом всё равно придётся освобождать место. -1 — ничего.
+     * Пока карточки вылетают, купить нельзя, поэтому такая продажа не стоит времени.
+     */
+    fun ahead(h: Hand): Int {
+        if (h.battle.not() && h.onField() < h.cap || h.onBench() < 5) return if (h.battle || h.elixir > 2) -1 else cash(h)
+        losses(h, best(h)); top = if (h.battle) 999f else (h.left - p.tail).coerceAtLeast(0f) * p.spend + 3f
+        val fadeK = if (h.battle) p.fight else ((h.left - p.tail) / p.fade).coerceIn(0f, 1f)
+        val price = p.price[(if (h.battle) h.round + 1 else h.round).coerceIn(1, 8) - 1] * fadeK * (if (h.hp <= 3 && !h.battle) p.danger else 1f)
+        var b = -1; var br = Float.MAX_VALUE
+        for (k in 0 until h.n) if (sellable(h, k)) {
+            // Одиночка может оказаться парой новой карточке: 3 из 24.
+            val q = useful(h.elixir, Hand.refund(h.id[k], h.star[k])) + p.slot + extra(h); val l = loss[k] + (if (h.star[k] == 1) .125f * p.merge * price * 2f else 0f)
+            if (l > price * q) continue
+            val r = l / q; if (r < br) { br = r; b = k }
+        }
+        return b
+    }
+
     /** Какое войско со скамейки составу нужно меньше всех: его место понадобилось для награды. -1 — продавать некого. */
     fun spare(h: Hand): Int {
         losses(h, best(h)); var b = -1
@@ -202,8 +251,8 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         var put = -1; var pw = -1f; var out = -1; var ow = Float.MAX_VALUE
         for (i in 0 until h.n) {
             val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; val inside = mask shr i and 1 == 1
-            // Чучело занимает место, пока крутим, — его ставим только в конце.
-            if (!h.field[i] && inside && w > pw && !(spin && h.stuck[i])) { pw = w; put = i }
+            // Чучело ставит сам бот: места бойца оно не занимает.
+            if (!h.field[i] && inside && w > pw && !h.stuck[i]) { pw = w; put = i }
             if (h.field[i] && !inside && !h.stuck[i] && w < ow) { ow = w; out = i }
         }
         if (put < 0) return null

@@ -29,6 +29,9 @@ object ItemBook {
         GameItem("dagger", "Кинжал герцогини", ItemRole.HITTER, "урон"),
     )
 
+    /** Кому боевые предметы нужнее: по видео игроков 3000+ (Хлопушка, Принцесса, Мушкетёр). */
+    private val CARRY = mapOf("firecracker" to 3f, "princess" to 2.4f, "musketeer" to 2.2f, "archer" to 1.6f)
+
     /** Узнаёт предмет по 64 цветам или возвращает null. */
     fun match(rgb: IntArray): GameItem? = items.filter { it.look.isNotEmpty() }
         .map { it to distance(rgb, it.look) }.minByOrNull { it.second }?.takeIf { it.second < 34 }?.first
@@ -49,7 +52,8 @@ object ItemBook {
         val hp = t.hp[z]; val dps = t.dmg[z] / t.hit
         val s = when (item?.role) {
             ItemRole.TANK -> hp * (if (t.range <= 1) 1f else 0.3f)
-            ItemRole.HITTER -> dps * 12f * (if (item.id == "axe" && t.range > 1) 0.7f else 1f)
+            // Топ-игроки вешают топор и меч на дальника сборки: он бьёт весь бой из-за спин танков. Первая — Хлопушка.
+            ItemRole.HITTER -> dps * 12f * (CARRY[id] ?: if (t.range > 1) 1.2f else 1f)
             ItemRole.GUARD -> hp * 0.5f + dps * 4f
             else -> hp * 0.5f + dps * 6f
         }

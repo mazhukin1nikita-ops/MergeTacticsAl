@@ -8,7 +8,7 @@ val LO = FloatArray(19) { 0f }.also { it[17] = .5f; it[8] = 3.5f; it[9] = .5f };
 object Evolve { @JvmStatic fun main(a: Array<String>) { RMIN = 1f; RMAX = 2.2f; val gens = a[0].toInt(); val per = a[1].toInt(); val R = Random(a[2].toLong()); val lam = 22; val mu = 6; val D = 19; RICH = -1; PF = .4f
  var mean = if (a.size > 4) java.io.File(a[4]).readText().split(",").map { it.toFloat() }.toFloatArray() else BrainParams().toArray(); if (mean.size < 19) mean = mean + floatArrayOf(3f, 3f, .1f); val sg = FloatArray(D) { (if (a.size > 4) .2f else .35f) * (mean[it] + .15f) }; HALL += mean.clone(); val w = FloatArray(mu) { (Math.log(mu + .5) - Math.log(it + 1.0)).toFloat() }.let { x -> val s = x.sum(); FloatArray(mu) { x[it] / s } }
  for (g in 1..gens) { val pop = List(lam) { i -> if (i == 0) mean.clone() else FloatArray(D) { d -> (mean[d] + sg[d] * R.nextGaussian().toFloat()).coerceIn(LO[d], HI[d]) } }
-  val sc = pop.map { x -> eval(Pl(BrainParams.of(x), 1.1f, 0), 5000L + 1000 * a[2].toLong() + g, per, ::hard) }; val ord = pop.indices.sortedBy { sc[it].avg }
+  val sc = pop.map { x -> eval(Pl(BrainParams.of(x), 1.1f, 0, cash = 3f, buyT = .78f), 5000L + 1000 * a[2].toLong() + g, per, ::hard) }; val ord = pop.indices.sortedBy { sc[it].avg }
   val nm = FloatArray(D) { d -> (0 until mu).sumOf { (w[it] * pop[ord[it]][d]).toDouble() }.toFloat() }
   for (d in 0 until D) { val v = Math.sqrt((0 until mu).sumOf { val q = pop[ord[it]][d] - mean[d]; (w[it] * q * q).toDouble() }).toFloat(); sg[d] = (.75f * sg[d] + .25f * v * 1.25f).coerceAtLeast(.02f) }
   mean = nm; if (g % 5 == 0) HALL += mean.clone()

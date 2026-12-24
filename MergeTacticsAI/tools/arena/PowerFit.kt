@@ -5,7 +5,9 @@ val POOL0=S12.troops.indices.filter{!S12.troops[it].quest}; val TN=S12.troops.si
 fun cellsFor(u:IntArray,n:Int,f:Int,r:Rng):IntArray{ val used=BooleanArray(20); val o=IntArray(n)
  for(i in 0 until n){ val rg=S12.troops[u[i]].range>1; val cols=when(f){0->intArrayOf(0,4,1,3,2);1->intArrayOf(2,1,3,0,4);else->intArrayOf(r.int(5),r.int(5),r.int(5),r.int(5),r.int(5),0,1,2,3,4)}
   val rows=if(rg) intArrayOf(3,2,1,0) else if(f==2) intArrayOf(r.int(2),0,1,2,3) else intArrayOf(0,1,2,3); var c=-1; loop@ for(a in rows) for(b in cols) if(!used[a*5+b]){c=a*5+b;break@loop}; used[c]=true;o[i]=c }; return o }
-fun rndTeam(r:Rng,n:Int,lvl:Float):Team{ val u=IntArray(n); for(i in 0 until n){ var x:Int; do x=POOL0[r.int(POOL0.size)] while(r.int(10)>0 && (0 until i).any{u[it]==x}); u[i]=x }
+/** Половина составов собрана вокруг одного свойства: иначе высокие уровни почти не встречаются. */
+val BYT=S12.T.values().map{t->POOL0.filter{S12.troops[it].a==t||S12.troops[it].b==t}}
+fun rndTeam(r:Rng,n:Int,lvl:Float):Team{ val foc=if(r.int(2)==0) r.int(12) else -1; val u=IntArray(n); for(i in 0 until n){ var x:Int; do x=if(foc>=0&&r.float()<.6f) BYT[foc][r.int(BYT[foc].size)] else POOL0[r.int(POOL0.size)] while(r.int(10)>0 && (0 until i).any{u[it]==x}); u[i]=x }
  val s=IntArray(n){ val q=lvl+r.range(-1f,1f); (q+.5f).toInt().coerceIn(1,4) }; return Team(u,s,cellsFor(u,n,r.int(3),r)) }
 fun feats(t:Team,out:IntArray):Int{ var k=0; val cnt=IntArray(12); var seen=0L; for(i in 0 until t.size){ out[k++]=t.unit[i]*4+t.star[i]-1; val b=1L shl t.unit[i]; if(seen and b==0L){ seen=seen or b; cnt[S12.troops[t.unit[i]].a.ordinal]++; cnt[S12.troops[t.unit[i]].b.ordinal]++ } }; for(x in 0..11){ val q=minOf(3,cnt[x]/2); if(q>0) out[k++]=TN*4+x*4+q }; return k }
 object PowerFit{ @JvmStatic fun main(a:Array<String>){ val total=a[0].toInt(); val th=2; val data=Array(th){ArrayList<IntArray>()}; val res=Array(th){ArrayList<Float>()}
