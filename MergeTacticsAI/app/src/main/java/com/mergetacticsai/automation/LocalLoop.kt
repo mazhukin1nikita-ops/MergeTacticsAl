@@ -118,6 +118,7 @@ class LocalLoop(
     /** [rich] — денег хватает и без этой продажи: следующую карточку берём, не дожидаясь, пока слот опустеет на экране. */
     private class PendingSell(val slot: Int, val at: Long, val held: Held?, val jid: Long = -1L, val rich: Boolean = false)
     /** Лишнее войско уходит с поля на свободный слот скамейки (когда она не полная). */
+    private class PendingSwap(val slot: Int, val cell: Int, val at: Long, val inn: PlacedUnit, val out: PlacedUnit?)
     private class PendingFieldSell(val cell: Int, val at: Long, val name: String, val jid: Long)
 
     private class PendingBoardMove(val cell: Int, val slot: Int, val at: Long, val unit: PlacedUnit)
@@ -137,6 +138,12 @@ class LocalLoop(
     private val costTries = HashMap<Long, Pair<Int, Long>>()
     private var pendingBuy: PendingBuy? = null
     private var pendingPlace: PendingPlace? = null
+    private var pendingSwap: PendingSwap? = null
+    /** За столько игра меняет войска местами: на записи 0.25.0 хватило 0,4 с. */
+    private val SWAP_MS = 400L
+    /** Сколько раз подряд обмен перетаскиванием не вышел: после двух меняем по-старому, через продажу. */
+    private var swapMiss = 0
+    private val swappedIn = HashSet<Pair<String, Int>>()
     private var pendingSell: PendingSell? = null
     private var pendingBoardMove: PendingBoardMove? = null
     private var pendingFieldSell: PendingFieldSell? = null
@@ -344,7 +351,7 @@ class LocalLoop(
 
     fun start(scope: CoroutineScope) {
         stop()
-        memory.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null
+        memory.clear(); pendingBuy = null; pendingPlace = null; pendingSell = null; pendingSwap = null; swapMiss = 0
         costTries.clear(); swapFails = 0; lastSwapAt = 0L; noVictimLogAt = 0L; boardFullHint = false; ignoreFullUntil = 0L
         tacticalMoveRound = -1
         pendingFieldSell = null; fieldSellFails.clear()
@@ -966,6 +973,8 @@ class LocalLoop(
         val eyes = k.eyes ?: return
         votes.entries.removeAll { (r, v) -> if (r >= 100) !bench[r - 100] else now - v.at > 1500 }
         fun vote(r: Int, cx: Float, cy: Float): String? {
+            // Обмен ещё летит: на экране прежние места, по ним имена не поправляем.
+            pendingSwap?.let { if ((r == it.cell || r == 100 + it.slot) && now - it.at < SWAP_MS) return null }
             val s = eyes.look(bmp, cx, cy)
             // Без цифры уровня это чучело, на кого бы оно ни было похоже.
             val plain = !com.mergetacticsai.vision.BarScanner.level(bmp.width, bmp.height, cx, cy) { x, y -> bmp.getPixel(x, y) }
@@ -1001,17 +1010,39 @@ class LocalLoop(
             fixedSlots -= i; dummyBench -= i; val u = held[i]
             if (u?.troopId == id || (u?.troopId != null && (!firm(100 + i) || !eyes.knows(u.troopId)))) continue
             if (u != null) fixes += "слот ${i + 1} ${name(u.troopId)} → ${name(id)}"
+            // Войска поменяли местами рукой: раз на скамейке теперь тот, кто числился на поле, то на поле — тот, кто был здесь.
+            // На записи 0.25.0 бот этого не понял, насчитал двух Лучниц и продал Гоблинов.
+            val was = u?.troopId
+            if (was != null) board.keys.firstOrNull { board[it]?.troopId == id && votes[it]?.id == was }?.let { c ->
+                board[c] = PlacedUnit(was, (fieldNow[HexGrid.cells[c].toHex()] ?: 0).takeIf { it > 0 } ?: 1); agreed.remove(c); fixes += "${HexMap.label(HexGrid.cells[c].toHex())} ${name(id)} → ${name(was)}"
+            }
             val t = k.troops[id]
             held[i] = Held(null, t?.cost, t?.trait?.takeIf { it.isNotEmpty() }, id, u?.boughtAt ?: now)
         }
+        // Два одинаковых войска с одной звездой при расстановке сразу сливаются. Видим пару — значит, одно имя устарело: верим свежему взгляду.
+        twins.clear()
+        if (ScreenState.shopReady(bmp)) {
+            val all = (0 until 5).filter { bench[it] && held[it]?.troopId != null }.map { Triple(100 + it, held[it]!!.troopId!!, benchMem[it]) } + board.filter { (ix, u) -> ix !in fixed && !FieldFixer.isPseudo(u.troopId) }.map { (ix, u) -> Triple(ix, u.troopId, u.stars) }
+            for (g in all.groupBy { it.second to it.third }.values) if (g.size > 1 && g[0].third < 4) for ((r, id, _) in g) {
+                agreed.remove(r); val v = votes[r]
+                if (v != null && v.id != id && v.id != com.mergetacticsai.vision.UnitEyes.DUMMY && now - v.at < 400) {
+                    if (r >= 100) { val t = k.troops[v.id]; held[r - 100] = Held(null, t?.cost, t?.trait?.takeIf { it.isNotEmpty() }, v.id, held[r - 100]?.boughtAt ?: now) } else board[r] = board.getValue(r).copy(troopId = v.id)
+                    fixes += "${if (r >= 100) "слот ${r - 99}" else HexMap.label(HexGrid.cells[r].toHex())} ${name(id)} → ${name(v.id)} (двойник)"
+                } else twins += r
+            }
+        }
+        if (twins.isEmpty()) twinAt = 0L else if (twinAt == 0L) twinAt = now
         if (fixes.isNotEmpty()) com.mergetacticsai.record.ScreenRecorder.note("ГЛАЗА поправили: " + fixes.joinToString(", "))
     }
 
     /** Имена войск соперника по клеткам его половины: клетка → имя → сколько кадров. */
     private val agreed = HashMap<Int, String>()
+    /** Войска-двойники, которых не может быть, и с какого времени их видим. */
+    private val twins = HashSet<Int>()
+    private var twinAt = 0L
     private fun nameOf(r: Int) = if (r >= 100) held[r - 100]?.troopId else board[r]?.troopId
     /** Глаза сейчас видят в этом войске кого-то другого: продавать рано. */
-    private fun unsure(r: Int): Boolean { val v = votes[r] ?: return false; return v.id != nameOf(r) && System.currentTimeMillis() - v.at < 700 }
+    private fun unsure(r: Int): Boolean { if (r in twins && System.currentTimeMillis() - twinAt < 1500) return true; val v = votes[r] ?: return false; return v.id != nameOf(r) && System.currentTimeMillis() - v.at < 700 }
     private val foeVotes = HashMap<Int, HashMap<String, Int>>()
     private var foeReady = 0
 
@@ -1795,7 +1826,7 @@ class LocalLoop(
             return
         }
         controller.transition(AgentState.ANALYZING)
-        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; tileLooks = 0; tileDone = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); agreed.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
+        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; tileLooks = 0; tileDone = 0; swappedIn.clear(); swapMiss = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); agreed.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
         // Номер раунда написан на экране. Меньше прежнего — это уже другой матч. Ему верим, только если число держится полсекунды.
         val onScreen = if (deployFrames > 0) DigitReader.round(bmp) else null
         if (onScreen != roundSeen) { roundSeen = onScreen ?: roundSeen; roundSeenAt = nowMatch }
@@ -1876,6 +1907,16 @@ class LocalLoop(
                 check.act("выставить", p.cell, false); badCells += p.cell; placedAt.remove(p.cell); pendingPlace = null; placeGate.onFail(); boardFullHint = true
                 log("Не получилось поставить на поле — следующая попытка через 20 с")
             } else return
+        }
+        // Проверка обмена: глаза должны увидеть на клетке того, кого мы туда тащили.
+        pendingSwap?.let { p ->
+            val v = votes[p.cell]?.takeIf { it.n >= 2 && it.at > p.at }?.id
+            if (now - p.at < SWAP_MS || (v == null && now - p.at < 1100 && knowledge().eyes != null)) return
+            pendingSwap = null
+            if (v != null && v == p.out?.troopId && v != p.inn.troopId) {
+                board[p.cell] = p.out; held[p.slot] = heldFor(p.inn, knowledge()); swapMiss++
+                check.act("поменять", p.cell, false); log("Поменять местами не вышло (попытка $swapMiss из 2)")
+            } else { swapMiss = 0; check.act("поменять", p.cell, true) }
         }
         // Проверка продажи.
         pendingSell?.let { p ->
@@ -2337,6 +2378,7 @@ class LocalLoop(
         // Своих незнакомцев не продаём не глядя: под «незнакомым войском» однажды оказался Мегарыцарь 3★.
         val target = when (move.kind) { Turn.Kind.SELL -> handRef[move.a]; Turn.Kind.SWAP -> handRef[move.b]; else -> -1 }
         if (target >= 0 && left > 2f && unsure(target)) return
+        if (move.kind == Turn.Kind.SWAP && left > 2f && handRef[move.a] >= 0 && unsure(handRef[move.a])) return
         if (target >= 0 && left > 2.5f && (if (target >= 100) held[target - 100] == null else target !in board) && (strangeTries[target] ?: 0) < 2 && look(target, k)) return
         // Поле соперника смотрим раз за раунд. Крутить не на что — подробно, с именами; иначе быстро, в самом конце круга.
         val idle = spin && move.kind == Turn.Kind.WAIT && left > brain.p.tail + 3f
@@ -2349,7 +2391,10 @@ class LocalLoop(
         }
         when (move.kind) {
             Turn.Kind.PUT -> { if (handRef[move.a] >= 100 && (placeGate.canTry() || badCells.size < 3) && putUnit(handRef[move.a] - 100, hand.id[move.a], hand.star[move.a], occ, w, h)) return }
-            Turn.Kind.SWAP -> if (left > 2f && sellFromField(handRef[move.b], board[handRef[move.b]]?.let { unitName(k, it) } ?: "незнакомое войско", "место для войска сильнее", w, h)) return
+            // Кого в этом раунде уже вывели обменом, обратно не убираем: иначе бот гоняет двоих туда-сюда, а время идёт.
+            Turn.Kind.SWAP -> if (board[handRef[move.b]]?.let { it.troopId to it.stars } in swappedIn) {}
+                else if (handRef[move.a] >= 100 && swapMiss < 2) { if (left > 1.2f && swapIn(handRef[move.a] - 100, handRef[move.b], hand.id[move.a], hand.star[move.a], k, w, h)) return }
+                else if (left > 2f && sellFromField(handRef[move.b], board[handRef[move.b]]?.let { unitName(k, it) } ?: "незнакомое войско", "место для войска сильнее", w, h)) return
             else -> {}
         }
         if (left > 1.2f && dummyIn(occ, bench, w, h, now)) return
@@ -2494,6 +2539,26 @@ class LocalLoop(
         log("Выставляю «${troop?.let { knowledge().troops[it]?.name } ?: "войско"}» $star★ (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1})")
         pendingPlace = PendingPlace(slot, to, System.currentTimeMillis(), troop?.let { PlacedUnit(it, star) }, soft)
         movedTo += to; placedAt[to] = System.currentTimeMillis(); placedFrom[to] = slot
+        delay(Timing.placeDelayMs)
+        return true
+    }
+
+    /**
+     * Меняем местами войско со скамейки и войско на поле одним перетаскиванием: игра сама отправляет второго на скамейку (видно на записи 0.25.0,
+     * раунд 1). До 0.26.0 бот ради места продавал бойца с поля и терял его копии: в самоигре это стоило 0,10 места.
+     */
+    private suspend fun swapIn(slot: Int, cell: Int, id: Int, star: Int, k: LoopKnowledge, w: Int, h: Int): Boolean {
+        val c = HexGrid.cells[cell]; val out = board[cell]
+        val inn = PlacedUnit(held[slot]?.troopId ?: com.mergetacticsai.map.S12.troops[id].id, star)
+        // Одинаковых с одной звездой быть не может: имя на клетке устарело, смотрим ещё раз.
+        if (out?.troopId == inn.troopId && out.stars == star) { votes.remove(cell); agreed.remove(cell); board.remove(cell); return false }
+        if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
+        log("Меняю местами: «${unitName(k, inn)}» $star★ на поле, «${out?.let { unitName(k, it) } ?: "незнакомое войско"}» на скамейку (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1})")
+        swappedIn += inn.troopId to inn.stars
+        board[cell] = inn; held[slot] = out?.let { heldFor(it, k) }; benchMem[slot] = out?.stars ?: 1
+        for (r in intArrayOf(cell, 100 + slot)) { votes.remove(r); agreed.remove(r) }
+        equipped.remove(cell); missingSince.remove(cell); against = null; aimed = null
+        pendingSwap = PendingSwap(slot, cell, System.currentTimeMillis(), inn, out)
         delay(Timing.placeDelayMs)
         return true
     }

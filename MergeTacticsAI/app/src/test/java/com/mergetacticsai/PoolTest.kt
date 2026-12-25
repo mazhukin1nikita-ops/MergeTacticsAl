@@ -41,6 +41,22 @@ class PoolTest {
         assertEquals(6, bot().best(h)); h.field[2] = true; h.field[0] = false; assertEquals(2, h.goblins())
     }
 
+    /** Пара гоблинов в начале боя кидает на скамейку бесплатного: за 2–3 капли, а с четырьмя — за 3–4. Одному гоблину не положено. */
+    @Test fun goblinPairBringsFreeGoblin() {
+        for (seed in 1L..40L) {
+            val h = hand(1, 0); h.add(u("goblins"), 1, true); h.goblinOrb(Rng(seed)); assertEquals(1, h.n)
+            h.add(u("dart_goblin"), 1, true); h.battle = true; h.goblinOrb(Rng(seed)); assertEquals(3, h.n); assertTrue(!h.field[2]); assertTrue(Hand.isGoblin(h.id[2]) && Hand.COST[h.id[2]] <= 3)
+        }
+        val f = hand(5, 0); for (g in listOf("goblins", "spear_goblin", "dart_goblin", "goblin_machine")) f.add(u(g), 1, true)
+        f.battle = true; f.goblinOrb(Rng(1)); assertTrue(Hand.COST[f.id[4]] >= 3)
+    }
+
+    /** К первому гоблину в первом раунде берём второго, другого. */
+    @Test fun secondGoblinIsPreferredEarly() {
+        val h = hand(1, 5); h.add(u("goblins"), 1, true); h.add(u("archer"), 1, true); h.shop[0] = u("firecracker"); h.shop[1] = u("knight"); h.shop[2] = u("spear_goblin")
+        val m = bot().decide(h); assertEquals(Turn.Kind.BUY, m.kind); assertEquals(2, m.a)
+    }
+
     /** Во втором раунде за одну и ту же каплю бот не разбирает скамейку одиночек, пока до боя далеко. */
     @Test fun poorAndRichMatchesUseDifferentNumbers() {
         val b = bot(); b.decide(hand(3, 5)); assertTrue(b.p === b.poor); b.decide(hand(4, 11)); assertTrue(b.p === b.rich)

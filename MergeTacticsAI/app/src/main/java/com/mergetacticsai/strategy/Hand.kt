@@ -16,6 +16,7 @@ class Hand {
         /** Закрытая карточка «Таинственного магазина»: кто под ней, видно только после покупки. Стоит всегда 3. */
         const val MYSTERY = -2
         private val SPEAR = S12.index.getValue("spear_goblin")
+        fun isGoblin(u: Int) = S12.troops[u].a == S12.T.GOBLIN || S12.troops[u].b == S12.T.GOBLIN
         /**
          * Копий войска в общем на всех запасе: за 2 капли — 8, за 3 — 6, за 4 и 5 — по 4 (Supercell, 11-й сезон). На записях то же самое: когда у нас уже
          * все 6 копий за 3 капли, войско выпадало в 0,11 раза от обычного, все 4 за 4 капли — в 0,07, все 4 за 5 — в 0,05.
@@ -127,8 +128,18 @@ class Hand {
         add(u, if (first && mod == Mod.FIRST_CHOICE) 2 else 1, toField); first = false; join(n - 1); roll(r)
     }
 
-    /** Капли от «Гоблинов» за бой: примерно 2 за двух разных на поле, 4 за четырёх. */
-    fun goblins(): Int { var m = 0L; for (i in 0 until n) if (field[i] && !stuck[i] && (S12.troops[id[i]].a == S12.T.GOBLIN || S12.troops[id[i]].b == S12.T.GOBLIN)) m = m or (1L shl id[i]); return java.lang.Long.bitCount(m) / 2 * 2 }
+    /** Сколько разных гоблинов на поле: метка или чучело со свойством добавляют одного. */
+    fun goblins(): Int { var m = 0L; for (i in 0 until n) if (field[i] && !stuck[i] && isGoblin(id[i])) m = m or (1L shl id[i]); return java.lang.Long.bitCount(m) + (gift shr S12.T.GOBLIN.ordinal and 1) }
+
+    /**
+     * «Гоблин» в начале боя кидает на скамейку бесплатного гоблина: за двух разных на поле — за 2–3 капли, за четырёх — за 3–4. Видно и на записи 0.25.0
+     * (раунд 2: пришли Гоблины и тут же слились в 2★), и на видео игроков с 2800–3700 кубками.
+     */
+    fun goblinOrb(r: Rng) {
+        val g = goblins(); if (g < 2 || onBench() >= 5) return
+        val c = if (g >= 4) 3..4 else 2..3; val l = POOL.filter { isGoblin(it) && COST[it] in c && (pool?.get(it) ?: 1) > 0 }; if (l.isEmpty()) return
+        val u = l[r.int(l.size)]; pool?.let { it[u]-- }; add(u, 1, false); if (battle) join(n - 1)
+    }
     /** Сколько свойств активно на поле. */
     fun traits(): Int { val c = IntArray(12); var seen = 0L; for (i in 0 until n) if (field[i] && seen and (1L shl id[i]) == 0L) { seen = seen or (1L shl id[i]); c[S12.troops[id[i]].a.ordinal]++; c[S12.troops[id[i]].b.ordinal]++ }; return c.count { it >= 2 } }
 
@@ -156,7 +167,6 @@ class Hand {
         elixir += 5 + (if (income > 0) { income--; 1 } else 0)
         if (mod == Mod.SMART_TRADE) elixir += sold
         if (mod == Mod.TRAIT_GIFT && rd > 1) elixir += traits()
-        if (rd > 1) elixir += goblins()
         sold = 0; first = true
         cap = intArrayOf(2, 3, 4, 5, 6, 6)[minOf(rd - 1, 5)] + extraCap
         settle()

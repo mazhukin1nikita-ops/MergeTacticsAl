@@ -44,14 +44,16 @@ class BrainParams(
     val gob: Float = 2.000f,
     /** Во сколько раз важнее дешёвая карточка в раундах 1–3. */
     val cheapEarly: Float = 2.078f,
+    /** До какого раунда держим пару гоблинов ради бесплатного гоблина и насколько охотнее покупаем второго разного. */
+    val gobTill: Float = 2f, val gobBuy: Float = 3f,
 ) {
-    fun toArray() = price + floatArrayOf(tail, fade, danger, single, merge, cheap, strong, fight, slot, spend, carry, grow, want, team, pair, favEarly, favMid, gob, cheapEarly)
+    fun toArray() = price + floatArrayOf(tail, fade, danger, single, merge, cheap, strong, fight, slot, spend, carry, grow, want, team, pair, favEarly, favMid, gob, cheapEarly, gobTill, gobBuy)
     companion object {
         /** Для богатой катки: [Brain.tune]. Найдены отдельной самоигрой с добавкой 3–5 капель за раунд и щедрыми режимами. */
         val RICH = of(floatArrayOf(1.685f, 1.442f, 1.456f, 1.152f, 0.961f, 1.510f, 1.455f, 2.774f, 3.539f, 7.226f, 1.557f, 1.179f, 1.500f, 2.399f, 2.652f, 0.236f, 7.306f, 0.941f, 0.065f, 0.923f, 2.847f, 14.471f, 0.698f, 2.311f, 2.155f, 1.735f, 1.032f))
         /** «Умная сделка»: продажи сами приносят капли, придерживать одиночек незачем. Это числа 0.24.0: новые здесь проигрывали им 0,03–0,08 места. */
-        val TRADE = of(floatArrayOf(1.820f, 1.276f, 1.297f, 1.056f, 0.931f, 1.356f, 1.366f, 2.519f, 3.520f, 6.293f, 1.484f, 1.077f, 1.215f, 2.240f, 2.417f, 0.281f, 6.836f, 0.911f, 0.052f, 0.967f, 3.332f, 15.008f))
-        fun of(x: FloatArray) = BrainParams(x.copyOf(8), x[8], x[9], x[10], x[11], x[12], x[13], x[14], x[15], x.getOrElse(16) { 0f }, x.getOrElse(17) { 99f }, x.getOrElse(18) { 1f }, x.getOrElse(19) { 0f }, x.getOrElse(20) { 0f }, x.getOrElse(21) { 0f }, x.getOrElse(22) { 0f }, x.getOrElse(23) { -1f }, x.getOrElse(24) { -1f }, x.getOrElse(25) { 0f }, x.getOrElse(26) { 1f })
+        val TRADE = of(floatArrayOf(1.820f, 1.276f, 1.297f, 1.056f, 0.931f, 1.356f, 1.366f, 2.519f, 3.520f, 6.293f, 1.484f, 1.077f, 1.215f, 2.240f, 2.417f, 0.281f, 6.836f, 0.911f, 0.052f, 0.967f, 3.332f, 15.008f, 0f, -1f, -1f, 2f, 1f, 2f, 3f))
+        fun of(x: FloatArray) = BrainParams(x.copyOf(8), x[8], x[9], x[10], x[11], x[12], x[13], x[14], x[15], x.getOrElse(16) { 0f }, x.getOrElse(17) { 99f }, x.getOrElse(18) { 1f }, x.getOrElse(19) { 0f }, x.getOrElse(20) { 0f }, x.getOrElse(21) { 0f }, x.getOrElse(22) { 0f }, x.getOrElse(23) { -1f }, x.getOrElse(24) { -1f }, x.getOrElse(25) { 0f }, x.getOrElse(26) { 1f }, x.getOrElse(27) { 2f }, x.getOrElse(28) { 3f })
     }
 }
 
@@ -149,7 +151,7 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     private fun favNow(h: Hand) = if (!phased) favK else if (h.round <= 3 && p.favEarly >= 0f) p.favEarly else if (h.round <= 5 && p.favMid >= 0f) p.favMid else favK
 
     fun power(h: Hand, mask: Int): Float {
-        val s = (if (p.gob > 0f && h.round <= 2) goblins(h, mask) else 0f) + Power.of(h.id, h.star, h.n, mask, cnt, fav, if (far || endK == 0f) favNow(h) else endK, h.gift, if (h.marked) h.emblem else null)
+        val s = (if (p.gob > 0f && h.round <= p.gobTill) goblins(h, mask) else 0f) + Power.of(h.id, h.star, h.n, mask, cnt, fav, if (far || endK == 0f) favNow(h) else endK, h.gift, if (h.marked) h.emblem else null)
         if (h.mod == Mod.TRAIT_TRAINING && levelK > 0f && h.topTrait < 3) { var c = 0; for (t in 0 until 12) if (cnt[t] > c) c = cnt[t]; var q = s; for (l in h.topTrait + 1..minOf(c / 2, 3)) q += levelK * Hand.LEVEL[l]; return q }
         if (h.mod != Mod.TRAIT_GIFT) return s
         var c = 0; for (t in 0 until 12) if (cnt[t] >= 2) c++; return s + GIFT * c
@@ -200,7 +202,15 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         }
     }
 
-    private fun goblins(h: Hand, mask: Int): Float { var m = 0L; for (i in 0 until h.n) if (mask shr i and 1 == 1 && GOB shr h.id[i] and 1L == 1L) m = m or (1L shl h.id[i]); return if (java.lang.Long.bitCount(m) >= 2) p.gob * p.price[h.round.coerceIn(1, 8) - 1] else 0f }
+    private fun goblins(h: Hand, mask: Int): Float { var m = 0L; for (i in 0 until h.n) if (mask shr i and 1 == 1 && GOB shr h.id[i] and 1L == 1L) m = m or (1L shl h.id[i]); return if (java.lang.Long.bitCount(m) + (h.gift shr S12.T.GOBLIN.ordinal and 1) >= 2) p.gob * p.price[h.round.coerceIn(1, 8) - 1] else 0f }
+
+    /** Второй разный гоблин к первому: вместе они каждый бой приносят бесплатного. */
+    private fun mate(h: Hand, u: Int): Float {
+        if (p.gobBuy <= 0f || h.round > p.gobTill || GOB shr u and 1L == 0L) return 0f
+        var m = 0L; for (i in 0 until h.n) if (GOB shr h.id[i] and 1L == 1L) m = m or (1L shl h.id[i])
+        if (m shr u and 1L == 1L) return 0f
+        return when (java.lang.Long.bitCount(m)) { 1 -> p.gobBuy; 0 -> p.gobBuy * .4f; else -> 0f }
+    }
 
     /** Сколько копий войска [u] на руках и его высшая звезда. */
     private fun copies(h: Hand, u: Int): Int { var c = 0; for (i in 0 until h.n) if (h.id[i] == u) c += 1 shl (h.star[i] - 1); return c }
@@ -302,7 +312,7 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
                 // Под закрытой карточкой в среднем войско дороже трёх: теряем на ней меньше, чем на любой другой.
                 val s = -cheap * (1f - rich) * (3f - .7f) + p.strong * AVG2; if (s > bs) { bs = s; b = i }
             } else if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir) {
-                val u = h.shop[i]; val s = -cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && big) bossBuy else if (tankBuy > 0f && big && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
+                val u = h.shop[i]; val s = -cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + mate(h, u) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && big) bossBuy else if (tankBuy > 0f && big && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
                 if (s > bs) { bs = s; b = i }
             }
             if (b >= 0) return Turn(Turn.Kind.BUY, b)
