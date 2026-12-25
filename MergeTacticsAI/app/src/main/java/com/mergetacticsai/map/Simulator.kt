@@ -140,6 +140,10 @@ class Battle(seed: Long) {
         /** Таймер боя в игре — 30 секунд. */
         const val LIMIT = 300
         val DIST = Array(N) { a -> IntArray(N) { b -> HexMap.distance(cellOf(a), cellOf(b)) } }
+        /** Расстояние по прямой в сотых клетки: чётные ряды сдвинуты вправо на полклетки. */
+        private val LINE = Array(N) { a -> IntArray(N) { b ->
+            fun x(i: Int) = i % 5 + (if (i / 5 % 2 == 0) .5 else .0)
+            Math.round(100 * Math.hypot(x(a) - x(b), (a / 5 - b / 5) * .866)).toInt() } }
         val NEAR = Array(N) { a -> HexMap.neighbors(cellOf(a)).map { it.row * 5 + it.col }.toIntArray() }
         fun cellOf(i: Int) = HexCell(i / 5, i % 5)
         val KNIGHT = S12.index.getValue("knight"); val ARCHER = S12.index.getValue("archer")
@@ -294,7 +298,9 @@ class Battle(seed: Long) {
     private fun farthest(i: Int, max: Int): Int {
         var b = -1; var bd = -1
         for (j in 0 until n) if (side[j] != side[i] && alive(j) && hidden[j] <= 0f) {
-            val d = DIST[pos[i]][pos[j]]; if (d in (bd + 1)..max) { bd = d; b = j }
+            // При равном числе клеток дальше тот, до кого дальше по прямой: сосед Хлопушки с другой от стрелка стороны, а не она сама.
+            val d = DIST[pos[i]][pos[j]]; if (d > max) continue
+            val q = d * 1000 + LINE[pos[i]][pos[j]]; if (q > bd) { bd = q; b = j }
         }
         return b
     }

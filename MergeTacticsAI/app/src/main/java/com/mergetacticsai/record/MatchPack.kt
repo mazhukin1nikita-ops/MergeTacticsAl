@@ -25,6 +25,12 @@ class MatchSummary(
         private val PLACE = Regex("""МЕСТО (\d)""")
         private val SOLD = Regex("""ПРОДАНО (\d)★""")
 
+        /**
+         * Была ли это катка. Экран загрузки, сундук и меню похожи на поле, и 0.28.0 записала после десятой катки ещё три пустых: в сводке стало «первых 5 из 10»
+         * вместо 3 из 7. Катка — это хотя бы один бой или несколько ходов бота.
+         */
+        fun real(timeline: String): Boolean = FIGHT.containsMatchIn(timeline) || ROUND.findAll(timeline).take(8).count() >= 8
+
         fun parse(name: String, timeline: String, settings: String): MatchSummary {
             val merges = sortedMapOf<Int, Int>(); val buys = sortedMapOf<Int, Int>(); var rd = 0; var mode = ""; var place = 0
             var wins = 0; var fights = 0; var s2 = 0; var s3 = 0; var known = false; val losses = ArrayList<String>(); val costly = ArrayList<String>()

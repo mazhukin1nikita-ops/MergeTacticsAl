@@ -45,6 +45,12 @@ class MatchPackTest {
         assertEquals(0, MatchSummary.parse("a", t, "Версия: 0.27.0").place); assertEquals(3, MatchSummary.parse("a", t, "Версия: 0.28.0").place)
     }
 
+    /** Меню и сундук похожи на поле: запись без единого боя и ходов — не катка (пачка 225831: три таких). */
+    @Test fun menuIsNotAMatch() {
+        assertTrue(MatchSummary.real(tl))
+        assertTrue(!MatchSummary.real("[22:57:46.987] f_000011_22-57-45-681.jpg | МЕСТО 1\n[22:58:00.029] f_000001_22-57-59-869.jpg | ВИЖУ р1 здоровье=0 соперник=? слияний=0 эликсир=?"))
+    }
+
     /** Кадры начала боя попадают в пачку первыми, порядок сохраняется, размер не больше заданного. */
     @Test fun framesAroundTheFightGoFirst() {
         val f = (0 until 60).map { "f_%06d_17-19-%02d-000.jpg".format(it + 1, it) to 50_000L }

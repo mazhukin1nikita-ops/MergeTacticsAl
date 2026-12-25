@@ -150,8 +150,14 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     /** Дешёвые 3★ в начале важнее сборки: их копий 6–8, а у Босс-бандитки и больших танков всего по 4. */
     private fun favNow(h: Hand) = if (!phased) favK else if (h.round <= 3 && p.favEarly >= 0f) p.favEarly else if (h.round <= 5 && p.favMid >= 0f) p.favMid else favK
 
+    /** Войско, которому достанется боевой предмет (топор — Хлопушке): номер, прибавка к силе состава с ним и к его покупке, пока его нет. -1 — некому. */
+    @JvmField var carry = -1
+    @JvmField var carryK = 1f
+    @JvmField var carryBuy = 1f
+    private fun carried(h: Hand, mask: Int): Float { if (carry < 0) return 0f; for (i in 0 until h.n) if (mask shr i and 1 == 1 && h.id[i] == carry) return carryK; return 0f }
+
     fun power(h: Hand, mask: Int): Float {
-        val s = (if (p.gob > 0f && h.round <= p.gobTill) goblins(h, mask) else 0f) + Power.of(h.id, h.star, h.n, mask, cnt, fav, if (far || endK == 0f) favNow(h) else endK, h.gift, if (h.marked) h.emblem else null)
+        val s = carried(h, mask) + (if (p.gob > 0f && h.round <= p.gobTill) goblins(h, mask) else 0f) + Power.of(h.id, h.star, h.n, mask, cnt, fav, if (far || endK == 0f) favNow(h) else endK, h.gift, if (h.marked) h.emblem else null)
         if (h.mod == Mod.TRAIT_TRAINING && levelK > 0f && h.topTrait < 3) { var c = 0; for (t in 0 until 12) if (cnt[t] > c) c = cnt[t]; var q = s; for (l in h.topTrait + 1..minOf(c / 2, 3)) q += levelK * Hand.LEVEL[l]; return q }
         if (h.mod != Mod.TRAIT_GIFT) return s
         var c = 0; for (t in 0 until 12) if (cnt[t] >= 2) c++; return s + GIFT * c
@@ -159,6 +165,14 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
 
     /** Лучший состав из всего, что есть: маска войск. Чучело со скамейки берём, только если место иначе пропадёт. Жадный выбор и обмены, пока сила растёт. */
     fun best(h: Hand, cap: Int = h.cap): Int {
+        val m = best0(h, cap, -1)
+        // «Зеркальная скамейка»: войско, которое каждый раунд даёт копию, на поле не тянем, пока без него состав почти так же силён.
+        if (edgeHold <= 0f || h.mod != Mod.ECHO_BENCH || h.round > edgeTill || h.n <= cap) return m
+        val a = anchor(h); if (a < 0 || m shr a and 1 == 0) return m
+        val o = best0(h, cap, a); return if (power(h, m) - power(h, o) <= edgeHold) o else m
+    }
+
+    private fun best0(h: Hand, cap: Int, ban: Int): Int {
         val n = h.n
         if (n <= cap) return (1 shl n) - 1
         var mask = 0; var c = 0
@@ -166,14 +180,14 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         val fixed = mask
         while (c < cap) {
             var b = -1; var bw = -1f
-            for (i in 0 until n) if (mask shr i and 1 == 0 && !h.stuck[i]) { val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; if (w > bw) { bw = w; b = i } }
+            for (i in 0 until n) if (i != ban && mask shr i and 1 == 0 && !h.stuck[i]) { val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; if (w > bw) { bw = w; b = i } }
             if (b < 0) break
             mask = mask or (1 shl b); c++
         }
         var s = power(h, mask)
         for (round in 0 until 3) {
             var bm = 0; var bs = s + 1e-3f
-            for (o in 0 until n) if (mask shr o and 1 == 1 && fixed shr o and 1 == 0) for (i in 0 until n) if (mask shr i and 1 == 0 && !h.stuck[i]) {
+            for (o in 0 until n) if (mask shr o and 1 == 1 && fixed shr o and 1 == 0) for (i in 0 until n) if (i != ban && mask shr i and 1 == 0 && !h.stuck[i]) {
                 val m = mask xor (1 shl o) xor (1 shl i); val q = power(h, m); if (q > bs) { bs = q; bm = m }
             }
             if (bm == 0) break
@@ -186,7 +200,7 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     private fun losses(h: Hand, mask: Int, dig: Boolean = true) {
         spins = if (!dig) 0f else if (h.battle) 6f else ((h.left - p.tail) / 1f).coerceIn(0f, 8f)
         worth = p.price[(if (h.battle) h.round + 1 else h.round).coerceIn(1, 8) - 1] * (if (h.battle) p.fight else ((h.left - p.tail) / p.fade).coerceIn(0f, 1f))
-        val s = power(h, mask); edge = if (edgeKeep && h.mod == Mod.ECHO_BENCH && (h.battle || h.left < p.tail + p.fade)) edge(h) else -1
+        val s = power(h, mask); edge = if (edgeAt >= 0 && edgeAt < h.n && h.battle && h.mod == Mod.ECHO_BENCH) edgeAt else if (edgeKeep && h.mod == Mod.ECHO_BENCH && (h.battle || h.left < p.tail + p.fade)) edge(h) else -1
         for (i in 0 until h.n) {
             var l = if (deny > 0f && (h.others?.get(h.id[i]) ?: 0) >= 2) deny * h.star[i] else 0f
             if (mask shr i and 1 == 1) {
@@ -204,6 +218,11 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
 
     private fun goblins(h: Hand, mask: Int): Float { var m = 0L; for (i in 0 until h.n) if (mask shr i and 1 == 1 && GOB shr h.id[i] and 1L == 1L) m = m or (1L shl h.id[i]); return if (java.lang.Long.bitCount(m) + (h.gift shr S12.T.GOBLIN.ordinal and 1) >= 2) p.gob * p.price[h.round.coerceIn(1, 8) - 1] else 0f }
 
+    /** «Зеркальная скамейка»: войско сборки, которое годится в крайний слот лучше всех, кто есть. */
+    private fun seed(h: Hand, u: Int): Float {
+        if (edgeBuy <= 0f || h.mod != Mod.ECHO_BENCH || h.round > edgeTill || fav shr u and 1L == 0L) return 0f
+        val a = anchor(h); return edgeBuy * (edgeWorth(u, 1) - (if (a < 0) 0f else edgeWorth(h.id[a], h.star[a]))).coerceIn(0f, 6f)
+    }
     /** Второй разный гоблин к первому: вместе они каждый бой приносят бесплатного. */
     private fun mate(h: Hand, u: Int): Float {
         if (p.gobBuy <= 0f || h.round > p.gobTill || GOB shr u and 1L == 0L) return 0f
@@ -281,10 +300,30 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     @JvmField var edgeFav = 0f
     /** Бережём крайнего справа. Продажа обошлась бы в копию каждый следующий раунд. */
     @JvmField var edgeKeep = false
+    /** Сколько силы состава готовы отдать, чтобы войско с копиями осталось на скамейке, и до какого раунда. 0 — нисколько. */
+    @JvmField var edgeHold = 0f
+    @JvmField var edgeTill = 6
+    /** Прибавка к покупке войска сборки, пока на скамейке нет хорошего войска для копий. */
+    @JvmField var edgeBuy = 0f
+    /** Кто в бою стоит в крайнем правом слоте (номер войска). Копию даст он, и продавать нельзя именно его: в 0.28.0 бот берёг похожего в соседнем слоте. -1 — не знаем. */
+    @JvmField var edgeAt = -1
     private var edge = -1
-    fun edgeWorth(u: Int, z: Int): Float = Hand.COST[u] * 2 + (if (z == 1) 1f else 0f) + (if (fav shr u and 1L == 1L) edgeFav * (if (u == BOSS) 1.5f else 1f) else 0f) - (if (z >= 4) 6f else 0f)
+    /** Кого копировать из всех, кто есть, и с поля тоже. */
+    private fun anchor(h: Hand): Int { var b = -1; var bs = -1f; for (i in 0 until h.n) if (!h.stuck[i] && h.star[i] < 4) { val s = edgeWorth(h, i); if (s > bs) { bs = s; b = i } }; return b }
+    fun edgeWorth(u: Int, z: Int): Float = Hand.COST[u] * 2 + (if (z == 1) 1f else 0f) + (if (fav shr u and 1L == 1L) edgeFav * (if (u == BOSS) 2.2f else 1f) else 0f) - (if (z >= 4) 6f else 0f)
+    /**
+     * Насколько одна копия приближает следующую звезду. Гигант 1★ справа и Гигант 2★ на поле — после боя сразу 3★ (запись 0.28.0, 221938, раунд 4):
+     * такая копия стоит дороже любой другой. [edgeGain] — вес этого шага, 0 — не смотрим.
+     */
+    @JvmField var edgeGain = 0f
+    fun edgeWorth(h: Hand, i: Int): Float {
+        val u = h.id[i]; val base = edgeWorth(u, h.star[i]); if (edgeGain <= 0f) return base
+        val c = copies(h, u); if (c >= 8) return base - 6f
+        val z = if (c >= 4) 3 else if (c >= 2) 2 else 1
+        return base + edgeGain * (Power.unit[u * 4 + z] - Power.unit[u * 4 + z - 1]) / ((1 shl z) - c)
+    }
     /** Номер войска скамейки, которому место в крайнем правом слоте. -1 — скамейка пустая. */
-    fun edge(h: Hand): Int { var b = -1; var bs = -1f; for (i in 0 until h.n) if (!h.field[i] && !h.stuck[i]) { val s = edgeWorth(h.id[i], h.star[i]); if (s > bs) { bs = s; b = i } }; return b }
+    fun edge(h: Hand): Int { var b = -1; var bs = -1f; for (i in 0 until h.n) if (!h.field[i] && !h.stuck[i]) { val s = edgeWorth(h, i); if (s > bs) { bs = s; b = i } }; return b }
 
     /** Копия, которая нужна сопернику: насколько неохотнее возвращаем её в общий магазин. */
     @JvmField var deny = 0f
@@ -352,7 +391,7 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
                 // Под закрытой карточкой в среднем войско дороже трёх: теряем на ней меньше, чем на любой другой.
                 val s = -cheap * (1f - rich) * (3f - .7f) + p.strong * AVG2; if (s > bs) { bs = s; b = i }
             } else if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir) {
-                val u = h.shop[i]; val s = -cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + mate(h, u) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && big) bossBuy else if (tankBuy > 0f && big && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
+                val u = h.shop[i]; val s = -cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + mate(h, u) + seed(h, u) + (if (u == carry && copies(h, u) == 0) carryBuy else 0f) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && big) bossBuy else if (tankBuy > 0f && big && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
                 if (s > bs) { bs = s; b = i }
             }
             if (b >= 0) return Turn(Turn.Kind.BUY, b)

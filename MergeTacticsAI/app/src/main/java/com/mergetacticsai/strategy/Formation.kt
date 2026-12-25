@@ -22,6 +22,9 @@ object Formation {
      */
     const val SNIPER = 103
     const val STAR = 104
+    /** Прикрытие Хлопушки: у соперника мушкетёр, и задние встают вплотную к ней с двух сторон — кто-то из них всегда дальше от него, чем она. */
+    const val GUARD = 105
+    private val SIDES = intArrayOf(1, 3, 0, 4, 2)
     /** Клетка Хлопушки: последний ряд, середина. */
     const val STAR_CELL = 17
     /** С какой вероятностью в последнюю секунду меняем задних местами, чтобы соперник расставлялся против старого поля. */
@@ -30,14 +33,14 @@ object Formation {
     private fun rows(range: Int) = when { range == SNIPER -> intArrayOf(2, 3, 1, 0); range > 1 -> intArrayOf(3, 2, 1, 0); else -> intArrayOf(0, 1, 2, 3) }
 
     /** Порядок клеток для войска: сначала нужный ряд, в нём — от краёв. */
-    fun order(range: Int): List<Int> = rows(range).flatMap { r -> (if (range == STAR) MIDDLE else COLS).map { r * HexGrid.COLS + it } }
+    fun order(range: Int): List<Int> = rows(range).flatMap { r -> (if (range == STAR) MIDDLE else if (range == GUARD) SIDES else COLS).map { r * HexGrid.COLS + it } }
 
     /** Свободная клетка для нового войска. */
     fun cell(range: Int, taken: (Int) -> Boolean): Int? = order(range).firstOrNull { !taken(it) }
 
     private fun miss(range: Int, cell: Int): Int {
         val col = cell % HexGrid.COLS
-        return rows(range).indexOf(cell / HexGrid.COLS).let { if (it < 0) 4 else it } * 10 + (if (range == STAR) (if (col == 2) 0 else 1) else COLS.indexOf(col) / 2)
+        return rows(range).indexOf(cell / HexGrid.COLS).let { if (it < 0) 4 else it } * 10 + (if (range == STAR) (if (col == 2) 0 else 1) else if (range == GUARD) SIDES.indexOf(col) / 2 else COLS.indexOf(col) / 2)
     }
 
     /** Где всё встанет, если довести расстановку до конца: нынешняя клетка → будущая. */
@@ -56,7 +59,7 @@ object Formation {
      * [done] — кого в этом раунде уже двигали. Сначала войска не в своём ряду, затем сильнейшие — к краям.
      */
     fun next(units: Map<Int, Pair<Int, Int>>, blocked: Set<Int>, done: Set<Int>): FormationMove? {
-        for ((from, u) in units.entries.filter { it.key !in done }.sortedWith(compareBy({ if (miss(it.value.first, it.key) >= 10) 0 else 1 }, { if (it.value.first == STAR) -3 else -it.value.first.coerceAtMost(2) }, { -it.value.second }))) {
+        for ((from, u) in units.entries.filter { it.key !in done }.sortedWith(compareBy({ if (miss(it.value.first, it.key) >= 10) 0 else 1 }, { if (it.value.first == STAR) -4 else if (it.value.first == GUARD) -3 else -it.value.first.coerceAtMost(2) }, { -it.value.second }))) {
             val to = cell(u.first) { it in units || it in blocked } ?: continue
             if (miss(u.first, from) - miss(u.first, to) >= 1) return FormationMove(from, to)
         }

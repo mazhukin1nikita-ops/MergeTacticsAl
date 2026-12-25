@@ -189,7 +189,7 @@ object ScreenRecorder {
             MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
             MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
             arrayOf("%$FOLDER%", "match_%.zip"), MediaStore.MediaColumns.DATE_ADDED + " DESC",
-        )?.use { c -> while (c.moveToNext() && ids.size < PACK) ids += c.getLong(0) to c.getString(1) }
+        )?.use { c -> while (c.moveToNext() && ids.size < PACK) { val id = c.getLong(0); if (MatchSummary.real(timeline(cr, id))) ids += id to c.getString(1) } }
         if (ids.isEmpty()) return null
         ids.reverse()
         val dir = app?.let { File(it.cacheDir, "pack").apply { mkdirs() } } ?: return null
@@ -219,6 +219,12 @@ object ScreenRecorder {
         return out
     }
 
+    /** Хронология катки из архива: она лежит в начале, поэтому кадры не читаем. */
+    private fun timeline(cr: android.content.ContentResolver, id: Long): String = runCatching {
+        java.util.zip.ZipInputStream(cr.openInputStream(ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id))!!.buffered()).use { z ->
+            while (true) { val e = z.nextEntry ?: break; if (e.name == "timeline.txt") return@use z.readBytes().toString(Charsets.UTF_8) }; "" }
+    }.getOrDefault("")
+
     private fun each(cr: android.content.ContentResolver, uri: android.net.Uri, f: (String, java.util.zip.ZipInputStream) -> Unit) {
         val i = cr.openInputStream(uri) ?: error("файл не открылся")
         java.util.zip.ZipInputStream(i.buffered()).use { z -> while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) f(e.name, z) } }
@@ -232,6 +238,7 @@ object ScreenRecorder {
 
     private fun pack(dir: File) {
         try {
+            if (!MatchSummary.real(File(dir, "timeline.txt").takeIf { it.exists() }?.readText().orEmpty())) return
             val frames = dir.list().orEmpty().filter { RecordNames.indexOf(it) != null }.sortedBy { RecordNames.indexOf(it) }
             val out = shareDir() ?: return
             out.listFiles()?.forEach { it.delete() }

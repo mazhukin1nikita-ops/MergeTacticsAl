@@ -217,12 +217,25 @@ object ScreenState {
         return BooleanArray(5) { bar[it] && PixelOps.woodFraction(bmp, it) < 0.9f }
     }
 
-    /** Слот подсвечен модификатором: синяя плитка вместо дерева. */
+    /** Слот подсвечен модификатором: синяя плитка («Скамейка Пандоры») или зелёная («Зеркальная скамейка») вместо дерева. Стоит там кто-нибудь или нет, не важно. */
     fun glowSlot(bmp: Bitmap, slot: Int): Boolean {
         val cx = ScreenRegions.benchX[slot]
         val p = grab(bmp, cx - 0.0519f, 0.7854f, cx + 0.0519f, 0.8188f)
-        return p.d.count { b(it) > 115 && b(it) > r(it) && b(it) - g(it) > 20 } > p.d.size * 0.4f
+        return p.d.count { b(it) > 115 && b(it) > r(it) && b(it) - g(it) > 20 } > p.d.size * 0.4f || p.d.count { g(it) > 105 && g(it) > r(it) + 4 && g(it) > b(it) + 15 } > p.d.size * 0.35f
     }
+
+    /**
+     * Стоит ли войско на подсвеченном слоте. В бою полосок над скамейкой нет, а дерева под подсветкой не видно, зато у любого войска есть тёмные места:
+     * на записях 0.28.0 у пустой плитки их не больше 0,7 %, у занятой — от 3 %.
+     */
+    fun glowFull(bmp: Bitmap, slot: Int): Boolean {
+        val cx = ScreenRegions.benchX[slot]
+        val p = grab(bmp, cx - 0.030f, 0.772f, cx + 0.030f, 0.812f)
+        return p.d.count { r(it) < 90 && g(it) < 90 && b(it) < 90 } > p.d.size * 0.02f
+    }
+
+    /** Слот точно пуст: видно дерево или пустую подсвеченную плитку. */
+    fun slotEmpty(bmp: Bitmap, slot: Int): Boolean = PixelOps.woodFraction(bmp, slot) >= 0.9f || glowSlot(bmp, slot) && !glowFull(bmp, slot)
 
     /** Наша скамейка на экране: дерево хотя бы в трёх слотах, подсвеченный слот тоже считается. */
     fun ownBench(bmp: Bitmap, need: Int): Boolean {

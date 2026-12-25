@@ -23,6 +23,9 @@
 #   tools/arena/run.sh Cal8                         — прогноз на 10 каток с телефона, которые в настройке не участвовали
 #   tools/arena/run.sh Pos 60 "e,m,f,mf,fn,c,s"      — где стоять стрелкам: настоящие поля против настоящих
 #   tools/arena/run.sh Final28 2500 28001 -9 poor rich all hold=1,edge=3,last=0.05,hole=1 — 0.27.0 против 0.28.0
+#   tools/arena/run.sh IdeaS 10000 29801 poor rich ECHO_BENCH "hold=1,last=0.05,hole=1,edge=6,eg=20,eh=0.5,eb=0.2" "hold=1,last=0.05,hole=1,edge=3" — идеи против таких же ботов, последний аргумент — прежняя версия и соперники
+#   tools/arena/run.sh PosM 200 "e,f,mf,fn,mfn"     — прикрытие Хлопушки от мушкетёра
+#   tools/arena/run.sh Final29 2500 29701 -9 poor rich all "hold=1,edge=6,eg=20,eh=0.5,eb=0.2,last=0.05,hole=1,axe=2@1@1" "hold=1,edge=3,last=0.05,hole=1" — 0.28.0 против 0.29.0
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
 kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/FoeBook.kt $S/strategy/Lookahead.kt \

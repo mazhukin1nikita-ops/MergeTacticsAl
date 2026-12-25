@@ -24,8 +24,13 @@ class FormationTest {
     @Test fun firecrackerStandsInTheMiddle() {
         val s = Formation.settled(mapOf(15 to (Formation.STAR to 30), 7 to (3 to 20), 8 to (3 to 10)), emptySet())
         assertEquals(Formation.STAR_CELL, s[15]); assertTrue(s.toString(), s[7]!! in 15..19 && s[8]!! in 15..19 && s.values.toSet().size == 3)
-        // Перед обманным ходом она ведёт себя как обычный стрелок и уходит к краю.
-        assertTrue(Formation.next(mapOf(17 to (3 to 30)), emptySet(), emptySet())!!.to in setOf(15, 19))
+    }
+
+    /** У соперника мушкетёр: двое задних встают вплотную к Хлопушке, с двух сторон. Бойцы остаются впереди. */
+    @Test fun guardsStandBesideTheFirecracker() {
+        val s = Formation.settled(mapOf(19 to (Formation.STAR to 30), 15 to (Formation.GUARD to 20), 10 to (Formation.GUARD to 10), 2 to (1 to 40)), emptySet())
+        assertEquals(17, s[19]); assertEquals(setOf(16, 18), setOf(s[15], s[10])); assertEquals(0, s[2]!! / 5)
+        assertEquals(null, Formation.next(mapOf(16 to (Formation.GUARD to 20), 17 to (Formation.STAR to 30), 18 to (Formation.GUARD to 10)), emptySet(), emptySet()))
     }
 
     /** С третьего ряда снайперские выстрелы достают до стрелка в чужом заднем ряду, и мушкетёр чаще побеждает. */
