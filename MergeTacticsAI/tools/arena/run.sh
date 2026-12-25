@@ -9,8 +9,11 @@
 #   tools/arena/run.sh Fit 10 1 cv                  — подгонка правил боя по 76 настоящим боям с перекрёстной проверкой (Fit 0 — только сверка)
 #   tools/arena/run.sh Whole 3000 9900017 1,4 tools/arena/brain_c.txt mods — 0.16.0 целиком против 0.17.0 (в один поток)
 #   tools/arena/run.sh RealFights                   — сверка симулятора с 31 боем с записей
+#   tools/arena/run.sh Whole22 4000 31 2 all        — 0.21.0 против 0.22.0 в каждом режиме
+#   tools/arena/run.sh Rew 6000 11 2                — чего стоит каждая награда за слияния
+#   tools/arena/run.sh Wear 4000                    — кому вешать метку
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
-kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/Lookahead.kt \
+kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/Lookahead.kt \
   $S/strategy/SpinPlanner.kt $S/strategy/LineUp.kt $S/strategy/MetaAdvisor.kt tools/arena/*.kt -cp "${JSON:-json.jar}" -include-runtime -d /tmp/arena.jar
 java -Xmx2g -cp "/tmp/arena.jar:${JSON:-json.jar}" "$M" "$@"

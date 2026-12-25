@@ -4,8 +4,25 @@ import java.util.concurrent.atomic.*
 import java.util.stream.IntStream
 val LENS = floatArrayOf(12f, 19f, 24f, 29f, 34f, 39f, 44f, 44f, 44f, 44f, 44f, 44f)
 /** Игрок: стратегия, скорость рук (1 — бот на телефоне), расстановка: 0 — углы, 1 — центр. */
-class Pl(val p: BrainParams, val speed: Float, val form: Int, val name: String = "", val mk: (() -> (Hand) -> Turn)? = null, val tail: Float = p.tail, val scout: Int = 0, val cash: Float = 0f, val ahead: Boolean = false, val buyT: Float = .93f) { var set: ((Brain) -> Unit)? = null; var tax = 0f; var miss = 0f }
-class Seat(val pl: Pl, seed: Long) { var foe: Team? = null; var sb: Battle? = null; val ru2 = Rules()
+class Pl(val p: BrainParams, val speed: Float, val form: Int, val name: String = "", val mk: (() -> (Hand) -> Turn)? = null, val tail: Float = p.tail, val scout: Int = 0, val cash: Float = 0f, val ahead: Boolean = false, val buyT: Float = .93f) { var set: ((Brain) -> Unit)? = null; var tax = 0f; var miss = 0f; /** Выбор награды: 0 — как в 0.21.0, 1 — новое правило, 100+k — всегда вид k, если предложен. */ var rw = 0; /** Метка: 0 — как в 0.21.0, 1 — тому, у кого этого свойства нет. */ var mk2 = 0; var echo = 0; var slot = 0 }
+class Seat(val pl: Pl, seed: Long) { val rq = Rng(seed * 31 + 77); val gears = ArrayList<Int>(); val quests = ArrayList<Int>(); val got = ArrayList<Int>()
+ fun prize(u: Int, z: Int) { if (h.onBench() >= 5 && !(h.onField() < h.cap && !h.battle)) { val k = b.spare(h); if (k >= 0) h.sell(k) }; h.add(u, z, h.onField() < h.cap && !h.battle); val q = h.battle; h.settle() }
+ fun give(k: Int) { got += k; val lock = S12.troops.indices.filter { S12.troops[it].quest }; fun any(c: IntArray): Int { val l = Hand.POOL.filter { Hand.COST[it] in c }; return l[rq.int(l.size)] }
+  when (k) { 0 -> h.elixir += 3; 1 -> h.income = 5; 2 -> prize(PZ, 1); 3 -> gears += 1 + PG; 4 -> prize(lock[rq.int(lock.size)], 1); 5 -> h.perMerge += 10; 6 -> h.loose += PT; 7 -> prize(PZ, 2); 8 -> h.gift = h.gift or (1 shl PT) or (1 shl rq.int(12)); 9 -> prize(lock[rq.int(lock.size)], 2); 10 -> h.extraCap = 1; 11 -> gears += 11 + PG % 3; 12 -> prize(PZ, 3); 13 -> prize(lock[rq.int(lock.size)], 3) } }
+ /** Войско и метка, которые показаны в окне награды. */
+ var PZ = 0; var PT = 0; var offer = 0; var PG = 0
+ fun quest(m: Int) { val t = when (m) { 3 -> intArrayOf(0, 1, 2, 3, 4); 20 -> intArrayOf(5, 6, 7, 8, 9); else -> intArrayOf(10, 11, 12, 13) }; val a = t[rq.int(t.size)]; var c = a; while (c == a) c = t[rq.int(t.size)]; PT = rq.int(12); PG = rq.int(4)
+  val q = rq.int(100); val cost = if (m == 3) 2 else if (m == 20) (if (q < 70) 2 else 3) else (if (q < 45) 2 else if (q < 80) 3 else if (q < 95) 4 else 5); val l = Hand.POOL.filter { Hand.COST[it] == cost }; PZ = l[rq.int(l.size)]
+  if (pl.rw >= 100 && RT.getOrElse(pl.rw) { -1 } < 0) { val k = pl.rw - 100; if (k == a || k == c) { offer = if (k == 6 || k == 8) 1 + PT else if (k == 3 || k == 11) 1 + PG else 1 + (if (Brain.PRO_MASK shr PZ and 1L == 1L) 1 else 0) + (if ((0 until h.n).any { h.id[it] == PZ }) 2 else 0); give(if (OTH) (if (a == k) c else a) else k); return } }
+  val sa = score(a); val sc = score(c); give(if (sc > sa) c else a) }
+ fun score(k: Int): Float = if (pl.rw == 1) worth(k) else OLD[k].toFloat()
+ fun worth(k: Int): Float { val kind = when (k) { 3 -> arrayOf("shield", "axe", "sword", "lance")[PG]; 11 -> arrayOf("l_shield", "l_axe", "dagger")[PG % 3]; else -> KD[k] }; return Rewards.worth(Reward(kind, trait = PT, stars = if (k == 2) 1 else if (k == 7) 2 else 3), (0 until h.n).any { h.id[it] == PZ }, Brain.PRO_MASK shr PZ and 1L == 1L, if (k == 6) b.traitGain(h, PT) else 0f, h.round) }
+ fun wear() { if (h.loose.isEmpty()) return; h.marked = true; for (t in h.loose.toList()) { val c = (0 until h.n).filter { h.field[it] && h.emblem[it] < 0 && !h.stuck[it] }
+  fun own(i: Int) = S12.troops[h.id[i]].a.ordinal == t || S12.troops[h.id[i]].b.ordinal == t
+  fun hp(i: Int) = S12.troops[h.id[i]].hp[h.star[i] - 1]
+  fun dps(i: Int) = S12.troops[h.id[i]].dmg[h.star[i] - 1] / S12.troops[h.id[i]].hit
+  val x = (if (pl.mk2 == 1) c.filter { !own(it) } else c).maxByOrNull { hp(it) * .5f + dps(it) * 6f } ?: continue; h.emblem[x] = t; h.loose.remove(t) } }
+ var foe: Team? = null; var sb: Battle? = null; val ru2 = Rules()
  /** Что увидел бот за 9 секунд до боя: часть войск соперник ещё поменяет. */
  fun blur(t: Team, nz: Float = NOISE): Team { val o = t.copy(); for (i in 0 until o.size) { if (r.range(0f, 1f) < nz) { if (r.int(2) == 0) o.star[i] = maxOf(1, o.star[i] - 1) else o.unit[i] = Hand.POOL[r.int(Hand.POOL.size)] }; if (r.range(0f, 1f) < nz) { val to = r.int(20); if (to !in o.cell) o.cell[i] = to } }; return o }
  fun rch(a: Team, es: List<Team>, n: Int): Float { var x = 0f; for (i in 0 until n) x += sb!!.fight(a, es[i % es.size], ru2.random(r)); return x / n }
@@ -26,11 +43,13 @@ class Seat(val pl: Pl, seed: Long) { var foe: Team? = null; var sb: Battle? = nu
    else -> return false }; again = ag; return true }
  var fresh = false
  val by = IntArray(13); val idl = FloatArray(13)
- fun turn() { var g = 0; while (h.left > 0f && g++ < 200) { if (!act()) { h.left -= .5f; if (h.left > pl.tail) { idl[h.round] += h.left - pl.tail; h.left = pl.tail } } }; by[h.round] = h.buys; mr[h.round] = h.merges; var c = 0; var q = 0; for (i in 0 until h.n) if (h.field[i]) { c++; q += h.star[i] }; st[h.round] = q; un[h.round] = c; left += h.elixir; rounds++ }
- fun fight() { h.battle = true; h.left = 17f; var g = 0; while (h.left > 0f && g++ < 60) if (!act()) break; h.battle = false }
+ fun turn() { var g = 0; while (h.left > 0f && g++ < 200) { while (quests.isNotEmpty()) quest(quests.removeAt(0)); if (!act()) { h.left -= .5f; if (h.left > pl.tail) { idl[h.round] += h.left - pl.tail; h.left = pl.tail } } }; by[h.round] = h.buys; mr[h.round] = h.merges; var c = 0; var q = 0; for (i in 0 until h.n) if (h.field[i]) { c++; q += h.star[i] }; st[h.round] = q; un[h.round] = c; left += h.elixir; rounds++; while (quests.isNotEmpty()) quest(quests.removeAt(0)); wear() }
+ fun fight() { h.battle = true; h.left = 17f; var g = 0; while (h.left > 0f && g++ < 60) { if (pl.slot > 0 && h.onBench() >= 5 - pl.slot && (h.mod == Mod.YOURE_MINE || h.mod == Mod.ECHO_BENCH)) { val k = b.ahead(h); if (k >= 0) h.sell(k) else break; h.left -= .5f; if (h.onBench() >= 5 - pl.slot) break; continue }; if (!act()) { break } }; h.battle = false }
+ fun echo() { val c = (0 until h.n).filter { !h.field[it] }; if (c.isEmpty()) return; if (h.mod == Mod.ECHO_BENCH) { val k = if (pl.echo == 1) c.maxByOrNull { Hand.COST[h.id[it]] * 2 + (if (h.star[it] == 1) 1 else 0) }!! else c[rq.int(c.size)]; if (h.onBench() < 5 || h.onField() < h.cap) { h.add(h.id[k], 1, h.onField() < h.cap); h.settle() } }
+  if (h.mod == Mod.PANDORA && c.size == 5) { val k = if (pl.echo == 1) b.spare(h) else c[rq.int(5)]; if (k >= 0) { val l = Hand.POOL.filter { Hand.COST[it] == Hand.COST[h.id[k]] }; if (l.isNotEmpty()) h.id[k] = l[rq.int(l.size)]; h.settle() } } }
  fun team(): Team { val ix = (0 until h.n).filter { h.field[it] }.sortedByDescending { Power.unit[h.id[it] * 4 + h.star[it] - 1] }; val used = BooleanArray(20); val cells = IntArray(ix.size); val cm = FORMS[pl.form]; val cr = FORMR[pl.form]
   ix.forEachIndexed { q, i -> val rg = S12.troops[h.id[i]].range > 1; val rows = if (rg) RB else RF; var c = -1; l@ for (a in rows) for (z in if (rg) cr else cm) if (!used[a * 5 + z]) { c = a * 5 + z; break@l }; used[c] = true; cells[q] = c }
-  val t = Team(IntArray(ix.size) { h.id[ix[it]] }, IntArray(ix.size) { h.star[ix[it]] }, cells); LOG?.let { if (h.round in 2..8) synchronized(it) { it.add(t) } }; return t } }
+  val t = Team(IntArray(ix.size) { h.id[ix[it]] }, IntArray(ix.size) { h.star[ix[it]] }, cells); t.gift = h.gift; if (h.marked) t.emblem = IntArray(ix.size) { h.emblem[ix[it]] }; if (gears.isNotEmpty() && t.size > 0) { val gr = IntArray(t.size); for (z in gears) { val q = z % 10; val o = (0 until t.size).filter { gr[it] == 0 }.maxByOrNull { val u = S12.troops[t.unit[it]]; if (q == 1) u.hp[t.star[it] - 1] * (if (u.range <= 1) 1f else .3f) else u.dmg[t.star[it] - 1] / u.hit * (if (u.range > 1) 1.4f else 1f) }; if (o != null) gr[o] = q }; t.gear = gr }; LOG?.let { if (h.round in 2..8) synchronized(it) { it.add(t) } }; return t } }
 var LOG: ArrayList<Team>? = null
 val CO = intArrayOf(0, 4, 1, 3, 2); val CE = intArrayOf(2, 1, 3, 0, 4); val LE = intArrayOf(0, 1, 2, 3, 4); val MI = intArrayOf(1, 3, 2, 0, 4)
 /** Порядок колонок для ближнего боя и для стрелков. */
@@ -40,19 +59,20 @@ val FORMS = arrayOf(CO, CE, MI, LE, CE, MI, CO, LE, CE); val FORMR = arrayOf(CO,
 var COPIES = 10
 /** Ошибка 0.15–0.19: цифра эликсира отстаёт, и бот продаёт второе войско подряд. */
 var IDLE = DoubleArray(9); var DBL = 0f; var AH = .15f; var RG = 6; var MODX: Mod? = null
-val MODS = arrayOf(Mod.NONE, Mod.SMART_TRADE, Mod.FIRST_FREE, Mod.MYSTERY_SHOP, Mod.TRAIT_GIFT, Mod.MONSTER_DRINK, Mod.LAST_STAND, Mod.FIRST_CHOICE)
+val MODS = arrayOf(Mod.NONE, Mod.SMART_TRADE, Mod.FIRST_FREE, Mod.MYSTERY_SHOP, Mod.TRAIT_GIFT, Mod.MONSTER_DRINK, Mod.LAST_STAND, Mod.FIRST_CHOICE, Mod.TRAIT_DUMMY, Mod.YOURE_MINE, Mod.ECHO_BENCH, Mod.PANDORA)
+val OLD = intArrayOf(2, 2, 1, 2, 0, 2, 1, 2, 2, 0, 2, 1, 2, 0); val VAL = FloatArray(16); var OTH = false; val RT = HashMap<Int, Int>(); var QUEST = true; val KD = listOf("elixir3", "income", "troop", "gear", "lock1", "merge10", "emblem", "troop", "dummy", "lock2", "team", "l_gear", "troop", "lock3")
 var FS = .65f; var RICH = 0; var SWD = 1.5f; var EXACT = false; var PEEK = 0f; var RBST = 0f; var MV = 99; var NOISE = 0f; var PF = .6f
 val FIGHTS = AtomicLong(); val GAMES = AtomicLong()
 /** Одна катка. seats[0] — испытуемый. Одинаковое seed — те же соперники, пары и правила боя. */
 fun play(seed: Long, pls: List<Pl>): List<Seat> { val g = Rng(seed * 77 + 5); val bt = Battle(seed); val ru = Rules(); val gen = Rng(seed + 9)
- val s = pls.mapIndexed { i, p -> Seat(p, seed * 13 + i * 7919) }; val md = MODX ?: MODS[Rng(seed * 31 + 3).int(MODS.size)]; val cp = if (COPIES < 0) 8 + Rng(seed * 17 + 11).int(6) else COPIES; val pool = if (cp > 0) IntArray(S12.troops.size) { cp } else null; for (q in s) { q.h.pool = pool; q.h.mod = md; q.h.roll(q.r); q.h.add(Hand.POOL[g.int(Hand.POOL.size)].let { u -> if (Hand.COST[u] > 2) Hand.POOL.filter { Hand.COST[it] == 2 }[u % 6] else u }, 1, true) }
+ val s = pls.mapIndexed { i, p -> Seat(p, seed * 13 + i * 7919) }; val md = MODX ?: MODS[Rng(seed * 31 + 3).int(MODS.size)]; val cp = if (COPIES < 0) 8 + Rng(seed * 17 + 11).int(6) else COPIES; val pool = if (cp > 0) IntArray(S12.troops.size) { cp } else null; for (q in s) { q.h.pool = pool; q.h.mod = md; q.h.roll(q.r); if (QUEST) q.h.onQuest = { m -> q.quests += m }; if (md == Mod.TRAIT_DUMMY) q.h.gift = (1 shl q.rq.int(12)) or (1 shl q.rq.int(12)); q.h.add(Hand.POOL[g.int(Hand.POOL.size)].let { u -> if (Hand.COST[u] > 2) Hand.POOL.filter { Hand.COST[it] == 2 }[u % 6] else u }, 1, true) }
  val rich = if (RICH < 0) ((seed * 2654435761L ushr 7) % 8).toInt().let { if (it < 0) it + 8 else it } else RICH; val seen = HashMap<Pair<Seat, Seat>, Team>()
  val rul = List(12) { Rules().random(gen).also { it.potion = md == Mod.MONSTER_DRINK; it.lastHero = md == Mod.LAST_STAND } }; if (WIDE > 0f) { val kh = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; val kd = FloatArray(S12.troops.size) { gen.range(1 - WIDE, 1 + WIDE) }; for (q in rul) for (i in kh.indices) { q.hp[i] *= kh[i]; q.dmg[i] *= kd[i] } }
  for (rd in 1..12) { val al = s.filter { it.h.hp > 0 }; if (al.size < 2) break
   val o = al.toMutableList(); for (i in o.indices.reversed()) { val j = g.int(i + 1); val x = o[i]; o[i] = o[j]; o[j] = x }
-  for (p in al) { p.h.startRound(rd, LENS[rd - 1] - p.pl.tax); if (rd > 1) p.h.elixir += 1 + rich; if (p.pl.scout >= 4 && rd > 1) p.h.left -= PEEK; p.turn() }
+  for (p in al) { p.h.startRound(rd, LENS[rd - 1] - p.pl.tax); p.echo(); if (rd > 1) p.h.elixir += 1 + rich; if (p.pl.scout >= 4 && rd > 1) p.h.left -= PEEK; p.turn() }
   for (i in o.indices) { val v = if (i % 2 == 0) (if (i + 1 < o.size) o[i + 1] else o[0]) else o[i - 1]; o[i].foe = if (EXACT || o[i].pl.scout >= 4) o[i].blur(v.team()) else seen[o[i] to v] }; val tm = al.associateWith { if (it.pl.scout > 0) it.tuned(it.team()) else it.team() }; val lost = HashMap<Seat, Int>()
-  fun duel(a: Seat, b: Seat, both: Boolean) { val x = bt.fight(tm[a]!!, tm[b]!!, rul[rd - 1]); FIGHTS.incrementAndGet(); seen[a to b] = tm[b]!!; seen[b to a] = tm[a]!!; a.fights++; if (both) b.fights++; if (x < .5f) { lost[a] = 1 + bt.survivors(1); if (both) b.wins++ } else if (x > .5f) { a.wins++; if (both) lost[b] = 1 + bt.survivors(0) } }
+  fun duel(a: Seat, b: Seat, both: Boolean) { val x = bt.fight(tm[a]!!, tm[b]!!, rul[rd - 1]); FIGHTS.incrementAndGet(); seen[a to b] = tm[b]!!; seen[b to a] = tm[a]!!; a.fights++; if (both) b.fights++; if (md == Mod.YOURE_MINE) { fun mine(p: Seat, t: Team) { if (t.size > 0 && p.h.onBench() < 5) p.h.add(t.unit[p.rq.int(t.size)], 1, false) }; mine(a, tm[b]!!); if (both) mine(b, tm[a]!!) }; if (x < .5f) { lost[a] = 1 + bt.survivors(1); if (both) b.wins++ } else if (x > .5f) { a.wins++; if (both) lost[b] = 1 + bt.survivors(0) } }
   for (i in 0 until o.size - 1 step 2) duel(o[i], o[i + 1], true); if (o.size % 2 == 1) duel(o.last(), o[0], false)
   val before = al.size; for ((p, d) in lost) p.h.hp -= d; val dead = al.filter { it.h.hp <= 0 }.sortedBy { it.h.hp }; dead.forEachIndexed { i, p -> p.place = before - i; pool?.let { for (k in 0 until p.h.n) it[p.h.id[k]] += 1 shl (p.h.star[k] - 1) } }
   for (p in al) if (p.h.hp > 0) p.fight() }

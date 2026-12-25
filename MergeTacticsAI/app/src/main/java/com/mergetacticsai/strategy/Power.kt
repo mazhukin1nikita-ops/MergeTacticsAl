@@ -62,14 +62,19 @@ BLASTER 1.267 2.993 4.190
     private val a = IntArray(S12.troops.size) { S12.troops[it].a.ordinal }
     private val b = IntArray(S12.troops.size) { S12.troops[it].b.ordinal }
 
-    /** Сила [n] войск: номера [id] и звёзды [star], учитываются только отмеченные в [mask]. */
-    fun of(id: IntArray, star: IntArray, n: Int, mask: Int, cnt: IntArray, fav: Long = 0L, favK: Float = 1.5f): Float {
+    /**
+     * Сила [n] войск: номера [id] и звёзды [star], учитываются только отмеченные в [mask].
+     * [gift] — свойства чучела (биты), [emblem] — свойство от метки у каждого войска (−1 — нет): они добавляют к счётчику свойства единицу.
+     */
+    fun of(id: IntArray, star: IntArray, n: Int, mask: Int, cnt: IntArray, fav: Long = 0L, favK: Float = 1.5f, gift: Int = 0, emblem: IntArray? = null): Float {
         cnt.fill(0); var s = 0f; var seen = 0L
         for (i in 0 until n) if (mask shr i and 1 == 1) {
             val bit = 1L shl id[i]
             s += unit[id[i] * 4 + star[i] - 1] * (if (fav and bit != 0L) favK else 1f)
             if (seen and bit == 0L) { seen = seen or bit; cnt[a[id[i]]]++; cnt[b[id[i]]]++ }
         }
+        if (emblem != null) for (i in 0 until n) if (mask shr i and 1 == 1 && emblem[i] >= 0 && a[id[i]] != emblem[i] && b[id[i]] != emblem[i]) cnt[emblem[i]]++
+        if (gift != 0) for (t in 0 until 12) if (gift shr t and 1 == 1) cnt[t]++
         for (t in 0 until 12) { val q = cnt[t] / 2; if (q > 0) s += trait[t * 4 + if (q > 3) 3 else q] }
         return s
     }

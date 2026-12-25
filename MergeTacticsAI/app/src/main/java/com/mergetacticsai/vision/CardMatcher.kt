@@ -25,7 +25,7 @@ class CardMatcher(private val refs: Map<String, FloatArray>) {
      * (см. tools/make_card_refs.py). Балл войска — лучший из его эталонов; уверенность считается между разными войсками,
      * иначе близнецы одного войска обнуляли бы отрыв.
      */
-    fun best(d: FloatArray): String? {
+    fun best(d: FloatArray, score: Float = MIN_SCORE, margin: Float = MIN_MARGIN): String? {
         val scores = HashMap<String, Float>()
         for ((key, r) in refs) {
             var s = 0f
@@ -39,7 +39,7 @@ class CardMatcher(private val refs: Map<String, FloatArray>) {
         for ((id, s) in scores) {
             if (s > bs) { second = bs; bs = s; b = id } else if (s > second) second = s
         }
-        return if (b != null && bs >= MIN_SCORE && bs - second >= MIN_MARGIN) b else null
+        return if (b != null && bs >= score && bs - second >= margin) b else null
     }
 
     companion object {

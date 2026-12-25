@@ -114,7 +114,11 @@ class Rules {
 /** Состав: войска (индексы в [S12.troops]), звёзды 1..4 и клетки своей половины 0..19 (ряд сверху вниз × 5 + колонка). */
 class Team(val unit: IntArray, val star: IntArray, val cell: IntArray, /** Множитель HP и урона: уровень карты ниже 16-го. */ val mul: FloatArray? = null) {
     val size get() = unit.size
-    fun copy() = Team(unit.clone(), star.clone(), cell.clone(), mul)
+    /** Свойство от метки (номер в [S12.T], −1 — нет) и снаряжение (0 — нет, 1 — щит, 2 — топор, 3 — меч, 4 — копьё и прочее «+10 % урона») каждого войска. */
+    @JvmField var emblem: IntArray? = null; @JvmField var gear: IntArray? = null
+    /** Свойства чучела, биты: каждое добавляет к счётчику единицу. */
+    @JvmField var gift = 0
+    fun copy() = Team(unit.clone(), star.clone(), cell.clone(), mul).also { it.emblem = emblem?.clone(); it.gear = gear?.clone(); it.gift = gift }
     fun key() = unit.sorted().joinToString(",")
 }
 
@@ -162,19 +166,20 @@ class Battle(seed: Long) {
     private val clock = FloatArray(MAX); private val healed = BooleanArray(MAX); private val rage = FloatArray(MAX)
     private val rageV = FloatArray(MAX); private val stack = IntArray(MAX); private val steal = FloatArray(MAX)
     private val taunt = IntArray(MAX); private val tauntT = FloatArray(MAX); private val pend = FloatArray(MAX)
+    private val extra = IntArray(MAX); private val gear = IntArray(MAX); private val ward = IntArray(MAX)
     private val at = IntArray(N)
     private val tier = Array(2) { IntArray(S12.T.values().size) }
     private lateinit var rules: Rules
     private var now = 0f
 
-    private fun has(i: Int, t: S12.T): Boolean = type[i] >= 0 && (S12.troops[type[i]].a == t || S12.troops[type[i]].b == t)
+    private fun has(i: Int, t: S12.T): Boolean = type[i] >= 0 && (S12.troops[type[i]].a == t || S12.troops[type[i]].b == t || extra[i] == t.ordinal)
     private fun tr(i: Int, t: S12.T): Int = if (has(i, t)) tier[side[i]][t.ordinal] else 0
     private fun pick(t: Int, a: Float, b: Float, c: Float) = when (t) { 0 -> 0f; 1 -> a; 2 -> b; else -> c }
 
     private fun add(kind: Int, s: Int, star: Int, cell: Int, h: Float, d: Float): Int {
         if (n >= MAX) return -1
         val i = n++
-        type[i] = kind; side[i] = s; st[i] = star; pos[i] = cell; hp[i] = h; maxHp[i] = h; dmg[i] = d
+        extra[i] = -1; gear[i] = 0; ward[i] = 0; type[i] = kind; side[i] = s; st[i] = star; pos[i] = cell; hp[i] = h; maxHp[i] = h; dmg[i] = d
         hit[i] = 1.42f; range[i] = 1; moveS[i] = 0.6f; wait[i] = rng.range(0f, 0.3f); stun[i] = 0f; hidden[i] = 0f
         shield[i] = 0f; hits[i] = 0; clock[i] = 0f; healed[i] = false; rage[i] = 0f; rageV[i] = 0f; stack[i] = 0
         steal[i] = 0f; taunt[i] = -1; tauntT[i] = 0f; pend[i] = 0f
@@ -191,6 +196,8 @@ class Battle(seed: Long) {
             seen = seen or bit
             tiers[S12.troops[t.unit[k]].a.ordinal]++; tiers[S12.troops[t.unit[k]].b.ordinal]++
         }
+        t.emblem?.let { e -> for (k in 0 until t.size) if (e[k] >= 0) { val u = S12.troops[t.unit[k]]; if (u.a.ordinal != e[k] && u.b.ordinal != e[k]) tiers[e[k]]++ } }
+        if (t.gift != 0) for (i in tiers.indices) if (t.gift shr i and 1 == 1) tiers[i]++
         for (i in tiers.indices) tiers[i] = min(3, tiers[i] / 2)
         val c = rules.cls
         var captain = -1; var capPower = 0f
@@ -200,6 +207,8 @@ class Battle(seed: Long) {
             val own = 20 + t.cell[k]
             val i = add(t.unit[k], s, t.star[k], if (s == 0) own else 39 - own,
                 tt.hp[z] * rules.hp[t.unit[k]] * (t.mul?.get(k) ?: 1f), tt.dmg[z] * rules.dmg[t.unit[k]] * (t.mul?.get(k) ?: 1f))
+            t.emblem?.let { extra[i] = it[k] }
+            t.gear?.let { g -> gear[i] = g[k]; when (g[k]) { 1 -> { shield[i] = maxHp[i] * .1f; ward[i] = 5 }; 2, 4 -> dmg[i] *= 1.1f; 3 -> { dmg[i] *= 1.5f; steal[i] = .2f } } }
             range[i] = tt.range; moveS[i] = tt.moveSec * rules.move
             var speed = 1f + pick(tr(i, S12.T.FOREST), .15f, .30f, .60f) * rules.forest
             val w = tr(i, S12.T.WARRIOR)
@@ -209,12 +218,12 @@ class Battle(seed: Long) {
             dmg[i] *= 1f + pick(nob, .15f, .30f, .60f) * rules.noble
             if (tt.range == 1) dmg[i] *= rules.melee
             val tk = tr(i, S12.T.TANK)
-            if (tk > 0) shield[i] = maxHp[i] * pick(tk, .4f, .8f, 1.2f) * rules.tankShield
+            if (tk > 0) shield[i] += maxHp[i] * pick(tk, .4f, .8f, 1.2f) * rules.tankShield
             if (tr(i, S12.T.BLASTER) > 0) range[i]++
             val ace = tr(i, S12.T.ACE)
             if (ace > 0) {
                 val v = pick(ace, .08f, .15f, .30f) * rules.ace
-                dmg[i] *= 1f + v; steal[i] = v
+                dmg[i] *= 1f + v; steal[i] += v
             }
             val ss = tr(i, S12.T.SUPERSTAR)
             PERIOD.getOrNull(t.unit[k])?.let { clock[i] = it[z] * rules.period * (1f - pick(ss, .5f, 1f, 1f)) }
@@ -226,7 +235,7 @@ class Battle(seed: Long) {
             // «Капитан» — сильнейший союзник: тройной бонус.
             val v = pick(tiers[S12.T.ACE.ordinal], .08f, .15f, .30f) * rules.ace
             val had = if (has(captain, S12.T.ACE)) 1f + v else 1f
-            dmg[captain] *= (1f + rules.captain * v) / had; steal[captain] = rules.captain * v
+            dmg[captain] *= (1f + rules.captain * v) / had; steal[captain] = maxOf(steal[captain], rules.captain * v)
         }
         if (rules.potion && first < n) {
             var w = first; for (i in first until n) if (maxHp[i] < maxHp[w]) w = i
@@ -239,6 +248,7 @@ class Battle(seed: Long) {
     /** [k] — множитель урона. Урон копится и применяется в конце тика, поэтому порядок ходов не даёт преимущества. */
     private fun strike(i: Int, j: Int, k: Float) {
         if (!alive(j)) return
+        if (ward[j] > 0) { ward[j]--; return }
         var d = dmg[i] * k
         val b = tr(i, S12.T.BLASTER)
         if (b > 0) d *= 1f + DIST[pos[i]][pos[j]] * pick(b, .10f, .15f, .15f) * rules.cls * rules.blaster
@@ -344,6 +354,7 @@ class Battle(seed: Long) {
     private fun attack(i: Int, tgt: Int) {
         val z = st[i] - 1; val a = rules.ability
         hits[i]++
+        if (gear[i] == 2 && hits[i] <= 3) splash(i, pos[tgt], 1, 1f, tgt)
         if (has(i, S12.T.RANGER) && tier[side[i]][S12.T.RANGER.ordinal] > 0 && stack[i] < 10) stack[i]++
         when (type[i]) {
             // Окно лучницы: после 6/5/4/3 ударов стрелы до конца боя сильнее на 100 % (4★ — на 200 %).

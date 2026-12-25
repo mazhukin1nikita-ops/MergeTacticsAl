@@ -23,6 +23,19 @@ data class FieldBar(val side: BarSide, val cell: HexCell, val cx: Float, val cy:
  */
 object BarScanner {
     const val BAR_DY = 148f
+
+    /**
+     * Есть ли справа от полоски цифра уровня. Она есть у каждого войска и никогда — у чучела: на 1100 полосках с трёх записей под «войсками» без цифры
+     * всякий раз стояло чучело. На записи 0.21.0 бот принял чучело 2★ за Валькирию и дважды «продал» его, хотя продать чучело нельзя.
+     */
+    fun level(w: Int, h: Int, cx: Float, cy: Float, px: (Int, Int) -> Int): Boolean {
+        val kx = w / HexMap.REF_W; val ky = h / HexMap.REF_H; var n = 0; var all = 0
+        for (y in -13..13 step 2) for (x in 24..84 step 2) {
+            val c = px(((cx + x) * kx).toInt().coerceIn(0, w - 1), ((cy + y) * ky).toInt().coerceIn(0, h - 1)); all++
+            if ((c shr 16) and 255 > 195 && (c shr 8) and 255 > 205 && c and 255 > 215) n++
+        }
+        return n * 1647f / all > 14f
+    }
     private const val MAX_DX = 74f
 
     /** Цвет полоски вашего юнита (те же пороги, что в PixelOps.cellOccupied). */

@@ -24,6 +24,15 @@ class Hand {
     val id = IntArray(MAX); val star = IntArray(MAX); val field = BooleanArray(MAX)
     /** Не продаётся и не сливается (чучело). */
     val stuck = BooleanArray(MAX)
+    /** Свойство, которое войску дала метка (номер в S12.T), −1 — метки нет. [marked] — есть ли метки вообще: без них расчёт быстрее. */
+    val emblem = IntArray(MAX) { -1 }
+    @JvmField var marked = false
+    /** Свойства чучела на нашем поле, биты. */
+    @JvmField var gift = 0
+    /** Метки, снятые с проданных войск: игра возвращает их владельцу. */
+    @JvmField val loose = ArrayList<Int>()
+    /** Награда за задание (3, 20 и 45 слияний). Null — как раньше: капля в начале раунда, капля за слияние, место в команде. */
+    @JvmField var onQuest: ((Int) -> Unit)? = null
     var n = 0
     val shop = IntArray(3) { -1 }
     /** Зелёная стрелка на карточке: игра сама говорит, что пара есть, даже если бот её на руках не узнал. */
@@ -48,6 +57,7 @@ class Hand {
     fun set(o: Hand) {
         n = o.n
         System.arraycopy(o.id, 0, id, 0, n); System.arraycopy(o.star, 0, star, 0, n); System.arraycopy(o.field, 0, field, 0, n); System.arraycopy(o.stuck, 0, stuck, 0, n)
+        System.arraycopy(o.emblem, 0, emblem, 0, n); marked = o.marked; gift = o.gift; onQuest = null
         arrow[0] = o.arrow[0]; arrow[1] = o.arrow[1]; arrow[2] = o.arrow[2]
         shop[0] = o.shop[0]; shop[1] = o.shop[1]; shop[2] = o.shop[2]
         elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
@@ -56,8 +66,8 @@ class Hand {
 
     fun onField(): Int { var c = 0; for (i in 0 until n) if (field[i]) c++; return c }
     fun onBench(): Int = n - onField()
-    fun add(u: Int, s: Int, f: Boolean, fixed: Boolean = false) { if (n >= MAX) return; id[n] = u; star[n] = s; field[n] = f; stuck[n] = fixed; n++ }
-    fun remove(i: Int) { n--; id[i] = id[n]; star[i] = star[n]; field[i] = field[n]; stuck[i] = stuck[n] }
+    fun add(u: Int, s: Int, f: Boolean, fixed: Boolean = false) { if (n >= MAX) return; id[n] = u; star[n] = s; field[n] = f; stuck[n] = fixed; emblem[n] = -1; n++ }
+    fun remove(i: Int) { n--; id[i] = id[n]; star[i] = star[n]; field[i] = field[n]; stuck[i] = stuck[n]; emblem[i] = emblem[n] }
 
     fun roll(r: Rng) {
         val a: Int; var b: Int; var c: Int; val p = pool
@@ -92,7 +102,7 @@ class Hand {
         merges++; elixir++
         if (bonus < 5) { bonus++; elixir++ }
         if (perMerge > 0) { perMerge--; elixir++ }
-        when (merges) { 3 -> income = 5; 20 -> perMerge = 10; 45 -> extraCap = 1 }
+        val q = onQuest; if (q != null) { if (merges == 3 || merges == 20 || merges == 45) q(merges) } else when (merges) { 3 -> income = 5; 20 -> perMerge = 10; 45 -> extraCap = 1 }
     }
 
     /** Покупка с цепочкой слияний и новым магазином. */
@@ -113,6 +123,7 @@ class Hand {
             for (i in 0 until n) if (i != k && id[i] == id[k] && star[i] == star[k] && !stuck[i] && !stuck[k] && !(battle && (field[i] || field[k]))) { m = i; if (field[i]) break }
             if (m < 0) return
             star[m]++; if (field[k]) field[m] = true
+            if (emblem[k] >= 0) { if (emblem[m] < 0) emblem[m] = emblem[k] else loose += emblem[k] }
             remove(k); if (m == n) m = k
             merged(); k = m
         }
@@ -121,7 +132,7 @@ class Hand {
     /** Купленное в бою сливается с полем, когда начинается расстановка. */
     fun settle() { var i = 0; while (i < n) { val before = n; join(i); if (n == before) i++ else i = 0 } }
 
-    fun sell(i: Int) { elixir += refund(id[i], star[i]); sold++; pool?.let { it[id[i]] += 1 shl (star[i] - 1) }; remove(i) }
+    fun sell(i: Int) { if (emblem[i] >= 0) loose += emblem[i]; elixir += refund(id[i], star[i]); sold++; pool?.let { it[id[i]] += 1 shl (star[i] - 1) }; remove(i) }
 
     fun startRound(rd: Int, secs: Float) {
         round = rd; bonus = 0; battle = false; left = secs
