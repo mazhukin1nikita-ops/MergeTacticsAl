@@ -19,6 +19,9 @@ class FoeBook {
 
     fun clear() = book.clear()
     fun put(player: Int, round: Int, units: List<FightUnit>) { if (units.isNotEmpty()) book[player] = Seen(round, units) }
+    /** Сколько копий каждого войска держат соперники, которых мы видели не раньше четырёх раундов назад: магазин общий, и этих копий в нём уже нет. */
+    fun copies(round: Int): IntArray = IntArray(S12.troops.size).also { c -> for (s in book.values) if (round - s.round <= 4) for (u in s.units) S12.index[u.id]?.let { c[it] += 1 shl (u.stars.coerceIn(1, 4) - 1) } }
+
     fun get(player: Int?): Seen? = player?.let { book[it] }
 
     /** Каким состав станет к раунду [round]: за раунд соперник добавляет войско и поднимает звезду (среднее по записям каток). */

@@ -1,0 +1,315 @@
+package com.mergetacticsai.strategy
+
+import com.mergetacticsai.map.S12
+
+/**
+ * Стратег. Сборка заранее не задана: ценность каждого войска — это насколько слабее станет лучший состав без него ([Power]).
+ * Отсюда и выбор состава, и ответ на вопрос «продать или оставить»: продаём, пока капля эликсира стоит дороже потерянной силы.
+ */
+class Brain24(@JvmField val p: BrainParams) {
+    companion object {
+        /** Капля «Умной сделки» придёт только в следующем раунде, поэтому стоит чуть дешевле обычной. */
+        @JvmField var TRADE = 0.8f
+        /** Сила состава за каждое активное свойство при «Подарке особенности». */
+        @JvmField var GIFT = 0.5f
+        /**
+         * Сборка по умолчанию: Босс-бандитка и ещё три «Танка» впереди (Мегарыцарь, Гигант, Рыцарь), сзади Хлопушка и Принцесса. Ею играют топ-игроки на видео,
+         * и ею же дважды обыграли нас. В настоящих боях с записей сторона с четырьмя разными танками выиграла 14 из 18. Поэтому, пока крутим, её войска ценим
+         * в [PRO_K] раза выше, а перед самым боем — в [PRO_END]: выходят те, кто сильнее сейчас.
+         */
+        val PRO = listOf("knight", "mega_knight", "giant", "boss_bandit", "firecracker", "princess")
+        const val PRO_K = 2.3f
+        const val PRO_END = 1.5f
+        val PRO_MASK = PRO.fold(0L) { m, id -> m or (1L shl S12.index.getValue(id)) }
+        private val TANK = setOf("knight", "mega_knight", "giant", "boss_bandit").map { S12.index.getValue(it) }.toSet()
+        private val BOSS = S12.index.getValue("boss_bandit")
+        private val AVG2 = Hand.POOL.map { Power.unit[it * 4 + 1] }.average().toFloat()
+    }
+    private val cnt = IntArray(12)
+    private val loss = FloatArray(Hand.MAX)
+
+    private var top = 0f
+    /** Сколько из [g] вырученных капель успеем потратить, если на руках уже [e]; лишняя капля стоит [BrainParams.carry] обычной. */
+    private fun useful(e: Int, g: Int): Float { val t = top.toInt(); val a = (minOf(e + g, t) - minOf(e, t)).coerceAtLeast(0); return a + p.carry * (g - a) }
+
+    /** Пока карточки вылетают, войска основного состава не продаём: решение вслепую, а под боем не отыграть. */
+    @JvmField var keepBest = false
+    /** Во сколько раз неохотнее продаём Босс-бандитку. Втрое — в самоигре это ничего не стоит (+0,001 ± 0,019), зато сборка собирается вокруг неё. */
+    @JvmField var bossK = 1f
+    /** Прибавка Босс-бандитке при выборе карточки с раунда [bossFrom], и танку, которого ещё нет. */
+    @JvmField var bossBuy = 0f
+    @JvmField var tankBuy = 0f
+    @JvmField var bossFrom = 3
+    /** До боя больше стольких секунд, а крутить не на что: одиночек отдаём во столько раз охотнее, чем обычно. */
+    @JvmField var stirLeft = 14f
+    @JvmField var stirK = 4f
+
+    /** Множитель цены капли: больше — крутим смелее, 0 — состав не трогаем. Его подбирает [Lookahead]. */
+    @JvmField var bold = 1f
+
+    /** Войска сборки, которую выбрал игрок (биты — номера в S12.troops): ценим их в полтора раза выше. */
+    @JvmField var fav = 0L
+    /** Во сколько раз ценим войска сборки выше: выбранную игроком — в полтора, сборку по умолчанию — чуть-чуть. */
+    @JvmField var favK = 1.5f
+
+    /** Сколько капель добавляет продажа по модификатору: у «Умной сделки» капля придёт в следующем раунде. */
+    private fun extra(h: Hand, k: Int) = if (h.mod == Mod.SMART_TRADE) TRADE else h.tip(k) * tipK
+    /** Доля ценности капель из сферы за продажу 2★: сферу надо ещё забрать. */
+    @JvmField var tipK = 1f
+    /** Сила за каплю, которую принесёт новый уровень свойства. */
+    @JvmField var levelK = 0f
+
+    /** Во сколько раз ценим сборку, когда круг окончен и пора в бой: тут важна настоящая сила, а не мечта. 0 — так же, как [favK]. */
+    @JvmField var endK = 0f
+    private var far = false
+
+    fun power(h: Hand, mask: Int): Float {
+        val s = Power.of(h.id, h.star, h.n, mask, cnt, fav, if (far || endK == 0f) favK else endK, h.gift, if (h.marked) h.emblem else null)
+        if (h.mod == Mod.TRAIT_TRAINING && levelK > 0f && h.topTrait < 3) { var c = 0; for (t in 0 until 12) if (cnt[t] > c) c = cnt[t]; var q = s; for (l in h.topTrait + 1..minOf(c / 2, 3)) q += levelK * Hand.LEVEL[l]; return q }
+        if (h.mod != Mod.TRAIT_GIFT) return s
+        var c = 0; for (t in 0 until 12) if (cnt[t] >= 2) c++; return s + GIFT * c
+    }
+
+    /** Лучший состав из всего, что есть: маска войск. Чучело со скамейки берём, только если место иначе пропадёт. Жадный выбор и обмены, пока сила растёт. */
+    fun best(h: Hand, cap: Int = h.cap): Int {
+        val n = h.n
+        if (n <= cap) return (1 shl n) - 1
+        var mask = 0; var c = 0
+        for (i in 0 until n) if (h.stuck[i] && h.field[i] && c < cap) { mask = mask or (1 shl i); c++ }
+        val fixed = mask
+        while (c < cap) {
+            var b = -1; var bw = -1f
+            for (i in 0 until n) if (mask shr i and 1 == 0 && !h.stuck[i]) { val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; if (w > bw) { bw = w; b = i } }
+            if (b < 0) break
+            mask = mask or (1 shl b); c++
+        }
+        var s = power(h, mask)
+        for (round in 0 until 3) {
+            var bm = 0; var bs = s + 1e-3f
+            for (o in 0 until n) if (mask shr o and 1 == 1 && fixed shr o and 1 == 0) for (i in 0 until n) if (mask shr i and 1 == 0 && !h.stuck[i]) {
+                val m = mask xor (1 shl o) xor (1 shl i); val q = power(h, m); if (q > bs) { bs = q; bm = m }
+            }
+            if (bm == 0) break
+            mask = bm; s = bs
+        }
+        return mask
+    }
+
+    /** Потеря силы от продажи каждого войска: разница лучших составов с ним и без него плюс надежда на слияние. */
+    private fun losses(h: Hand, mask: Int) {
+        val s = power(h, mask)
+        for (i in 0 until h.n) {
+            var l = 0f
+            if (mask shr i and 1 == 1) {
+                val m = mask xor (1 shl i); var r = power(h, m)
+                for (j in 0 until h.n) if (mask shr j and 1 == 0) { val q = power(h, m or (1 shl j)); if (q > r) r = q }
+                l = s - r
+            }
+            val z = h.star[i]
+            if (z < 4) l += (Power.unit[h.id[i] * 4 + z] - Power.unit[h.id[i] * 4 + z - 1]) * p.single / z
+            loss[i] = (l + spare(h, i, mask)) * (if (h.id[i] == BOSS) bossK else 1f)
+        }
+    }
+
+    /** Сколько копий войска [u] на руках и его высшая звезда. */
+    private fun copies(h: Hand, u: Int): Int { var c = 0; for (i in 0 until h.n) if (h.id[i] == u) c += 1 shl (h.star[i] - 1); return c }
+    private fun top(h: Hand, u: Int): Int { var z = 0; for (i in 0 until h.n) if (h.id[i] == u && h.star[i] > z) z = h.star[i]; return z }
+
+    /** Запас войска в магазине общий и конечный: чем больше копий уже на руках, тем реже выпадет следующая. */
+    private fun odds(c: Int) = ((10 - c) / 10.toFloat()).coerceIn(0f, 1f)
+
+    /** Младшая копия войска, которое стоит в составе: без неё следующая звезда дальше. */
+    private fun spare(h: Hand, i: Int, mask: Int): Float {
+        if (p.grow <= 0f) return 0f
+        val u = h.id[i]; val z = top(h, u); if (z >= 4 || h.star[i] >= z) return 0f
+        for (k in 0 until h.n) if (k != i && h.id[k] == u && h.star[k] == z && mask shr k and 1 == 1)
+            return p.grow * (Power.unit[u * 4 + z] - Power.unit[u * 4 + z - 1]) * (1 shl (h.star[i] - 1)) / (1 shl (z - 1)) * odds(copies(h, u))
+        return 0f
+    }
+
+    /** Насколько карточка [u] приближает следующую звезду войска, которое уже собрано на 2★ и выше. */
+    private fun wish(h: Hand, u: Int): Float {
+        if (p.want <= 0f) return 0f
+        val z = top(h, u); if (z < 2 || z >= 4) return 0f
+        return p.want * (Power.unit[u * 4 + z] - Power.unit[u * 4 + z - 1]) / (1 shl (z - 1)) * odds(copies(h, u))
+    }
+
+    /** Насколько охотнее берём бесплатно (или сразу 2★) войско сборки: Босс-бандитку, танка, которого ещё нет, остальных. */
+    @JvmField var firstFav = 0f
+    private fun mine(h: Hand, u: Int): Float = if (firstFav == 0f || fav shr u and 1L == 0L) 0f else firstFav * (if (u == BOSS) 1.5f else if (u in TANK && copies(h, u) == 0) 1.2f else 1f)
+
+    /** Первая карточка раунда: вес силы войска и прибавка за готовую пару. У «Первого выбора» пара не в счёт: самая дорогая карточка сразу 2★ выгоднее (−0,012 ± 0,009 места). */
+    @JvmField var firstPow = .5f
+    @JvmField var firstPair = 2.5f
+
+    fun decide(h: Hand): Turn {
+        val deploy = !h.battle
+        val spin = h.battle || h.left > p.tail
+        far = spin && deploy; val room = deploy && h.onField() < h.cap
+        val benchFull = h.onBench() >= 5
+        val mask = best(h); core = mask
+        if (deploy && (!spin || benchFull)) lineUp(h, mask, room, spin)?.let { return it }
+
+        // Первая карточка раунда бесплатная или сразу 2★: берём ту, от которой больше всего толку, — пару или самую дорогую.
+        if (h.first && !h.battle && (h.mod == Mod.FIRST_FREE || h.mod == Mod.FIRST_CHOICE)) {
+            val z = if (h.mod == Mod.FIRST_CHOICE) 2 else 1; var fb = -1; var fs = -1f
+            for (i in 0..2) if (h.shop[i] != -1 && h.canBuy(i)) {
+                val u = h.shop[i]; val g = if (u == Hand.MYSTERY) 2.3f else Hand.refund(u, z).toFloat() + firstPow * Power.unit[u * 4 + z]
+                val s = g - h.cost(i) + (if (h.mod == Mod.FIRST_FREE && h.paired(i)) firstPair else 0f) + (if (u >= 0) mine(h, u) else 0f); if (s > fs) { fs = s; fb = i }
+            }
+            if (fb >= 0) return Turn(Turn.Kind.BUY, fb)
+        }
+        // Слияние по карману — всегда: возвращает 1–2 капли и делает войско сильнее. Из нескольких — самое полезное.
+        var pick = -1; var pw = -1f
+        for (i in 0..2) if (h.paired(i) && Hand.COST[h.shop[i]] <= h.elixir) {
+            val u = h.shop[i]; val w = Power.unit[u * 4 + 1] - Power.unit[u * 4]; if (w > pw) { pw = w; pick = i }
+        }
+        if (pick >= 0) return Turn(Turn.Kind.BUY, pick)
+
+        losses(h, mask)
+        val fadeK = if (h.battle) p.fight else ((h.left - p.tail) / p.fade).coerceIn(0f, 1f)
+        val rd = (if (h.battle) h.round + 1 else h.round).coerceIn(1, 8) - 1
+        val price = p.price[rd] * fadeK * bold * (if (h.hp <= 3 && deploy) p.danger else 1f)
+        top = if (h.battle) 999f else (h.left - p.tail).coerceAtLeast(0f) * p.spend + 3f
+
+        // Эликсира больше, чем успеем потратить: карточки берём сильные, а не дешёвые.
+        val rich = if (h.battle) 0f else ((h.elixir - 3f - h.left * .8f) / 6f).coerceIn(0f, 1f)
+        // Пара лежит в магазине, а эликсира не хватает: что продать дешевле всего.
+        for (i in 0..2) {
+            val u = h.shop[i]; if (!h.paired(i)) continue
+            val need = Hand.COST[u] - h.elixir
+            var b = -1; var bl = Float.MAX_VALUE; var sum = 0; var cheapest = -1; var cr = Float.MAX_VALUE
+            for (k in 0 until h.n) {
+                if (!sellable(h, k) || (h.id[k] == u && h.star[k] == 1)) continue
+                val g = Hand.refund(h.id[k], h.star[k]); if (loss[k] > (price + p.merge * price) * (useful(h.elixir, g) + extra(h, k))) continue
+                sum += g
+                if (g >= need && loss[k] < bl) { bl = loss[k]; b = k }
+                val r = loss[k] / g; if (r < cr) { cr = r; cheapest = k }
+            }
+            if (b >= 0) return Turn(Turn.Kind.SELL, b)
+            if (cheapest >= 0 && sum >= need) return Turn(Turn.Kind.SELL, cheapest)
+        }
+
+        // Прокрутка: карточка без пары. Одиночка потом продаётся на каплю дешевле.
+        val free = room || !benchFull
+        if (free && spin) {
+            var b = -1; var bs = -1e9f
+            for (i in 0..2) if (h.shop[i] == Hand.MYSTERY && h.cost(i) <= h.elixir) {
+                // Под закрытой карточкой в среднем войско дороже трёх: теряем на ней меньше, чем на любой другой.
+                val s = -p.cheap * (1f - rich) * (3f - .7f) + p.strong * AVG2; if (s > bs) { bs = s; b = i }
+            } else if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir) {
+                val u = h.shop[i]; val s = -p.cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && h.round >= bossFrom) bossBuy else if (tankBuy > 0f && h.round >= bossFrom && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
+                if (s > bs) { bs = s; b = i }
+            }
+            if (b >= 0) return Turn(Turn.Kind.BUY, b)
+        }
+        if (!spin) {
+            // Круг окончен, а место на поле пустое и поставить некого: купленная карточка сама встанет на поле.
+            if (room && h.left > .5f) { var b = -1; for (i in 0..2) if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir && (b < 0 || Power.unit[h.shop[i] * 4] > Power.unit[h.shop[b] * 4])) b = i; if (b >= 0) return Turn(Turn.Kind.BUY, b) }
+            return Turn(Turn.Kind.WAIT)
+        }
+        // Нет места или денег: продаём то, что дешевле всего обойдётся составу — в пересчёте на пользу от продажи.
+        var min = 9; for (i in 0..2) if (h.shop[i] != -1) min = minOf(min, h.cost(i))
+        val place = if (free) 0f else p.slot
+        var b = -1; var br = Float.MAX_VALUE
+        for (k in 0 until h.n) if (sellable(h, k)) {
+            val g = Hand.refund(h.id[k], h.star[k]); val q = useful(h.elixir, g) + place + extra(h, k)
+            if (q <= 0f || loss[k] > price * q) continue
+            if (h.elixir + g < min && free) continue
+            val r = loss[k] / q; if (r < br) { br = r; b = k }
+        }
+        if (b >= 0) return Turn(Turn.Kind.SELL, b)
+        if (min < 9) {
+            // Одной продажи на карточку не хватит: продаём самых ненужных по очереди, если вместе они её окупят. Раньше бот с одной каплей и тремя лишними войсками стоял весь раунд.
+            val stir = if (!h.battle && h.left > stirLeft) stirK else 1f
+            var e = h.elixir; var first = -1; var used = 0
+            while (e < min) {
+                var c = -1; var cr = Float.MAX_VALUE
+                for (k in 0 until h.n) if (used shr k and 1 == 0 && sellable(h, k)) { val g = Hand.refund(h.id[k], h.star[k]); if (g <= 0) continue; val r = loss[k] / g; if (r <= price * stir && r < cr) { cr = r; c = k } }
+                if (c < 0) break
+                if (first < 0) first = c; used = used or (1 shl c); e += Hand.refund(h.id[c], h.star[c])
+            }
+            if (e >= min && first >= 0) return Turn(Turn.Kind.SELL, first)
+        }
+        // Крутить не на что: пустое место на поле занимаем сразу, а не в последние секунды.
+        if (room) lineUp(h, mask, true, spin)?.let { return it }
+        return Turn(Turn.Kind.WAIT)
+    }
+
+    /** Кого со скамейки поставить на свободное место поля прямо сейчас. -1 — некого. */
+    fun put(h: Hand): Int { far = false; return put0(h) }
+    private fun put0(h: Hand): Int = if (h.battle || h.onField() >= h.cap) -1 else lineUp(h, best(h), true, true)?.a ?: -1
+
+    /** Что продать, пока вылетают новые карточки: готовое 2★, которое составу почти не нужно. -1 — ничего. */
+    fun cash(h: Hand): Int {
+        far = true; core = best(h); losses(h, core); top = (h.left - p.tail).coerceAtLeast(0f) * p.spend + 3f
+        val price = p.price[h.round.coerceIn(1, 8) - 1] * ((h.left - p.tail) / p.fade).coerceIn(0f, 1f) * bold * (if (h.hp <= 3) p.danger else 1f)
+        var b = -1; var br = Float.MAX_VALUE
+        for (k in 0 until h.n) if (h.star[k] >= 2 && sellable(h, k)) { val r = loss[k] / (useful(h.elixir, Hand.refund(h.id[k], h.star[k])) + h.tip(k) * tipK).coerceAtLeast(.1f); if (r <= price && r < br) { br = r; b = k } }
+        return b
+    }
+
+    /**
+     * Что продать, не дожидаясь новых карточек: скамейка полная, и следующим ходом всё равно придётся освобождать место. -1 — ничего.
+     * Пока карточки вылетают, купить нельзя, поэтому такая продажа не стоит времени.
+     */
+    fun ahead(h: Hand): Int {
+        if (h.battle.not() && h.onField() < h.cap || h.onBench() < 5) return if (h.battle || h.elixir > 2) -1 else cash(h)
+        far = !h.battle; val m = best(h); core = m; losses(h, m); top = if (h.battle) 999f else (h.left - p.tail).coerceAtLeast(0f) * p.spend + 3f
+        val fadeK = if (h.battle) p.fight else ((h.left - p.tail) / p.fade).coerceIn(0f, 1f)
+        val price = p.price[(if (h.battle) h.round + 1 else h.round).coerceIn(1, 8) - 1] * fadeK * (if (h.hp <= 3 && !h.battle) p.danger else 1f)
+        var b = -1; var br = Float.MAX_VALUE
+        for (k in 0 until h.n) if (sellable(h, k) && !(keepBest && m shr k and 1 == 1)) {
+            // Одиночка может оказаться парой новой карточке: 3 из 24.
+            val q = useful(h.elixir, Hand.refund(h.id[k], h.star[k])) + p.slot + extra(h, k); val l = loss[k] + (if (h.star[k] == 1) .125f * p.merge * price * 2f else 0f)
+            if (l > price * q) continue
+            val r = l / q; if (r < br) { br = r; b = k }
+        }
+        return b
+    }
+
+    /** Насколько сильнее станет лучший состав, если к свойству [t] прибавится единица: столько стоит метка этого свойства. */
+    fun traitGain(h: Hand, t: Int): Float {
+        if (h.n == 0 || t !in 0..11 || h.gift shr t and 1 == 1) return 0f
+        far = false; val was = power(h, best(h)); h.gift = h.gift or (1 shl t); val now = power(h, best(h)); h.gift = h.gift and (1 shl t).inv(); return now - was
+    }
+
+    /** Какое войско со скамейки составу нужно меньше всех: его место понадобилось для награды. -1 — продавать некого. */
+    fun spare(h: Hand): Int {
+        losses(h, best(h)); var b = -1
+        for (k in 0 until h.n) if (!h.field[k] && !h.stuck[k] && (b < 0 || loss[k] < loss[b])) b = k
+        return b
+    }
+
+    /** 3★ в последние десять секунд не продаём: на прокрутку вырученного уже нет времени (в симуляторе это ничего не стоит: +0,002 ± 0,010). */
+    private fun sellable(h: Hand, k: Int) = !h.stuck[k] && !(h.battle && h.field[k]) && !(h.star[k] >= 3 && !h.battle && h.left < 10f) &&
+        !(hold3 && h.star[k] >= 3 && h.field[k] && !h.battle) && !(core != 0 && core shr k and 1 == 1 && h.star[k] >= (if (h.round >= iron2 && (!(h.elixir < 2 && h.left > ease) || (h.round >= ironTank && h.id[k] in TANK))) 2 else if (h.round >= iron3) 3 else 9))
+    /**
+     * Состав, который бережём: войска от 3★ в нём не продаём с раунда [iron3], 2★ — с раунда [iron2]. На записи 0.18.0 бот продал Принцессу 3★ за 15 капель,
+     * и до боя сила к прежней не вернулась. В самоигре запрет сам по себе стоит +0,01…0,03 места, после переобучения с ним — уже ничего.
+     */
+    private var core = 0
+    @JvmField var iron3 = 99
+    /** 3★ на поле не продаём ради эликсира, даже если расчёт предпочёл ему 1★ со свойством. */
+    @JvmField var hold3 = false
+    @JvmField var iron2 = 99
+    /** Эликсир кончился, а до боя больше стольких секунд: слабейшее 2★ всё же можно продать, иначе бот простоит полраунда. */
+    @JvmField var ease = 99f
+    /** С этого раунда танков сборки 2★ не продаём даже ради прокрутки с пустым кошельком. */
+    @JvmField var ironTank = 99
+
+    /** Выставить лучший состав: на свободное место или вместо того, кто в него не вошёл. */
+    private fun lineUp(h: Hand, mask: Int, room: Boolean, spin: Boolean): Turn? {
+        var put = -1; var pw = -1f; var out = -1; var ow = Float.MAX_VALUE
+        for (i in 0 until h.n) {
+            val w = Power.unit[h.id[i] * 4 + h.star[i] - 1]; val inside = mask shr i and 1 == 1
+            // Чучело ставит сам бот: места бойца оно не занимает.
+            if (!h.field[i] && inside && w > pw && !h.stuck[i]) { pw = w; put = i }
+            if (h.field[i] && !inside && !h.stuck[i] && w < ow) { ow = w; out = i }
+        }
+        if (put < 0) return null
+        if (room) return Turn(Turn.Kind.PUT, put)
+        if (spin || out < 0) return null
+        return Turn(Turn.Kind.SWAP, put, out)
+    }
+}

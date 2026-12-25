@@ -14,6 +14,7 @@
 #   tools/arena/run.sh Wear 4000                    — кому вешать метку
 #   tools/arena/run.sh Tiles 2500 0.33              — кого ставить на особую клетку (0.33 — соперник поменял треть войск)
 #   tools/arena/run.sh Train 24000 801 TRADE_TRAINING 0:0 1:0 — тренировочные режимы
+#   tools/arena/run.sh Final25 2500 9501 0,2          — 0.24.0 против 0.25.0 в каждом режиме, запас 8/6/4
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
 kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/FoeBook.kt $S/strategy/Lookahead.kt \

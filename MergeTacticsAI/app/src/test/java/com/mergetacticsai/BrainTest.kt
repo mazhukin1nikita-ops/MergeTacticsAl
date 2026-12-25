@@ -63,7 +63,9 @@ class BrainTest {
         // Раунд 6 записи 20261224_130345: 24 эликсира, скамейка полная — бот продал Золотого рыцаря 3★ за 19 капель и проиграл катку.
         val h = hand(24, 36f, 6, "golden_knight" to 3, "giant" to 2, "mega_knight" to 2, "pekka" to 2, "archer" to 2, "musketeer" to 1,
             bench = listOf("bomber", "dart_goblin", "knight", "firecracker", "goblins").map { it to 1 }, shop = listOf("witch", "valkyrie", "princess")); h.round = 6; h.hp = 1; h.strict = true
-        val m = Brain().decide(h); assertEquals(Turn.Kind.SELL, m.kind); assertEquals(1, h.star[m.a])
+        val m = Brain().decide(h); assertEquals(Turn.Kind.SELL, m.kind); assertTrue(h.star[m.a] < 3)
+        // С защитами, как на телефоне, 2★ из состава тоже остаются.
+        val g = Brain().apply { keepBest = true; iron3 = 1; iron2 = 5; ease = 18f }.decide(h); assertEquals(1, h.star[g.a])
     }
     @Test fun fullBenchBlocksFieldPairInBattle() {
         val h = hand(27, 10f, 1, "golden_knight" to 1, bench = listOf("bomber", "dart_goblin", "boss_bandit", "firecracker", "magic_archer").map { it to 1 }, shop = listOf("dark_prince", "archer", "golden_knight"))

@@ -2250,6 +2250,7 @@ class LocalLoop(
         }
         for (i in 0 until 5) if (bench[i] && h.n < Hand.MAX) { handRef[h.n] = 100 + i; h.add(s12(held[i]?.troopId) ?: commoner, stars(i).coerceIn(1, 4), false, keepSlot(i) || (dummyRound == roundNo && i == dummySlot) || check.blocked("продать со скамейки", i)) }
         for (i in 0..2) { h.shop[i] = s12(shop[i]) ?: -1; h.arrow[i] = arrows[i] }
+        h.others = foes.copies(roundNo)
         h.mod = mod; h.trades = trades; h.first = !battle && !boughtRound; h.gift = gift; h.marked = false
         if (emblem >= 0 && emblemOn != null) for (i in 0 until h.n) if (h.field[i] && com.mergetacticsai.map.S12.troops[h.id[i]].id == emblemOn) { h.emblem[i] = emblem; h.marked = true; break }
         if (mod == com.mergetacticsai.strategy.Mod.MYSTERY_SHOP && shop.any { it != null }) h.shop[2] = Hand.MYSTERY
@@ -2269,9 +2270,9 @@ class LocalLoop(
         // Сборка, выбранная игроком, важнее расчёта: её войска цениться будут выше.
         var fav = 0L
         if (k.placeSel.isNotEmpty() || k.policy.traits.isNotEmpty()) for ((id, ix) in com.mergetacticsai.map.S12.index) if (CycleStrategy.inBuild(k.troops[id]?.trait, id, build)) fav = fav or (1L shl ix)
-        brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f; brain.firstFav = .6f
+        brain.phased = fav == 0L; brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f; brain.firstFav = .6f
         // Игрок ничего не выбрал — тянемся к сборке топ-игроков, но не в ущерб силе: чужое войско 3★ всё равно важнее своего 1★.
-        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f; brain.endK = 0f; brain.bossK = 1f; brain.bossBuy = 0f; brain.tankBuy = 0f; brain.ironTank = 99 } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K; brain.endK = Brain.PRO_END; brain.bossK = 3f; brain.bossBuy = 10f; brain.tankBuy = 5f; brain.ironTank = 5 }
+        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f; brain.endK = 0f; brain.bossK = 1f; brain.bossBuy = 0f; brain.tankBuy = 0f; brain.ironTank = 99 } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K; brain.endK = Brain.PRO_END; brain.bossK = 3f; brain.bossBuy = 10f; brain.tankBuy = 5f; brain.bossFrom = 5; brain.ironTank = 5 }
     }
 
     private fun handText() = (0 until hand.n).joinToString(", ") { i -> val r = handRef[i]

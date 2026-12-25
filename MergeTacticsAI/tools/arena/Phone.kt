@@ -1,0 +1,9 @@
+import com.mergetacticsai.map.*
+import com.mergetacticsai.strategy.*
+import java.util.stream.IntStream
+/** Бот, как он стоит на телефоне. */
+fun phone(p: BrainParams, sp: Float = 1.1f, two: BrainParams = p, f: (Brain) -> Unit = {}): Pl { val z = real(pl9(p, 1, 5, .75f, "", 18f, 3f, Brain.PRO_MASK, 2.3f, 1.5f, false, 3f, 10f, 5f)); val s0 = z.set!!; val q = { b: Brain -> s0(b); b.firstFav = .6f; f(b) }; val x = Pl(p, sp, z.form, "", { val b = Brain(p, two); q(b); b::decide }, cash = z.cash, ahead = z.ahead, buyT = z.buyT); x.set = q; x.tax = z.tax; x.miss = z.miss; x.rw = 1; x.mk2 = 1; x.echo = 1; return x }
+fun line(p: Pl, from: Long, n: Int, rv: (Rng, Int) -> Pl): Pair<IntArray, String> { val a = IntStream.range(0, n).parallel().mapToObj { i -> val r = Rng(from * 1000003 + i); play(from * 7919 + i, listOf(p) + (1..3).map { rv(r, it) })[0] }.toList(); val m = (1..7).map { r -> a.filter { it.un[r] > 0 }.map { it.mr[r] }.average() }; val b = (1..7).map { r -> a.filter { it.un[r] > 0 }.map { it.by[r] }.average() }; val s = (1..7).map { r -> a.filter { it.un[r] > 0 }.map { it.st[r] }.average() }
+ return a.map { it.place }.toIntArray() to "1-х %.1f%% слияний %s покупок %s звёзд %s".format(100.0 * a.count { it.place == 1 } / n, m.joinToString("/") { "%.0f".format(it) }, b.joinToString("/") { "%.0f".format(it) }, s.joinToString("/") { "%.1f".format(it) }) }
+object Merg0 { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val w = load("tools/arena/brain_g.txt"); RMIN = 1f; RMAX = 2.2f; HALL += w.toArray(); PF = .4f; RG = 6; MODX = Mod.NONE; val rv = HUM(w)
+ for (cp in intArrayOf(10, 4)) for (rc in intArrayOf(-9, 0, 1, 2)) { COPIES = cp; RICH = rc; val (p, s) = line(phone(w), 77, n, rv); println("запас ${if (cp == 4) "8/6/4" else "10"} лишний ${if (rc == -9) -1 else rc}: место %.3f %s".format(p.average(), s)); System.out.flush() } } }

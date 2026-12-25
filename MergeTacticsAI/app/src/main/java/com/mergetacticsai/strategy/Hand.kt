@@ -16,8 +16,11 @@ class Hand {
         /** Закрытая карточка «Таинственного магазина»: кто под ней, видно только после покупки. Стоит всегда 3. */
         const val MYSTERY = -2
         private val SPEAR = S12.index.getValue("spear_goblin")
-        /** Копий каждого войска в общем запасе магазина. По справочнику 8, по 561 магазину с записей — около 11. */
-        const val COPIES = 10
+        /**
+         * Копий войска в общем на всех запасе: за 2 капли — 8, за 3 — 6, за 4 и 5 — по 4 (Supercell, 11-й сезон). На записях то же самое: когда у нас уже
+         * все 6 копий за 3 капли, войско выпадало в 0,11 раза от обычного, все 4 за 4 капли — в 0,07, все 4 за 5 — в 0,05.
+         */
+        fun copies(u: Int) = when (COST[u]) { 2 -> 8; 3 -> 6; else -> 4 }
         /** Капли в сфере за 1, 2 и 3 уровень свойства. */
         val LEVEL = intArrayOf(0, 1, 3, 10)
         fun refund(id: Int, star: Int): Int = COST[id] * (1 shl (star - 1)) - 1 + if (id == SPEAR) star else 0
@@ -56,6 +59,8 @@ class Hand {
     var income = 0; var extraCap = 0
     /** Общий на всех игроков запас: сколько копий войска ещё в магазине. Null — не ограничен (на телефоне бот его не видит). */
     @JvmField var pool: IntArray? = null
+    /** Сколько копий каждого войска мы видели у соперников. Null — не смотрели. */
+    @JvmField var others: IntArray? = null
     /** Модификатор катки. [first] — в этом раунде ещё ничего не купили, [sold] — сколько продано для «Умной сделки». */
     @JvmField var mod = Mod.NONE; @JvmField var first = true; @JvmField var sold = 0
     /** Секунды до конца расстановки. В бою поле не трогаем. */
@@ -70,7 +75,7 @@ class Hand {
         arrow[0] = o.arrow[0]; arrow[1] = o.arrow[1]; arrow[2] = o.arrow[2]
         shop[0] = o.shop[0]; shop[1] = o.shop[1]; shop[2] = o.shop[2]
         elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
-        left = o.left; battle = o.battle; hp = o.hp; buys = o.buys; strict = o.strict; mod = o.mod; first = o.first; sold = o.sold
+        left = o.left; others = o.others; battle = o.battle; hp = o.hp; buys = o.buys; strict = o.strict; mod = o.mod; first = o.first; sold = o.sold
     }
 
     fun onField(): Int { var c = 0; for (i in 0 until n) if (field[i]) c++; return c }
@@ -85,11 +90,11 @@ class Hand {
         strict = false; arrow.fill(false); shop[0] = POOL[a]; shop[1] = POOL[b]; shop[2] = if (mod == Mod.MYSTERY_SHOP) MYSTERY else POOL[c]
     }
 
-    /** Чем больше копий осталось в запасе, тем чаще войско выпадает. */
+    /** Все войска, у которых остались копии, выпадают одинаково часто; кончились — пропадают из магазина. Так на 1133 магазинах с записей. */
     private fun draw(p: IntArray, r: Rng, x: Int, y: Int): Int {
-        var s = 0; for (i in POOL.indices) if (i != x && i != y) s += maxOf(p[POOL[i]], 0)
+        var s = 0; for (i in POOL.indices) if (i != x && i != y && p[POOL[i]] > 0) s++
         if (s <= 0) { var k: Int; do { k = r.int(POOL.size) } while (k == x || k == y); return k }
-        var q = r.int(s); for (i in POOL.indices) if (i != x && i != y) { q -= maxOf(p[POOL[i]], 0); if (q < 0) return i }
+        var q = r.int(s); for (i in POOL.indices) if (i != x && i != y && p[POOL[i]] > 0 && --q < 0) return i
         return 0
     }
 
@@ -122,6 +127,8 @@ class Hand {
         add(u, if (first && mod == Mod.FIRST_CHOICE) 2 else 1, toField); first = false; join(n - 1); roll(r)
     }
 
+    /** Капли от «Гоблинов» за бой: примерно 2 за двух разных на поле, 4 за четырёх. */
+    fun goblins(): Int { var m = 0L; for (i in 0 until n) if (field[i] && !stuck[i] && (S12.troops[id[i]].a == S12.T.GOBLIN || S12.troops[id[i]].b == S12.T.GOBLIN)) m = m or (1L shl id[i]); return java.lang.Long.bitCount(m) / 2 * 2 }
     /** Сколько свойств активно на поле. */
     fun traits(): Int { val c = IntArray(12); var seen = 0L; for (i in 0 until n) if (field[i] && seen and (1L shl id[i]) == 0L) { seen = seen or (1L shl id[i]); c[S12.troops[id[i]].a.ordinal]++; c[S12.troops[id[i]].b.ordinal]++ }; return c.count { it >= 2 } }
 
@@ -149,6 +156,7 @@ class Hand {
         elixir += 5 + (if (income > 0) { income--; 1 } else 0)
         if (mod == Mod.SMART_TRADE) elixir += sold
         if (mod == Mod.TRAIT_GIFT && rd > 1) elixir += traits()
+        if (rd > 1) elixir += goblins()
         sold = 0; first = true
         cap = intArrayOf(2, 3, 4, 5, 6, 6)[minOf(rd - 1, 5)] + extraCap
         settle()
