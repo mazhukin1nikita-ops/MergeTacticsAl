@@ -1,0 +1,8 @@
+[20:43:37.393] f_000010_20-43-37-225.jpg | Модификатор «Проклятая клетка»: войска на клетку не ставлю, только чучело
+[20:44:07.737] f_000047_20-44-07-671.jpg | ИТОГ БОЯ р1: поражение −3, прогноз 66% | свои: bomber1.30,spear_goblin1.34 | соперник: dark_prince1.04,goblins1.03
+[20:44:49.132] f_000099_20-44-48-686.jpg | ИТОГ БОЯ р2: поражение −3, прогноз 78% | свои: bomber2.30,knight2.32,firecracker2.34 | соперник: musketeer2.22,valkyrie2.01,knight2.03
+[20:45:38.709] f_000165_20-45-38-392.jpg | ИТОГ БОЯ р3: победа, прогноз — | свои: pekka2.12,bomber1.30,mega_knight1.31,firecracker3.34 | соперник: boss_bandit3.33,firecracker2.32,boss_bandit2.31,?1.13,pekka1.04,boss_bandit1.01
+[20:46:39.043] f_000229_20-46-38-641.jpg | ИТОГ БОЯ р4: победа, прогноз 100% | свои: pekka3.00,mega_knight1.01,giant1.04,bomber3.30,firecracker3.34 | соперник: musketeer2.32,boss_bandit2.34,archer_queen2.20,knight3.04,mega_knight1.00
+[20:47:33.956] f_000270_20-47-33-542.jpg | ИТОГ БОЯ р5: победа, прогноз 100% | свои: pekka2.00,mega_knight2.01,boss_bandit1.02,knight3.03,giant2.04,firecracker2.30,firecracker3.34 | соперник: mega_knight2.34,boss_bandit1.33,dark_prince2.32,valkyrie2.23,giant2.11
+[20:48:31.989] f_000312_20-48-28-638.jpg | МЕСТО 3
+[20:48:33.190] f_000313_20-48-33-167.jpg | ИТОГ БОЯ р6: поражение −4, прогноз 100% | свои: pekka3.00,mega_knight2.01,boss_bandit2.02,knight3.03,giant2.04,bomber2.30,firecracker3.34 | соперник: pekka2.34,dummy1.32,boss_bandit2.31,firecracker2.30,mega_knight3.21,musketeer2.24,dart_goblin1.13,boss_bandit2.11,dummy1.03

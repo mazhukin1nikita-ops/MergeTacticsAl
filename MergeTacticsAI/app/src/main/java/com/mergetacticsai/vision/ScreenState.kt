@@ -342,16 +342,22 @@ object ScreenState {
      */
     fun place(bmp: Bitmap): Int {
         fun at(t: Float, bt: Float): Int {
-            val p = grab(bmp, 0.40f, t, 0.61f, bt); var gold = 0; var bronze = 0; var silver = 0; var violet = 0
+            val p = grab(bmp, 0.40f, t, 0.61f, bt); var silver = 0; var violet = 0; var warm = 0; var bright = 0; val ratio = IntArray(101)
             for (c in p.d) {
                 val x = r(c); val y = g(c); val z = b(c)
-                if (x > 225 && y in 136..214 && z < 95) gold++
-                if (x > 175 && y in 71..149 && z < 120 && x - y > 60) bronze++
+                if (x > 90 && x - y > 25 && y - z > 5) { warm++; if (x > 215) bright++; ratio[y * 100 / x]++ }
                 if (z > 185 && x > 130 && abs(x - y) < 45 && z - x > 8) silver++
                 if (z > 115 && z - y > 40 && x - y > 5 && x < 175) violet++
             }
             val n = p.d.size.toFloat()
-            return if (gold > n * .10f) 1 else if (bronze > n * .12f) 3 else if (violet > n * .12f) 4 else if (silver > n * .15f) 2 else 0
+            if (warm > n * .15f) {
+                // Экран проявляется постепенно, и полупрозрачное золото похоже на бронзу: семь первых мест подряд записались третьими. Ждём полной яркости
+                // и сравниваем оттенок: у золота зелёного около 67 % от красного, у бронзы — 56 %.
+                if (bright < warm * .35f) return 0
+                var c = 0; val mid = ratio.indices.first { c += ratio[it]; c * 2 >= warm }
+                return if (mid >= 62) 1 else 3
+            }
+            return if (violet > n * .12f) 4 else if (silver > n * .15f) 2 else 0
         }
         // Вокруг цифры темно. Список игроков (вторая страница итогов) светлый, в нём серебристых точек тоже много.
         val dark = grab(bmp, 0.04f, 0.05f, 0.96f, 0.12f).let { q -> q.d.sumOf { r(it) + g(it) + b(it) } / 3f / q.d.size }

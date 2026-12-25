@@ -628,6 +628,46 @@ class LocalLoop(
     private val ranges: Map<String, Int> = com.mergetacticsai.map.S12.troops.associate { it.id to it.range }
 
     private fun range(id: String?) = ranges[id] ?: 1
+    /** Роль для расстановки. Хлопушку перед обманным ходом держим на краю, как обычного стрелка: на своё место она уйдёт в последнюю секунду. */
+    private fun role(id: String?) = when { id == "musketeer" -> Formation.SNIPER; id == "firecracker" && (!trick || leftNow < 2.8f) -> Formation.STAR; else -> range(id) }
+    /** В этом раунде запутываем соперника перестановкой в последнюю секунду. */
+    private var trick = false
+    private var tricks = 0
+    /** Секунд до конца расстановки. Когда их мало, на отход Хлопушки к краю ход не тратим. */
+    private var leftNow = 99f
+
+    /**
+     * Последняя секунда расстановки: Хлопушка уходит с края в середину заднего ряда, а другие двое задних меняются местами. Соперник видел старые места
+     * и ответить уже не успеет. Против увиденного поля ход сначала проверяем на симуляторе: заметно хуже — не делаем.
+     */
+    private suspend fun shuffleBack(k: LoopKnowledge, occ: List<Boolean>, w: Int, h: Int): Boolean {
+        if (!trick || tricks >= 2 || pendingRelocate != null || pendingPlace != null || relocFails >= 3) return false
+        val pin = pinned(occ); val tile = badTile()
+        fun mine(c: Int) = c in board && occ[c] && c != pin && c !in fixed && c !in dummyCells && c !in badCells
+        val back = (15..19).filter { mine(it) && range(board.getValue(it).troopId) > 1 }
+        val star = back.firstOrNull { board.getValue(it).troopId == "firecracker" }; val home = Formation.STAR_CELL
+        val moves = ArrayList<Pair<Int, Int>>()
+        if (star != null && star != home && home != tile && home !in badCells && (!occ[home] || home in back)) moves += star to home
+        val rest = back.filter { it != star }.shuffled()
+        if (rest.size >= 2) moves += rest[0] to rest[1]
+        else if (rest.size == 1 && tricks == 0) (15..19).filter { !occ[it] && it != tile && it !in badCells && it != home }.randomOrNull()?.let { moves += rest[0] to it }
+        val foe = foeUnits.values.takeIf { peekRound == roundNo && it.isNotEmpty() }?.let { FoeBook.team(FoeBook.known(it.toList())) }
+        fun team(a: Int, b: Int) = FoeBook.team(board.filterKeys { occ[it] && it !in dummyCells }.map { (c, u) -> FightUnit(u.troopId, u.stars, if (c == a) b else if (c == b) a else c) })
+        val base = foe?.let { fight.chance(team(-1, -1), it, 60) } ?: 0f
+        val (a, b) = moves.firstOrNull { (a, b) -> foe == null || fight.chance(team(a, b), foe, 60) >= base - .05f } ?: run { tricks = 2; return false }
+        tricks++
+        if (!occ[b]) return relocate(a, b, "в последнюю секунду, чтобы запутать соперника", k, w, h)
+        val from = HexGrid.cells[a]; val c = HexGrid.cells[b]
+        if (!act { GestureController.drag(from.x * w, (from.y - 0.012f) * h, c.x * w, c.y * h, 180) }) return false
+        log("Меняю местами в последнюю секунду: «${unitName(k, board.getValue(a))}» и «${unitName(k, board.getValue(b))}» — чтобы запутать соперника")
+        val x = board.getValue(a); board[a] = board.getValue(b); board[b] = x
+        val i = equipped.remove(a); val j = equipped.remove(b); if (i != null) equipped[b] = i; if (j != null) equipped[a] = j
+        for (q in intArrayOf(a, b)) { votes.remove(q); agreed.remove(q) }
+        // Второй обмен тех же двоих вернул бы всё назад.
+        tricks = 2
+        delay(80)
+        return true
+    }
     /** Кого в этом раунде уже переставляли (клетки, где они теперь стоят). */
     private val movedTo = mutableSetOf<Int>()
     /** Клетки, на которые только что поставили войско: полоска появляется не сразу, и второе войско бот ставил туда же, выбивая первое. */
@@ -644,7 +684,7 @@ class LocalLoop(
 
     /** Перед боем ставим войска по местам. Клетки, выбранные игроком на карте, не трогаем. */
     private suspend fun arrange(k: LoopKnowledge, bmp: Bitmap, w: Int, h: Int): Boolean {
-        if (pendingRelocate != null || relocFails >= 3) return false
+        if (pendingRelocate != null || relocFails >= 3 || tricks > 0) return false
         val occ = occupiedCells(bmp)
         syncBoard(occ)
         val plan = position().plan
@@ -653,7 +693,7 @@ class LocalLoop(
         val mine = board.filter { (ix, u) -> occ[ix] && ix != pin && !check.blocked("переставить", ix) && SwapPlanner.planned(plan, u.troopId).isEmpty() }
         plannedMove(k, mine, occ)?.let { (ix, to) -> return relocate(ix, to, "против того, что соперник выставил", k, w, h) }
         if (aimed != null) return false
-        val byRole = Formation.next(mine.mapValues { (_, u) -> range(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) },
+        val byRole = Formation.next(mine.mapValues { (_, u) -> role(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) },
             occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells + setOfNotNull(badTile()) + relocGiveUp.map { it.second }, movedTo)
         var why = "по местам: стрелки вниз, бойцы вперёд, от краёв"
         val move = byRole?.let { it.from to it.to } ?: run {
@@ -685,7 +725,7 @@ class LocalLoop(
         if (aimed == null || who != aimedFor) {
             aimedFor = who
             val blocked = occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells + setOfNotNull(badTile())
-            val goal = Formation.settled(mine.mapValues { (_, u) -> range(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) }, blocked)
+            val goal = Formation.settled(mine.mapValues { (_, u) -> role(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) }, blocked)
             val cells = mine.keys.filter { mine.getValue(it).troopId in com.mergetacticsai.map.S12.index }
             val pin = pinned(occ)
             // Тот, кто на особой клетке, в расчёте участвует, но с места не сходит.
@@ -700,7 +740,9 @@ class LocalLoop(
         }
         val a = aimed!!
         // Сначала те, чьё место уже свободно: остальные освободятся следом.
-        val next = a.entries.filter { (ix, to) -> ix in mine && ix != to && !occ[to] && to !in badCells && (ix to to) !in relocGiveUp }.maxByOrNull { (ix, _) -> value(k.troops[mine.getValue(ix).troopId]?.cost ?: 2, mine.getValue(ix).stars) } ?: return null
+        val next = a.entries.filter { (ix, to) -> ix in mine && ix != to && !occ[to] && to !in badCells && (ix to to) !in relocGiveUp }
+            // Стрелок, застрявший впереди, важнее всех: на остальных может не хватить времени.
+            .maxByOrNull { (ix, to) -> value(k.troops[mine.getValue(ix).troopId]?.cost ?: 2, mine.getValue(ix).stars) + (if (range(mine.getValue(ix).troopId) > 1 && ix / 5 < 2 && to / 5 >= 2) 100_000 else 0) } ?: return null
         a.remove(next.key); a[next.value] = next.value
         return next.key to next.value
     }
@@ -1114,6 +1156,14 @@ class LocalLoop(
     private var endTapAt = 0L
     /** Место в катке с экрана итогов, 0 — ещё не видели. */
     private var place = 0
+    private var placeTry = 0
+    private var placeTryAt = 0L
+    /** Место засчитываем, только когда треть секунды подряд видим одну и ту же цифру: экран проявляется постепенно. */
+    private fun readPlace(bmp: Bitmap, now: Long) {
+        val p = ScreenState.place(bmp)
+        if (p != placeTry) { placeTry = p; placeTryAt = now }
+        else if (p > 0 && now - placeTryAt >= 330) { place = p; com.mergetacticsai.record.ScreenRecorder.note("МЕСТО $p") }
+    }
     private var leftAt = 0L
 
     /** Экраны после катки: «Выйти», затем «Играть ещё». */
@@ -1130,6 +1180,8 @@ class LocalLoop(
         // Кнопки выезжают с анимацией.
         if (now - endAt < 900 || now - endTapAt < 2500) return true
         if (endTries >= 6) return true
+        // Цифра места видна только на первой странице: дочитываем её, прежде чем нажимать.
+        if (endTries == 0 && place == 0 && now - endAt < 2500) return true
         endTapAt = now; endTries++; leftAt = now
         val (w, h) = screen()
         val again = e == ScreenState.End.AGAIN
@@ -1801,12 +1853,12 @@ class LocalLoop(
         val nowMatch = System.currentTimeMillis()
         // Арены нет несколько секунд — матч закончился, следующий начинаем с чистого листа.
         if (inMatch || ScreenState.arenaVisible(bmp)) arenaAt = nowMatch
-        else if (place == 0 && arenaAt != 0L && nowMatch - arenaAt < 60_000) { place = ScreenState.place(bmp); if (place > 0) com.mergetacticsai.record.ScreenRecorder.note("МЕСТО $place") }
+        else if (place == 0 && arenaAt != 0L && nowMatch - arenaAt < 60_000) readPlace(bmp, nowMatch)
         if (roundNo != 0 && nowMatch - arenaAt > 4000) {
             log("Матч закончился"); forgetMatch()
         }
         if (handleEnd(bmp, nowMatch)) return
-        if (inMatch) { endTries = 0; leftAt = 0L; place = 0 }
+        if (inMatch) { endTries = 0; leftAt = 0L; place = 0; placeTry = 0 }
         if (!inMatch) {
             // Во время боя скамейка скрыта, и «не в матче» мигает каждый раунд. Новый матч — только после 100 с без матча.
             if (roundNo != 0 && lastInMatchAt != 0L && nowMatch - lastInMatchAt > 100_000) forgetMatch()
@@ -1843,7 +1895,7 @@ class LocalLoop(
             return
         }
         controller.transition(AgentState.ANALYZING)
-        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; tileLooks = 0; tileDone = 0; swappedIn.clear(); swapMiss = 0; echoSwaps = 0; if (roundNo <= 1) heldRound = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); agreed.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
+        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; tileLooks = 0; tileDone = 0; swappedIn.clear(); swapMiss = 0; echoSwaps = 0; trick = kotlin.random.Random.nextFloat() < Formation.TRICK; tricks = 0; if (roundNo <= 1) heldRound = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); agreed.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
         // Номер раунда написан на экране. Меньше прежнего — это уже другой матч. Ему верим, только если число держится полсекунды.
         val onScreen = if (deployFrames > 0) DigitReader.round(bmp) else null
         if (onScreen != roundSeen) { roundSeen = onScreen ?: roundSeen; roundSeenAt = nowMatch }
@@ -2078,7 +2130,7 @@ class LocalLoop(
         if (newBrain()) { brainStep(bmp, now, k, build, bench, stars, cards, LongArray(3) { cards[it].sig }, boardFull, ScreenState.timeLeft(bmp) * phaseSecs(roundNo), w, h, ids, !calm); return }
 
         // 1) Выставляем со скамейки на поле по сетке: только на свободные клетки, не чаще раза в 20 с после неудачи.
-        val left = ScreenState.timeLeft(bmp) * phaseSecs(roundNo)
+        val left = ScreenState.timeLeft(bmp) * phaseSecs(roundNo); leftNow = left
         // Круг слияний: раунды 1–5 и начало 6-го, пока не набрано 45. Последние секунды — на расстановку лучших.
         val circle = mergesDone < SpinPlanner.MERGE_GOAL && (roundNo in 1..5 || roundNo == 6 && left > 20f)
         val spin = circle && left > (if (roundNo >= 4) 5.5f else 4.5f)
@@ -2426,6 +2478,7 @@ class LocalLoop(
                 else if (left > 2f && sellFromField(handRef[move.b], board[handRef[move.b]]?.let { unitName(k, it) } ?: "незнакомое войско", "место для войска сильнее", w, h)) return
             else -> {}
         }
+        if (!spin && left < 1.75f && move.kind != Turn.Kind.PUT && shuffleBack(k, occ, w, h)) return
         if (left > 1.2f && dummyIn(occ, bench, w, h, now)) return
         if (!spin && left > 1.4f && tileMove(k, occ, w, h)) return
         if (!spin && left > 1f && benchEdge(k, bench, stars, w, h, now)) return
@@ -2560,7 +2613,7 @@ class LocalLoop(
         tileDone++
         // Клетка появилась под другим бойцом: сначала он отходит, потом встаёт выбранный.
         if (occ[t]) {
-            val to = Formation.cell(range(board[t]?.troopId)) { occ[it] || justPlaced(it) || it in badCells || it == t } ?: return false
+            val to = Formation.cell(role(board[t]?.troopId)) { occ[it] || justPlaced(it) || it in badCells || it == t } ?: return false
             return relocate(t, to, "освобождаю особую клетку", k, w, h)
         }
         tileDone = 3
@@ -2572,7 +2625,7 @@ class LocalLoop(
         val troop = held[slot]?.troopId
         val planned = position().plan.takeIf { it.isNotEmpty() && troop != null }?.let { SwapPlanner.planned(it, troop!!) }.orEmpty()
             .mapNotNull { it.toGrid() }.map { HexGrid.indexOf(it) }.firstOrNull { !occ[it] && !justPlaced(it) && it !in badCells }
-        val to = planned ?: Formation.cell(com.mergetacticsai.map.S12.troops[id].range) { occ[it] || justPlaced(it) || it in badCells || it == badTile() } ?: return false
+        val to = planned ?: Formation.cell(role(com.mergetacticsai.map.S12.troops[id].id)) { occ[it] || justPlaced(it) || it in badCells || it == badTile() } ?: return false
         val c = HexGrid.cells[to]
         if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
         log("Выставляю «${troop?.let { knowledge().troops[it]?.name } ?: "войско"}» $star★ (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1})")
@@ -2597,6 +2650,8 @@ class LocalLoop(
         board[cell] = inn; held[slot] = out?.let { heldFor(it, k) }; benchMem[slot] = out?.stars ?: 1
         for (r in intArrayOf(cell, 100 + slot)) { votes.remove(r); agreed.remove(r) }
         equipped.remove(cell); missingSince.remove(cell); against = null; aimed = null
+        // На клетке теперь другой: если раньше сюда уже кого-то ставили, новичок считался «расставленным», и мушкетёр оставался в первом ряду.
+        movedTo.remove(cell)
         pendingSwap = PendingSwap(slot, cell, System.currentTimeMillis(), inn, out)
         delay(Timing.placeDelayMs)
         return true

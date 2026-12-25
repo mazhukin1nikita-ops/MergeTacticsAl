@@ -1,0 +1,7 @@
+[21:10:09.350] f_000007_21-10-09-050.jpg | Модификатор «Загадка»: закрытая карточка справа всегда стоит 3: кручу через неё
+[21:10:40.616] f_000046_21-10-40-375.jpg | ИТОГ БОЯ р1: поражение −3, прогноз 0% | свои: goblins1.00,spear_goblin1.30 | соперник: dark_prince1.32,dart_goblin1.30
+[21:11:22.389] f_000100_21-11-22-200.jpg | ИТОГ БОЯ р2: победа, прогноз 100% | свои: dark_prince1.00,giant1.01,mega_knight2.04 | соперник: goblins2.02,musketeer1.31,dart_goblin1.33
+[21:12:13.002] f_000168_21-12-12-522.jpg | ИТОГ БОЯ р3: победа, прогноз 100% | свои: knight2.00,giant2.04,bomber3.30,firecracker3.34 | соперник: dark_prince1.32,spear_goblin1.34,royal_ghost1.03,goblin_machine2.01
+[21:13:04.379] f_000230_21-13-03-584.jpg | ИТОГ БОЯ р4: победа, прогноз 98% | свои: knight3.00,giant2.04,princess3.30,archer2.31,firecracker3.34 | соперник: musketeer3.31,archer1.33,knight3.01,mega_knight2.02,royal_ghost2.03
+[21:14:07.553] f_000273_21-14-05-060.jpg | МЕСТО 3
+[21:14:08.798] f_000274_21-14-08-766.jpg | ИТОГ БОЯ р5: поражение −7, прогноз 100% | свои: knight3.00,mega_knight2.01,boss_bandit2.03,giant2.04,princess3.30,firecracker3.34 | соперник: boss_bandit2.33,archer1.32,firecracker2.34,bomber2.31,musketeer1.20,giant1.00,mega_knight1.02

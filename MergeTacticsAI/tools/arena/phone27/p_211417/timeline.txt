@@ -1,0 +1,11 @@
+[21:14:24.101] f_000007_21-14-23-902.jpg | Модификатор «Зелье роста»: слабейший по здоровью получает +100 % HP и +50 % урона — учитываю в прогнозе боя
+[21:15:02.796] f_000051_21-15-02-650.jpg | ИТОГ БОЯ р1: поражение −2, прогноз 48% | свои: valkyrie1.00,bomber1.30 | соперник: musketeer1.30,knight1.21
+[21:15:48.857] f_000106_21-15-48-504.jpg | ИТОГ БОЯ р2: победа, прогноз 78% | свои: pekka1.00,magic_archer2.12,firecracker2.30 | соперник: golden_knight2.14,mega_knight1.02
+[21:16:44.027] f_000178_21-16-43-631.jpg | ИТОГ БОЯ р3: поражение −2, прогноз 21% | свои: knight1.13,bomber2.30,musketeer1.31,firecracker3.34 | соперник: musketeer2.32,archer2.34,firecracker1.30,giant3.02
+[21:17:37.900] f_000234_21-17-37-093.jpg | ИТОГ БОЯ р4: победа, прогноз 100% | свои: pekka3.00,knight2.01,mega_knight1.04,bomber3.30,firecracker4.34 | соперник: archer1.33,spear_goblin2.13,mega_knight2.12,mega_knight1.02
+[21:18:36.791] f_000277_21-18-35-883.jpg | ИТОГ БОЯ р5: победа, прогноз 100% | свои: pekka3.00,knight3.01,mega_knight2.04,bomber3.30,magic_archer1.31,firecracker4.34 | соперник: archer3.34,princess1.32,firecracker1.30,boss_bandit2.21,musketeer3.14,giant1.02
+[21:19:41.905] f_000323_21-19-41-844.jpg | ИТОГ БОЯ р6: поражение −2, прогноз 100% | свои: pekka3.00,knight3.01,mega_knight2.04,bomber3.30,firecracker1.31,firecracker4.34 | соперник: archer2.31,archer_queen2.32,dart_goblin2.30,boss_bandit3.22,golden_knight2.13,valkyrie1.02
+[21:20:52.329] f_000352_21-20-51-458.jpg | ИТОГ БОЯ р7: победа, прогноз 100% | свои: pekka4.00,knight3.01,mega_knight2.04,bomber3.30,firecracker1.32,firecracker4.34 | соперник: magic_archer1.34,dark_prince3.14,mega_knight2.00,knight2.02,mini_pekka1.01
+[21:22:06.194] f_000386_21-22-06-034.jpg | ИТОГ БОЯ р8: поражение −2, прогноз 100% | свои: pekka4.00,knight3.01,mega_knight2.04,bomber3.30,firecracker1.31,firecracker4.34 | соперник: archer3.21,valkyrie2.22,valkyrie3.12,valkyrie2.02,knight1.01
+[21:23:15.292] f_000417_21-23-13-681.jpg | МЕСТО 2
+[21:23:22.113] f_000420_21-23-21-372.jpg | ИТОГ БОЯ р9: поражение −2, прогноз — | свои: pekka4.00,knight3.01,mega_knight2.04,bomber3.30,firecracker1.31,firecracker4.34 | соперник: archer3.32,magic_archer1.30,valkyrie3.22,?2.23,spear_goblin3.10,valkyrie3.02

@@ -39,6 +39,12 @@ class MatchPackTest {
         assertTrue(t, "место —" in t && "продано 2★: —, 3★ и выше: —" in t)
     }
 
+    /** 0.27.0 путала первое место с третьим: её «3» в сводку не идёт, а «3» новой версии идёт. */
+    @Test fun falseThirdPlaceIsDropped() {
+        val t = tl.replace("МЕСТО 2", "МЕСТО 3")
+        assertEquals(0, MatchSummary.parse("a", t, "Версия: 0.27.0").place); assertEquals(3, MatchSummary.parse("a", t, "Версия: 0.28.0").place)
+    }
+
     /** Кадры начала боя попадают в пачку первыми, порядок сохраняется, размер не больше заданного. */
     @Test fun framesAroundTheFightGoFirst() {
         val f = (0 until 60).map { "f_%06d_17-19-%02d-000.jpg".format(it + 1, it) to 50_000L }

@@ -38,7 +38,10 @@ class MatchSummary(
                 FIGHT.find(l)?.let { q -> fights++; if (q.groupValues[2] == "победа") wins++ else losses += "р${q.groupValues[1]} в $at (−${q.groupValues[3].ifEmpty { "?" }})" }
                 if ("ДОРОГО " in l) costly += l.substringAfter("ДОРОГО ").trim()
             }
-            return MatchSummary(name, settings.lineSequence().firstOrNull { it.startsWith("Версия:") }?.substringAfter(":")?.trim().orEmpty(), mode, place, wins, fights, merges, buys, s2, s3, known, losses, costly)
+            val version = settings.lineSequence().firstOrNull { it.startsWith("Версия:") }?.substringAfter(":")?.trim().orEmpty()
+            // 0.27.0 читала цифру, пока экран проявлялся, и записывала первое место третьим: такому «3» верить нельзя.
+            if (version == "0.27.0" && place == 3) place = 0
+            return MatchSummary(name, version, mode, place, wins, fights, merges, buys, s2, s3, known, losses, costly)
         }
 
         /** Сводка пачки: сначала итог по всем каткам, потом каждая. */

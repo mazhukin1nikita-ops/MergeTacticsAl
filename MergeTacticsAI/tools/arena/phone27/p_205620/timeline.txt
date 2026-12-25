@@ -1,0 +1,10 @@
+[20:56:32.799] f_000009_20-56-32-629.jpg | Модификатор «Иди ко мне»: первый побеждённый враг приходит ко мне копией 1★
+[20:57:03.427] f_000048_20-57-03-261.jpg | ИТОГ БОЯ р1: поражение −3, прогноз 65% | свои: knight1.00,musketeer1.30 | соперник: firecracker1.34,spear_goblin1.31
+[20:57:40.482] f_000098_20-57-40-088.jpg | ИТОГ БОЯ р2: поражение −4, прогноз 72% | свои: dart_goblin1.00,goblin_machine2.22,archer2.30 | соперник: firecracker2.32,spear_goblin1.30,knight2.02
+[20:58:37.340] f_000171_20-58-36-935.jpg | ИТОГ БОЯ р3: победа, прогноз 100% | свои: boss_bandit2.00,mega_knight2.04,bomber2.30,firecracker2.34 | соперник: firecracker3.34,giant1.01,knight2.03,magic_archer1.30
+[20:59:32.414] f_000229_20-59-31-516.jpg | ИТОГ БОЯ р4: победа, прогноз 100% | свои: boss_bandit3.00,giant1.01,mega_knight2.04,bomber3.30,firecracker2.34 | соперник: firecracker2.32,dart_goblin2.20,knight3.02,pekka1.04,giant2.01
+[21:00:36.714] f_000273_21-00-35-951.jpg | ИТОГ БОЯ р5: победа, прогноз 100% | свои: boss_bandit3.00,mega_knight2.04,bomber3.30,princess2.31,magic_archer2.32,musketeer2.33,firecracker3.34 | соперник: firecracker3.33,musketeer2.30,bomber2.34,magic_archer1.31,giant2.01,knight2.03
+[21:01:44.080] f_000319_21-01-43-291.jpg | ИТОГ БОЯ р6: победа, прогноз 97% | свои: boss_bandit3.00,mega_knight2.04,bomber3.30,princess2.31,magic_archer3.32,musketeer3.33,firecracker3.34 | соперник: boss_bandit2.34,giant1.22,pekka3.14,mega_knight2.11,knight3.02,dart_goblin3.30
+[21:02:54.517] f_000353_21-02-53-987.jpg | ИТОГ БОЯ р7: победа, прогноз 100% | свои: boss_bandit3.00,mega_knight1.01,mega_knight2.04,magic_archer3.30,princess2.31,musketeer3.33,firecracker3.34 | соперник: giant3.23,pekka2.04,mega_knight1.03
+[21:04:03.050] f_000387_21-03-59-565.jpg | МЕСТО 3
+[21:04:04.253] f_000388_21-04-04-230.jpg | ИТОГ БОЯ р8: поражение −3, прогноз 100% | свои: boss_bandit3.00,knight3.01,giant2.03,mega_knight3.04,musketeer3.30,princess2.31,firecracker3.34 | соперник: princess2.34,pekka3.00,dark_prince2.04,knight3.03,giant2.01,firecracker3.32

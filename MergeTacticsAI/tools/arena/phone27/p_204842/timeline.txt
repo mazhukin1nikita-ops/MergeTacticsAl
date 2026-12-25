@@ -1,0 +1,10 @@
+[20:48:48.642] f_000007_20-48-48-457.jpg | Модификатор «Подарок особенности»: каждое активное свойство в конце раунда даёт каплю — ценю разные свойства выше
+[20:49:22.601] f_000046_20-49-22-234.jpg | ИТОГ БОЯ р1: поражение −2, прогноз 88% | свои: valkyrie2.00,pekka1.04 | соперник: archer1.33,spear_goblin2.30
+[20:50:10.613] f_000105_20-50-10-441.jpg | ИТОГ БОЯ р2: поражение −3, прогноз 76% | свои: knight1.00,giant1.04,archer2.30 | соперник: firecracker2.13,giant_skeleton1.03,knight2.01
+[20:50:55.188] f_000170_20-50-55-028.jpg | ИТОГ БОЯ р3: поражение −4, прогноз 100% | свои: archer3.30,firecracker2.31,bomber1.33,magic_archer2.34 | соперник: firecracker1.34,spear_goblin2.30,musketeer2.21
+[20:51:55.401] f_000235_20-51-55-330.jpg | ИТОГ БОЯ р4: победа, прогноз 99% | свои: boss_bandit2.00,mega_knight2.01,giant2.04,princess1.30,firecracker3.34 | соперник: knight3.22,musketeer2.23,archer2.10,giant_skeleton2.01,giant1.03
+[20:52:53.219] f_000276_20-52-52-425.jpg | ИТОГ БОЯ р5: победа, прогноз 100% | свои: boss_bandit2.00,mega_knight2.01,knight2.03,giant2.04,bomber1.30,firecracker3.34 | соперник: bomber3.31,musketeer2.30,spear_goblin3.34,princess2.33,firecracker2.32,goblins2.02
+[20:53:54.037] f_000321_20-53-52-843.jpg | ИТОГ БОЯ р6: победа, прогноз 100% | свои: boss_bandit3.00,mega_knight2.01,knight4.03,giant2.04,bomber1.30,firecracker3.34 | соперник: musketeer1.30,magic_archer1.32,dark_prince2.04,pekka1.02,giant1.03,valkyrie2.00
+[20:55:01.161] f_000356_20-55-00-463.jpg | ИТОГ БОЯ р7: победа, прогноз 98% | свои: boss_bandit3.00,mega_knight2.01,knight4.03,giant2.04,bomber2.30,firecracker3.34 | соперник: princess3.30,firecracker3.34,bomber3.31,spear_goblin4.33,magic_archer2.32,goblins3.02
+[20:56:16.601] f_000388_20-56-12-984.jpg | МЕСТО 3
+[20:56:17.779] f_000388_20-56-12-984.jpg | ИТОГ БОЯ р8: поражение −1, прогноз 100% | свои: boss_bandit3.00,mega_knight2.01,knight4.03,giant3.04,bomber3.30,firecracker3.34 | соперник: dark_prince3.33,archer3.31,valkyrie3.34,magic_archer3.30,mega_knight2.32,giant_skeleton3.02

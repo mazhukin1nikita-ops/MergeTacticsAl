@@ -20,6 +20,9 @@
 #   tools/arena/run.sh Final27 2500 27001 -9,1 poor rich all hold=1,edge=3,last=0.05,hole=1 — 0.26.0 против 0.27.0 в каждом режиме, у соперников разные правители
 #   tools/arena/run.sh Human 6000 27101 hold=1,edge=3,last=0.05,hole=1 — поля бота против настоящих полей соперников с записей
 #   tools/arena/run.sh Idea 5000 731 poor rich NONE "deny=0.2;aim=0.4@6;know=1;look=1" — проверка идей по одной
+#   tools/arena/run.sh Cal8                         — прогноз на 10 каток с телефона, которые в настройке не участвовали
+#   tools/arena/run.sh Pos 60 "e,m,f,mf,fn,c,s"      — где стоять стрелкам: настоящие поля против настоящих
+#   tools/arena/run.sh Final28 2500 28001 -9 poor rich all hold=1,edge=3,last=0.05,hole=1 — 0.27.0 против 0.28.0
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
 kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/FoeBook.kt $S/strategy/Lookahead.kt \

@@ -156,6 +156,8 @@ class Battle(seed: Long) {
         val SKING = S12.index.getValue("skeleton_king"); val GOLD = S12.index.getValue("golden_knight")
         val QUEEN = S12.index.getValue("archer_queen"); val BOSSB = S12.index.getValue("boss_bandit")
         const val SKELETON = -1
+        /** Снайперские выстрелы мушкетёра в начале боя и их радиус в клетках. */
+        const val SNIPES = 3; const val SNIPE_REACH = 6
         /** Период способности в секундах по звёздам; 0 — способность не по времени. */
         val PERIOD: Array<FloatArray?> = arrayOfNulls<FloatArray>(S12.troops.size).also {
             it[KNIGHT] = floatArrayOf(5f, 5f, 5f, 5f); it[GHOST] = floatArrayOf(5f, 4f, 3f, 1f)
@@ -377,7 +379,8 @@ class Battle(seed: Long) {
                     DIST[pos[tgt]][pos[j]] <= (if (z == 3) 4 else 2) && DIST[pos[i]][pos[j]] > d0) strike(i, j, 0.2f)
             }
             MAGIC, EXEC -> line(i, tgt, range[i] + 1, 1f)
-            MUSK -> if (hits[i] % 4 == 0) { strike(i, tgt, if (z == 3) 3f else 2f); control(tgt, 0.5f) } else strike(i, tgt, 1f)
+            // Снайпер: первые три выстрела боя — по самому дальнему врагу в радиусе 6, сильнее обычных и с оглушением. Дальше стреляет как все.
+            MUSK -> if (hits[i] <= SNIPES) { strike(i, tgt, if (z == 3) 3f else 2f); control(tgt, 0.5f) } else strike(i, tgt, 1f)
             // Окно Валькирии: после 6/5/4/3 ударов она до конца боя вращается и бьёт всех вокруг.
             VALK -> if (hits[i] > 6 - z) splash(i, pos[i], if (z == 3) 3 else 1, 1f) else strike(i, tgt, 1f)
             DARK -> {
@@ -460,7 +463,8 @@ class Battle(seed: Long) {
                 if (stack[i] > 0) speed += stack[i] * pick(tr(i, S12.T.RANGER), .10f, .15f, .15f) * rules.cls * rules.ranger
                 if (tick >= 200) speed *= rules.frenzy
                 wait[i] -= DT * speed
-                val tgt = nearest(i)
+                val snipe = if (type[i] == MUSK && hits[i] < SNIPES && tauntT[i] <= 0f) farthest(i, SNIPE_REACH) else -1
+                val tgt = if (snipe >= 0) snipe else nearest(i)
                 if (type[i] >= 0) {
                     val p = PERIOD[type[i]]
                     if (p != null) {
@@ -474,7 +478,7 @@ class Battle(seed: Long) {
                 }
                 if (tgt < 0 || wait[i] > 0f) continue
                 val d = DIST[pos[i]][pos[tgt]]
-                if (d <= range[i]) { attack(i, tgt); wait[i] = hit[i] }
+                if (d <= range[i] || snipe >= 0) { attack(i, tgt); wait[i] = hit[i] }
                 else {
                     var nx = -1; var nd = 99
                     for (c in NEAR[pos[i]]) if (at[c] < 0) {

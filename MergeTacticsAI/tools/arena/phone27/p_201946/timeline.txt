@@ -1,0 +1,8 @@
+[20:19:52.543] f_000006_20-19-52-480.jpg | Модификатор «Первый выбор»: первая покупка раунда — сразу 2★: беру Босс-бандитку, танка сборки или самую дорогую карточку, а в бою хороший магазин для неё придерживаю
+[20:20:31.066] f_000049_20-20-30-904.jpg | ИТОГ БОЯ р1: победа, прогноз 50% | свои: musketeer1.02,archer2.30 | соперник: goblins1.24,mega_knight2.02
+[20:21:14.359] f_000105_20-21-14-289.jpg | ИТОГ БОЯ р2: победа, прогноз 80% | свои: dart_goblin2.30,spear_goblin1.31,firecracker2.34 | соперник: archer2.33,musketeer1.31,boss_bandit1.12
+[20:22:08.429] f_000175_20-22-08-316.jpg | ИТОГ БОЯ р3: победа, прогноз 48% | свои: boss_bandit2.00,giant2.04,princess1.30,firecracker3.34 | соперник: archer1.34,pekka2.03,mega_knight2.01,golden_knight2.00,musketeer2.30
+[20:23:07.864] f_000233_20-23-07-765.jpg | ИТОГ БОЯ р4: победа, прогноз 100% | свои: boss_bandit2.00,giant1.01,giant2.04,princess2.30,firecracker4.34 | соперник: archer1.32,firecracker1.30,goblins1.34,boss_bandit3.20,princess1.24,mega_knight3.02
+[20:24:06.206] f_000276_20-24-06-136.jpg | ИТОГ БОЯ р5: победа, прогноз 100% | свои: boss_bandit3.00,knight1.01,mega_knight2.03,giant2.04,princess2.30,firecracker4.34 | соперник: archer2.34,pekka3.03,giant1.02,mega_knight2.01,golden_knight2.00,royal_giant2.32,musketeer2.30
+[20:25:12.194] f_000320_20-25-09-981.jpg | МЕСТО 3
+[20:25:13.449] f_000321_20-25-13-426.jpg | ИТОГ БОЯ р6: поражение −10, прогноз 100% | свои: boss_bandit3.00,knight3.01,mega_knight2.03,giant2.04,princess2.30,firecracker4.34 | соперник: royal_giant2.32,archer2.24,boss_bandit3.03,mega_knight3.01,giant1.04,golden_knight2.00

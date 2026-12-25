@@ -1,0 +1,9 @@
+[20:25:26.311] f_000009_20-25-25-996.jpg | Модификатор «Иди ко мне»: первый побеждённый враг приходит ко мне копией 1★
+[20:25:55.327] f_000046_20-25-55-251.jpg | ИТОГ БОЯ р1: поражение −3, прогноз 10% | свои: knight2.00,firecracker1.30 | соперник: archer2.31,firecracker1.33
+[20:26:32.497] f_000096_20-26-32-135.jpg | ИТОГ БОЯ р2: поражение −4, прогноз 28% | свои: dart_goblin1.30,spear_goblin2.31,firecracker1.34 | соперник: dart_goblin2.20,spear_goblin1.23,mega_knight1.02
+[20:27:22.839] f_000163_20-27-22-141.jpg | ИТОГ БОЯ р3: победа, прогноз 100% | свои: boss_bandit2.00,mega_knight1.01,firecracker2.30,spear_goblin3.34 | соперник: firecracker2.20,dark_prince1.03,pekka1.01
+[20:28:14.191] f_000224_20-28-13-669.jpg | ИТОГ БОЯ р4: победа, прогноз 100% | свои: boss_bandit2.00,mega_knight1.01,giant2.04,firecracker3.30,princess3.34 | соперник: dart_goblin3.34,spear_goblin2.30,musketeer2.22,mega_knight2.04,knight1.00
+[20:29:12.316] f_000262_20-29-11-523.jpg | ИТОГ БОЯ р5: победа, прогноз 100% | свои: boss_bandit3.00,mega_knight2.01,valkyrie1.03,giant3.04,firecracker3.30,princess3.34 | соперник: mega_knight2.31,firecracker3.23,princess3.22,dark_prince1.01,pekka2.02
+[20:30:12.609] f_000309_20-30-11-987.jpg | ИТОГ БОЯ р6: победа, прогноз — | свои: boss_bandit3.00,knight2.01,mega_knight2.03,giant4.04,firecracker3.30,princess3.34 | соперник: ?1.30,knight2.23,pekka2.04,mega_knight1.00,mini_pekka1.01
+[20:31:21.347] f_000346_20-31-17-661.jpg | МЕСТО 3
+[20:31:22.502] f_000347_20-31-22-480.jpg | ИТОГ БОЯ р7: поражение −3, прогноз 100% | свои: boss_bandit3.00,knight3.01,mega_knight3.03,giant4.04,firecracker3.30,princess3.34 | соперник: firecracker3.30,princess3.23,mega_knight2.12,dark_prince3.10,mega_knight3.04

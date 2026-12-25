@@ -1,0 +1,10 @@
+[20:35:54.352] f_000006_20-35-54-294.jpg | Модификатор «Последний герой»: последний живой бьёт вдвое сильнее — учитываю в прогнозе боя
+[20:36:29.304] f_000048_20-36-29-153.jpg | ИТОГ БОЯ р1: победа, прогноз 93% | свои: archer1.30,bomber1.34 | соперник: spear_goblin1.21,knight1.02
+[20:37:09.575] f_000103_20-37-09-405.jpg | ИТОГ БОЯ р2: поражение −4, прогноз 70% | свои: goblin_machine1.00,dark_prince1.04,archer2.34 | соперник: firecracker2.31,pekka1.01,knight2.03
+[20:37:58.218] f_000169_20-37-57-834.jpg | ИТОГ БОЯ р3: поражение −2, прогноз 16% | свои: pekka1.00,mega_knight2.04,firecracker2.30,princess1.34 | соперник: musketeer1.34,boss_bandit1.14,knight1.02,dart_goblin3.30
+[20:38:52.564] f_000230_20-38-51-723.jpg | ИТОГ БОЯ р4: победа, прогноз 100% | свои: giant2.00,mega_knight2.04,firecracker3.30,magic_archer2.31,firecracker2.34 | соперник: firecracker1.34,boss_bandit1.30,firecracker1.32,mini_pekka1.10,giant1.14,knight1.02
+[20:39:57.569] f_000274_20-39-56-982.jpg | ИТОГ БОЯ р5: победа, прогноз 89% | свои: giant2.00,boss_bandit2.01,knight1.03,mega_knight2.04,firecracker3.30,princess2.34 | соперник: magic_archer3.32,boss_bandit3.30,musketeer2.34,boss_bandit2.14,bandit2.10,knight2.02
+[20:41:00.209] f_000320_20-40-59-660.jpg | ИТОГ БОЯ р6: победа, прогноз 100% | свои: giant2.00,boss_bandit2.01,knight2.03,mega_knight2.04,firecracker3.30,firecracker2.31,royal_giant3.34 | соперник: witch1.34,pekka1.10,giant1.14,knight1.02,boss_bandit1.30,firecracker1.32
+[20:42:07.470] f_000354_20-42-06-002.jpg | ИТОГ БОЯ р7: победа, прогноз 100% | свои: giant2.00,boss_bandit2.01,knight2.03,mega_knight2.04,firecracker3.30,princess2.31,royal_giant3.34 | соперник: archer_queen1.24,firecracker2.22,magic_archer2.20,pekka3.01,knight3.03,mega_knight1.00,boss_bandit1.02
+[20:43:19.942] f_000389_20-43-16-123.jpg | МЕСТО 3
+[20:43:21.129] f_000389_20-43-16-123.jpg | ИТОГ БОЯ р8: поражение −4, прогноз 100% | свои: giant2.00,boss_bandit2.01,knight2.03,mega_knight3.04,firecracker4.30,bomber2.31,royal_giant3.34 | соперник: musketeer3.34,magic_archer3.32,dart_goblin4.30,dark_prince3.10,boss_bandit2.14,knight3.02

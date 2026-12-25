@@ -1,19 +1,19 @@
 import com.mergetacticsai.map.*
 import com.mergetacticsai.strategy.*
-/** Один раунд из настоящей позиции записи: насколько прокрутка усиливает состав. */
-class P0(val name: String, val round: Int, val el: Int, val left: Float, val merges: Int, val units: String, val shop: String, val hp: Int, val mod: Mod)
-val POSN = listOf(
- P0("m13 р5", 5, 8, 36f, 28, "f dark_prince2,f pekka3,f pekka1,f mega_knight2,f bomber2,f princess2,b princess1,b knight1", "mini_pekka,goblin_machine,dart_goblin", 4, Mod.NONE),
- P0("m13 р4", 4, 6, 36f, 13, "f mega_knight1,f mega_knight2,f bomber2,f princess1,b dart_goblin1,b archer1,b dark_prince1", "giant,dart_goblin,musketeer", 6, Mod.NONE),
- P0("m11 р5", 5, 13, 34.5f, 25, "f pekka2,f mega_knight2,f giant2,f princess1,f firecracker3,b archer1,b musketeer2,b valkyrie1,b pekka1", "skeleton_king,goblins,mini_pekka", 2, Mod.FIRST_FREE),
- P0("m11 р4", 4, 6, 28f, 15, "f pekka2,f mega_knight2,f boss_bandit1,f giant2,b bomber1,b spear_goblin1,b magic_archer2", "knight,firecracker,goblins", 5, Mod.FIRST_FREE),
- P0("m10 р5", 5, 22, 30f, 22, "f mega_knight2,f golden_knight1,f pekka3,f bomber3,f firecracker2,b pekka1", "spear_goblin,magic_archer,dark_prince", 8, Mod.SMART_TRADE),
- P0("m9 р6", 6, 20, 38f, 40, "f golden_knight3,f giant2,f mega_knight2,f pekka2,f archer2,f musketeer1,b dark_prince1,b bomber1", "giant,witch,princess", 1, Mod.TRAIT_GIFT))
-fun hand(p: P0): Hand = Hand().apply { round = p.round; elixir = p.el; left = p.left; merges = p.merges; hp = p.hp; mod = p.mod; first = false; cap = intArrayOf(2, 3, 4, 5, 6, 6)[p.round - 1]; for (u in p.units.split(",")) { val (w, x) = u.split(" "); add(S12.index.getValue(x.dropLast(1)), x.last() - '0', w == "f") }; p.shop.split(",").forEachIndexed { i, s -> shop[i] = S12.index.getValue(s) } }
-val PW = Brain()
-fun str(h: Hand) = PW.power(h, PW.best(h))
-fun one(u: String) { val h = Hand(); for (x in u.split(",")) h.add(S12.index.getValue(x.dropLast(1)), x.last() - '0', true); println("на деле: %.1f".format(PW.power(h, (1 shl h.n) - 1))) }
-object Pos { @JvmStatic fun main(a: Array<String>) { PF = .4f; one("golden_knight1,mega_knight2,royal_ghost1,giant2,princess2,firecracker3"); one("pekka2,mega_knight2,goblin_machine1,giant2,princess1,firecracker3"); val pls = a.map { it }
- for (p in POSN) { val h0 = hand(p); println("${p.name}: сила в начале %.1f".format(str(h0)))
-  for ((nm, prm) in listOf("0.17.0" to load("tools/arena/brain_d.txt")) + a.map { it to load(it) }) for (bt in listOf(1.05f, .75f)) { var s = 0.0; var st = 0.0; var bu = 0.0; var mg = 0.0; var el = 0.0; val n = 1500; val all = FloatArray(n); for (k in 0 until n) { val pl = Pl(prm, 1f, 0, "", { val b = Brain(prm); b.fav = Brain.PRO_MASK; b.favK = Brain.PRO_K; b::decide }, cash = 3f, ahead = true, buyT = bt); RG = 6; val seat = Seat(pl, 77L + k); seat.h.set(h0); seat.h.pool = IntArray(S12.troops.size) { u -> maxOf(0, 10 - (0 until h0.n).sumOf { if (h0.id[it] == u) 1 shl (h0.star[it] - 1) else 0 } - seat.r.int(4)) }; seat.turn(); s += str(seat.h); all[k] = str(seat.h); val m = PW.best(seat.h); for (i in 0 until seat.h.n) if (seat.h.field[i]) st += seat.h.star[i]; bu += seat.h.buys; mg += seat.h.merges - p.merges; el += seat.h.elixir }
-   println("   %-10s покупка %.2f: сила %.1f, звёзд на поле %.1f, покупок %.1f, слияний %.1f, остаток %.1f | сила 1%%/5%%/25%%: %.1f %.1f %.1f".format(nm, bt, s / n, st / n, bu / n, mg / n, el / n, all.sorted()[15], all.sorted()[75], all.sorted()[375])) } } } }
+import java.util.stream.IntStream
+/** Где стоять стрелкам: наши настоящие поля против всех настоящих чужих полей того же раунда. [a]: боёв на пару. */
+object Pos { val FC = S12.index.getValue("firecracker"); val MU = S12.index.getValue("musketeer")
+ val E = intArrayOf(0, 4, 1, 3, 2); val C = intArrayOf(2, 1, 3, 0, 4)
+ fun lay(t: Team, how: String, rng: Rng): Team { val o = t.copy(); val used = HashSet<Int>(); fun put(i: Int, cells: List<Int>) { val c = cells.first { it !in used }; used += c; o.cell[i] = c }
+  val ord = (0 until t.size).sortedByDescending { Power.unit[t.unit[it] * 4 + t.star[it] - 1] }; val rg = { i: Int -> S12.troops[t.unit[i]].range }
+  fun row(vararg r: Int, cols: IntArray) = r.flatMap { x -> cols.map { x * 5 + it } }
+  for (i in ord) if (rg(i) == 1) put(i, row(0, 1, 2, 3, cols = E))
+  val back = row(3, 2, 1, 0, cols = E); val mid = row(3, 2, 1, 0, cols = C)
+  val fc = if ("f" in how) ord.firstOrNull { t.unit[it] == FC } else null; if (fc != null) put(fc, listOf(17) + mid)
+  for (i in ord) if (rg(i) > 1 && i != fc) put(i, if (t.unit[i] == MU && "m" in how) row(2, 3, 1, 0, cols = if ("c" in how) C else E) else if ("n" in how) row(3, 2, 1, 0, cols = intArrayOf(1, 3, 0, 4, 2)) else if ("c" in how) mid else back)
+  if ("s" in how) { val b = ord.filter { o.cell[it] >= 15 }; if (b.size > 1) { val x = b[rng.int(b.size)]; val y = b.filter { it != x }.let { it[rng.int(it.size)] }; val q = o.cell[x]; o.cell[x] = o.cell[y]; o.cell[y] = q } }
+  return o }
+ @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val L = facts() .map { Triple(it.rd, it.own, it.foe) } + bats(java.io.File("tools/arena/phone27").list()!!.sorted().map { "tools/arena/phone27/$it" }).map { Triple(it.rd, it.own, it.foe) }; val G = L.filter { it.second.size > 1 && it.third.size > 1 }.groupBy { it.first }
+  println("полей ${L.size}"); val H = a[1].split(","); val cs = G.filterKeys { it <= 7 }.values.flatMap { g -> g.map { x -> x.second to g.map { it.third } } }
+  val res = H.map { h -> IntStream.range(0, cs.size).parallel().mapToDouble { k -> val (own, foes) = cs[k]; val b = Battle(k * 7L + 3); val r = Rng(k * 11L + 5); val rr = Rng(k * 13L + 1); var x = 0f; for (e in foes) repeat(n) { x += b.fight(if (h == "real") own else lay(own, h, rr), e, Rules().random(r)) }; (x / foes.size / n).toDouble() }.toArray() }
+  for ((nm, f) in listOf<Pair<String, (Team) -> Boolean>>("все" to { true }, "с Хлопушкой" to { t -> FC in t.unit }, "с Мушкетёром" to { t -> MU in t.unit }, "с обоими" to { t -> MU in t.unit && FC in t.unit })) { val ix = cs.indices.filter { f(cs[it].first) }; println("$nm (${ix.size})"); for (j in H.indices) { val d = ix.map { res[j][it] - res[0][it] }; val m = d.average(); println("   %-6s %.2f%%  %+.2f ±%.2f".format(H[j], 100 * ix.map { res[j][it] }.average(), 100 * m, 196 * Math.sqrt(d.sumOf { (it - m) * (it - m) } / d.size / d.size))) } } } }
