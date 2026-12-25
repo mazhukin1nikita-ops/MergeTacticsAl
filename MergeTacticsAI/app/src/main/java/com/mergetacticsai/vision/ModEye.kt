@@ -38,6 +38,8 @@ object ModEye {
             if (b > 150 && b > r + 60 && g > 90) cyan++
         }
         if (cyan < side * side * 0.25f) return null
+        // Пока магазин не выехал, на месте значка пустой синий фон. На записи 0.22.0 бот успел счесть его «незнакомым модификатором» и ещё 5 секунд не знал об «Умной сделке».
+        if (white.sum() < side * side * 0.05f) return null
         val d = FloatArray(100); var best = Mod.NONE; var bs = 9f
         for (dy in 0..2 * pad) for (dx in 0..2 * pad) {
             for (i in 0 until 100) { var s = 0f; for (a in 0 until 3) for (b in 0 until 3) s += white[(dy + i / 10 * 3 + a) * side + dx + i % 10 * 3 + b]; d[i] = s / 9f }

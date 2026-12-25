@@ -107,15 +107,16 @@ class LocalLoop(
     /** Новый стратег ([Brain]) или прежние правила версии 0.12.0. */
     private val newBrain: () -> Boolean = { true },
 ) {
-    private companion object { val NO_ARROWS = listOf(false, false, false); const val FOREIGN = "foreign"; const val UNKNOWN = "?"; const val FAST_DRAG = 130L }
+    private companion object { val NO_ARROWS = listOf(false, false, false); const val FOREIGN = "foreign"; const val UNKNOWN = "?"; const val FAST_DRAG = 130L; /** Столько стоит самая дорогая карточка. */ const val RICH = 5 }
     private var mergeCount = 0
     private var mergeRound = -1
     private class Held(val sig: Long?, val cost: Int?, val trait: String?, val troopId: String?, val boughtAt: Long = 0L)
     private class PendingBuy(val index: Int, val sig: Long, val cost: Int?, val trait: String?, val troopId: String?, val at: Long, val jid: Long = -1L, val arrow: Boolean = false,
         /** Три карточки магазина в момент нажатия. Пока новые вылетают, отпечатки портретов пляшут, а имена читаются верно. */
-        val ids: List<String>? = null, val early: Boolean = false)
+        val ids: List<String>? = null, val early: Boolean = false, /** Сразу за нажатием ушла продажа: магазин прячет и она, поэтому верим только новым карточкам. */ var combo: Boolean = false)
     private class PendingPlace(val slot: Int, val cell: Int, val at: Long, val unit: PlacedUnit? = null, val soft: Boolean = false)
-    private class PendingSell(val slot: Int, val at: Long, val held: Held?, val jid: Long = -1L)
+    /** [rich] — денег хватает и без этой продажи: следующую карточку берём, не дожидаясь, пока слот опустеет на экране. */
+    private class PendingSell(val slot: Int, val at: Long, val held: Held?, val jid: Long = -1L, val rich: Boolean = false)
     /** Лишнее войско уходит с поля на свободный слот скамейки (когда она не полная). */
     private class PendingFieldSell(val cell: Int, val at: Long, val name: String, val jid: Long)
 
@@ -232,11 +233,12 @@ class LocalLoop(
     }
 
     private fun readMod(bmp: Bitmap, now: Long) {
-        if (now - modLookAt < (if (modVotes < 3) 110 else 4000)) return
+        if (now - modLookAt < (if (modVotes < 3) 110 else if (mod == com.mergetacticsai.strategy.Mod.NONE) 300 else 4000)) return
         modLookAt = now
         val m = com.mergetacticsai.vision.ModEye.read(bmp) ?: return
         if (m.first == modSeen) modVotes++ else { modSeen = m.first; modVotes = 1 }
-        if (modVotes == 3 && (!modLogged || (mod != modSeen && modSeen != com.mergetacticsai.strategy.Mod.NONE))) {
+        // «Незнаком» говорим не сразу: значок может ещё проявляться.
+        if (modVotes == (if (modSeen == com.mergetacticsai.strategy.Mod.NONE) 8 else 3) && (!modLogged || (mod != modSeen && modSeen != com.mergetacticsai.strategy.Mod.NONE))) {
             mod = modSeen; modLogged = true; fight.mod = mod
             log(if (mod == com.mergetacticsai.strategy.Mod.NONE) "Модификатор мне незнаком: играю как обычно" else "Модификатор «${mod.title}»: ${mod.plan}")
             if (knowledge().placeSel.isEmpty()) log("Основная сборка: " + Brain.PRO.joinToString(", ") { knowledge().troops[it]?.name ?: it })
@@ -612,6 +614,8 @@ class LocalLoop(
     private val purse = com.mergetacticsai.strategy.Purse()
     /** Для какой покупки уже продали войско на лету: одна покупка — одна такая продажа. */
     private var quickSoldFor = 0L
+    /** Сколько раз подряд не прошла покупка, за которой сразу ушла продажа. */
+    private var comboBad = 0
     private fun justPlaced(ix: Int) = placedAt[ix]?.let { System.currentTimeMillis() - it < 1500 } == true
     /** Куда поставить войска против известного соперника: клетка → клетка. Считается один раз за раунд. */
     private var against: MutableMap<Int, Int>? = null
@@ -924,7 +928,8 @@ class LocalLoop(
         }
         if (last != null) closePopup()
         foeDone = roundNo
-        frame()?.let { try { noteFight(it) } finally { it.recycle() } }
+        // Нового кадра может не быть — тогда записываем бой по старому: на записи 0.22.0 так пропал третий раунд.
+        frame().let { f -> try { noteFight(f ?: bmp) } finally { f?.recycle() } }
         if (foeUnits.isNotEmpty()) {
             foeId?.let { foes.put(it, roundNo, foeUnits.values.toList()) }
             log("Состав соперника (узнал ${foeUnits.values.count { it.id != UNKNOWN }} из ${foeUnits.size}): " + foeText(foeUnits.values, k))
@@ -1118,7 +1123,7 @@ class LocalLoop(
             val why = if (e <= 2) "эликсир на прокрутку" else "место под следующую карточку"
             if (if (r >= 100) held[r - 100] == null else r !in board) return
             quickSoldFor = lastBuyTapAt; purse.sold(e, Hand.refund(hand.id[i], hand.star[i]), now)
-            if (r >= 100) sellBench(r - 100, why, k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h)
+            if (r >= 100) sellBench(r - 100, why, k, w, h, rich = e >= RICH) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h)
             return
         }
         val save = saveField(left)
@@ -1267,7 +1272,7 @@ class LocalLoop(
     private fun forgetMatch() {
         if (roundNo != 0) reportMatch()
         roundNo = 0; roundSeen = 0; foeReady = 0; placedAt.clear(); mergesDone = 0; glowBench = false; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
-        board.clear(); held.fill(null); gift = 0; giftVotes.fill(0); emblem = -1; emblemOn = null; gears.clear(); firstBuy = null; shopSince = 0L; hpVotes = 0; echoFails = 0; echoAt = 0L; prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
+        board.clear(); held.fill(null); gift = 0; giftVotes.fill(0); emblem = -1; emblemOn = null; gears.clear(); firstBuy = null; comboBad = 0; shopSince = 0L; hpVotes = 0; echoFails = 0; echoAt = 0L; prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
         equipped.clear(); pendingItem = null; itemFails = 0; itemFrames = 0; benchMem.fill(0)
         fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); dummyBench.clear(); dummyCells.clear(); flying = null; boughtIds = null; mod = com.mergetacticsai.strategy.Mod.NONE; modSeen = mod; modVotes = 0; modLogged = false; fight.mod = mod; tile = null; tileVotes = 0; sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
         foes.clear(); names.clear(); foeId = null; foeDone = 0; foeStart = 0L; foeCount = 0; foeQueue.clear(); hold = false; ownHp = 0; foeUnits.clear(); peeking = false; peekRound = 0; peekFails = 0; dummyRound = 0; sphereRuns = 0; spheres = emptyList(); slotWanted = false; votes.clear(); agreed.clear(); foeVotes.clear()
@@ -1812,11 +1817,15 @@ class LocalLoop(
         }
 
         // Проверка покупки: картинка карточки должна измениться.
+        // Продажа с полным кошельком подтверждается, пока идёт следующая покупка: новая карточка вот-вот сядет в этот же слот.
+        pendingSell?.let { if (!bench[it.slot]) soldBench(it) }
         // Проверка покупки: после неё магазин сразу прячет все карточки и показывает новые.
         val shopReady = ScreenState.shopReady(bmp)
         pendingBuy?.let { p ->
             val passed = if (p.ids == null) java.lang.Long.bitCount(p.sig xor sigs[p.index]) > CardMemory.MAX_DIST else shopReady && shopIds(bmp, knowledge())?.let { it != p.ids } == true
-            if (!shopReady || passed) {
+            if (p.combo && !passed && now - p.at < 1100) { if (!shopReady || now - p.at < 700) return }
+            if (if (p.combo) passed else !shopReady || passed) {
+                if (p.combo) comboBad = 0
                 if (p.ids != null) onTime()
                 if (!boughtRound && !p.arrow && p.troopId != null && held.none { it?.troopId == p.troopId } && board.values.none { it.troopId == p.troopId }) { firstBuy = p; firstVotes = 0 } else if (firstBuy?.troopId == p.troopId) firstBuy = null
                 boughtRound = true
@@ -1825,6 +1834,8 @@ class LocalLoop(
                 buyFails = 0; pendingBuy = null; blockedCard = null; check.act("купить", p.index, true)
                 if (p.arrow) mergesDone++
                 p.cost?.let { cst -> elixirCache?.let { (e, t) -> elixirCache = (e - cst).coerceAtLeast(0) to t } }
+            } else if (p.combo) {
+                pendingBuy = null; if (++comboBad == 3) log("Продажа вместе с покупкой не проходит — до конца катки делаю по очереди"); tooEarly()
             } else if ((p.early || p.ids != null && buyGap < 750f) && now - p.at > 420) { pendingBuy = null; tooEarly()
             } else if (now - p.at > Timing.verifyDelayMs) {
                 journal?.outcome(p.jid, false, "магазин не обновился за ${Timing.verifyDelayMs} мс — покупка не подтверждена")
@@ -1848,12 +1859,11 @@ class LocalLoop(
         }
         // Проверка продажи.
         pendingSell?.let { p ->
-            if (!bench[p.slot]) {
-                journal?.outcome(p.jid, true, "слот скамейки опустел — продано")
-                sellFails = 0; pendingSell = null; elixirCache = null; check.act("продать со скамейки", p.slot, true); log("Продан лишний юнит")
-                val hs = p.held?.sig
-                if (hs != null && held.none { it?.sig != null && close(it.sig, hs) }) ownedSigs.removeAll { close(it.first, hs) }
-            }
+            if (!bench[p.slot]) soldBench(p)
+            // Жест закончен, а денег хватает и так: на записи 0.22.0 ожидание картинки съедало по 0,3 с на каждой второй покупке, и к бою оставалось 20 лишних капель.
+            else if (p.rich && now - p.at in 170..900) bench[p.slot] = false
+            // Слот уже заняла новая карточка: продажа прошла, просто пустым его на кадрах не застали.
+            else if ((recentBuy?.at ?: 0L) > p.at) { journal?.outcome(p.jid, true, "после продажи прошла следующая покупка"); pendingSell = null }
             else if (now - p.at > 900) {
                 journal?.outcome(p.jid, false, "слот не опустел за 0,9 с — продажа не подтверждена"); sellFails++; purse.reset(); pendingSell = null; check.act("продать со скамейки", p.slot, false)
                 // Незнакомец не продаётся со второго раза — это чучело.
@@ -2154,15 +2164,24 @@ class LocalLoop(
         buyCard(pick, cards, sigs, k, w, h)
     }
 
+    private fun soldBench(p: PendingSell) {
+        journal?.outcome(p.jid, true, "слот скамейки опустел — продано")
+        sellFails = 0; pendingSell = null; elixirCache = null; check.act("продать со скамейки", p.slot, true); log("Продан лишний юнит")
+        val hs = p.held?.sig
+        if (hs != null && held.none { it?.sig != null && close(it.sig, hs) }) ownedSigs.removeAll { close(it.first, hs) }
+        // Продали ту самую карточку, что считалась «летящей»: больше её нигде нет.
+        if (p.held?.troopId != null && flying?.troopId == p.held.troopId) flying = null
+    }
+
     /** Продать со скамейки: перетаскиваем в зону продажи. Неудача — в следующий раз медленнее. */
-    private suspend fun sellBench(slot: Int, reason: String, k: LoopKnowledge, w: Int, h: Int) {
+    private suspend fun sellBench(slot: Int, reason: String, k: LoopKnowledge, w: Int, h: Int, rich: Boolean = false) {
         if (sellFails >= 3) { sellFails = 0; delay(1500); return }
         val ok = act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, ScreenRegions.SELL_X * w, ScreenRegions.SELL_Y * h, if (sellFails > 0) 300 else FAST_DRAG) }
         if (ok) {
             val name = held[slot]?.troopId?.let { k.troops[it]?.name } ?: "войско"
             log("Продаю «$name» (слот ${slot + 1}): $reason")
             val jid = journal?.log("SELL", "Продажа: «$name», слот ${slot + 1}", reason, planDetails, "PLANNED") ?: -1L
-            pendingSell = PendingSell(slot, System.currentTimeMillis(), held[slot], jid)
+            pendingSell = PendingSell(slot, System.currentTimeMillis(), held[slot], jid, rich && sellFails == 0)
         }
         delay(Timing.sellDelayMs)
     }
@@ -2213,7 +2232,8 @@ class LocalLoop(
         h.mod = mod; h.first = !battle && !boughtRound; h.gift = gift; h.marked = false
         if (emblem >= 0 && emblemOn != null) for (i in 0 until h.n) if (h.field[i] && com.mergetacticsai.map.S12.troops[h.id[i]].id == emblemOn) { h.emblem[i] = emblem; h.marked = true; break }
         if (mod == com.mergetacticsai.strategy.Mod.MYSTERY_SHOP && shop.any { it != null }) h.shop[2] = Hand.MYSTERY
-        flying?.takeIf { System.currentTimeMillis() - it.at < 800 }?.let { f ->
+        // Карточка без пары, а такое войско 1★ уже на руках — значит, она села. На записи 0.22.0 бот 11 раз посчитал её дважды, решил, что скамейка полная, и продал лишнего.
+        flying?.takeIf { f -> t - f.at < 800 && (f.arrow || f.troopId == null || (0 until h.n).none { h.star[it] == 1 && com.mergetacticsai.map.S12.troops[h.id[it]].id == f.troopId }) }?.let { f ->
             val u = s12(f.troopId); val twin = if (u == null || !f.arrow) -1 else (0 until h.n).firstOrNull { h.id[it] == u && h.star[it] == 1 && !h.stuck[it] } ?: -1
             if (twin >= 0) { h.star[twin] = 2; h.stuck[twin] = true }
             else if (!f.arrow && h.n < Hand.MAX) { handRef[h.n] = -1; h.add(u ?: commoner, 1, !battle && !full, true) }
@@ -2281,6 +2301,8 @@ class LocalLoop(
         val seen = "ВИЖУ р$roundNo здоровье=$ownHp соперник=${foeId ?: "?"} слияний=$mergesDone${if (spin) " круг" else ""} эликсир=${elixir ?: "?"} время=${"%.2f".format(ScreenState.timeLeft(bmp))} поле=${if (full) "полное" else "есть место"} | магазин: " +
             cards.joinToString(", ") { "${it.troopId ?: "?"}${it.cost ?: ""}${if (it.affordable) "+" else "-"}${if (it.arrow) "↑" else ""}" } + " | руки: " + handText() + " | смелость=${brain.bold} сила=${"%.1f".format(brain.power(hand, brain.best(hand)))} → $move"
         if (seen != lastSeen) { lastSeen = seen; com.mergetacticsai.record.ScreenRecorder.note(seen) }
+        // Продажа ещё не видна на экране: купить можно, а всё остальное подождёт кадр.
+        if (pendingSell != null && move.kind != Turn.Kind.BUY) return
         // Эликсир не прочитан — не значит, что его нет: из-за этого бот продавал 3★ с полным кошельком. Цифра вернётся через миг.
         if (elixir == null && move.kind == Turn.Kind.SELL && now - digitsAt < 4000) return
         // Награда лежит шаром на поле, а скамейка полная: продаём самое ненужное. Слот не занимаем, пока не заберём.
@@ -2319,13 +2341,39 @@ class LocalLoop(
             Turn.Kind.BUY -> { val c = cards[move.a]
                 if (!c.affordable || left < 1.2f) return
                 if (shopSince == 0L) shopSince = now
-                if (!modLogged && !boughtRound && now - shopSince < 900) return
+                if (!modLogged && !boughtRound && now - shopSince < 1500) return
                 planReason = if (hand.paired(move.a)) "слияние" else "ищу пару"
-                buyCard(move.a, cards, sigs, k, w, h, ids, early) }
+                val out = if (comboBad < 3 && ids != null && elixir != null) freed(move.a, elixir, left) else -1
+                val e = elixir ?: 0; val cost = hand.cost(move.a); val back = if (out >= 0) Hand.refund(hand.id[out], hand.star[out]) else 0; val slot = if (out >= 0) handRef[out] - 100 else -1
+                buyCard(move.a, cards, sigs, k, w, h, ids, early)
+                // Пока новые карточки вылетают, купить нельзя, а продажа закрывает магазин ещё на 0,4 с. Начинаем её сразу: обе паузы идут вместе.
+                val p = pendingBuy
+                if (slot >= 0 && p != null && p.at >= now) {
+                    delay(60)
+                    p.combo = true; quickSoldFor = lastBuyTapAt; purse.sold(e - cost, back, System.currentTimeMillis())
+                    sellBench(slot, if (e - cost <= 2) "эликсир на прокрутку" else "место под следующую карточку", k, w, h, rich = e - cost >= RICH)
+                } }
             Turn.Kind.SELL -> { val r = handRef[move.a]; purse.sold(lastElixir, Hand.refund(hand.id[move.a], hand.star[move.a]), now); val why = "эликсир сейчас нужнее (вернёт ${Hand.refund(hand.id[move.a], hand.star[move.a])})"
-                if (r >= 100) sellBench(r - 100, why, k, w, h) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h) }
+                if (r >= 100) sellBench(r - 100, why, k, w, h, rich = elixir != null && elixir >= RICH) else sellFromField(r, board[r]?.let { unitName(k, it) } ?: "незнакомое войско", why, w, h) }
             else -> if (now - lastPlanAt > 10000) { lastPlanAt = now; log(if (spin) "Крутить пока не на что" else "Поле готово к бою") }
         }
+    }
+
+    /**
+     * Кого со скамейки продать сразу вслед за покупкой карточки [i]: место под следующую (денег много) или готовое 2★ (кошелёк пуст). Номер в [hand] или -1.
+     * Новый магазин для этого решения не нужен: так же бот решает и в [quickSell], только на 0,3 с позже.
+     */
+    private val after = Hand()
+    private fun freed(i: Int, elixir: Int, left: Float): Int {
+        val u = hand.shop[i]
+        if (hand.first || u < 0 || pendingSell != null || sellFails > 0 || slotWanted || left - 1.8f < brain.p.tail + 3f) return -1
+        after.set(hand); after.elixir = elixir - hand.cost(i); after.left = hand.left - .5f
+        if (after.elixir < 0 || after.elixir in 3..5) return -1
+        val twin = if (hand.paired(i)) (0 until hand.n).firstOrNull { hand.id[it] == u && hand.star[it] == 1 && !hand.stuck[it] } ?: return -1 else -1
+        if (twin >= 0) after.star[twin] = 2 else after.add(u, 1, hand.onField() < hand.cap)
+        val o = if (after.elixir <= 2) brain.cash(after) else brain.ahead(after)
+        if (o < 0 || o >= hand.n || o == twin) return -1
+        val r = handRef[o]; return if (r < 100 || held[r - 100]?.troopId == null || unsure(r)) -1 else o
     }
 
     /** Раунд, в котором чучело уже унесли, и слот, куда: пока полоска мигает, бот может принять его за недавнюю покупку. */
