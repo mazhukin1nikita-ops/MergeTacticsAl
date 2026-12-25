@@ -55,6 +55,8 @@ class Hand {
     var elixir = 0; var cap = 2; var round = 1; var merges = 0
     /** Слияния этого раунда, за которые уже дали вторую каплю (первые пять). */
     var bonus = 0
+    /** Наш правитель — Императрица духов: вторая капля за слияние. У соперников в самоигре правители разные. */
+    @JvmField var empress = true
     /** Осталось слияний с добавочной каплей — награда за 20 слияний. */
     var perMerge = 0
     var income = 0; var extraCap = 0
@@ -75,7 +77,7 @@ class Hand {
         System.arraycopy(o.emblem, 0, emblem, 0, n); marked = o.marked; gift = o.gift; onQuest = null; trades = o.trades; topTrait = o.topTrait
         arrow[0] = o.arrow[0]; arrow[1] = o.arrow[1]; arrow[2] = o.arrow[2]
         shop[0] = o.shop[0]; shop[1] = o.shop[1]; shop[2] = o.shop[2]
-        elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
+        elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; empress = o.empress; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
         left = o.left; others = o.others; battle = o.battle; hp = o.hp; buys = o.buys; strict = o.strict; mod = o.mod; first = o.first; sold = o.sold
     }
 
@@ -116,7 +118,7 @@ class Hand {
     private fun merged() {
         merges++; elixir++
         if (mod == Mod.MERGE_TRAINING && merges <= 3) elixir += merges
-        if (bonus < 5) { bonus++; elixir++ }
+        if (empress && bonus < 5) { bonus++; elixir++ }
         if (perMerge > 0) { perMerge--; elixir++ }
         val q = onQuest; if (q != null) { if (merges == 3 || merges == 20 || merges == 45) q(merges) } else when (merges) { 3 -> income = 5; 20 -> perMerge = 10; 45 -> extraCap = 1 }
     }

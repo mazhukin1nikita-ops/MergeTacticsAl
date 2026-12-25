@@ -442,7 +442,7 @@ class MainActivity : ComponentActivity() {
                                 enabled = recOn,
                                 onToggle = { recOn = it; com.mergetacticsai.record.ScreenRecorder.setEnabled(it) },
                                 stats = { com.mergetacticsai.record.ScreenRecorder.stats() },
-                                onShare = { shareRecord() },
+                                onShare = { shareRecord() }, onPack = { shareRecord(pack = true) },
                                 onClear = { com.mergetacticsai.record.ScreenRecorder.clear(); recNote = "Запись очищена" },
                                 onBack = { screen = "main" }, busy = recBusy, note = recNote,
                                 playOn = repo.playOn(), onPlayOn = { repo.setPlayOn(it) },
@@ -503,12 +503,12 @@ class MainActivity : ComponentActivity() {
         return mapOf("journal.txt" to journalText, "settings.txt" to settings)
     }
 
-    /** Открывает окно «Отправить» с последней записанной каткой. */
-    private fun shareRecord() {
+    /** Открывает окно «Отправить» с последней записанной каткой или с пачкой из десяти. */
+    private fun shareRecord(pack: Boolean = false) {
         if (recBusy) return
         recBusy = true; recNote = ""
         scope.launch {
-            val zip = com.mergetacticsai.record.ScreenRecorder.latest()
+            val zip = if (pack) com.mergetacticsai.record.ScreenRecorder.bundle() else com.mergetacticsai.record.ScreenRecorder.latest()
             withContext(Dispatchers.Main) {
                 recBusy = false
                 if (zip == null) { recNote = "Записанных каток пока нет. Запустите бота и сыграйте матч."; return@withContext }
@@ -518,7 +518,7 @@ class MainActivity : ComponentActivity() {
                         type = "application/zip"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     startActivity(Intent.createChooser(send, "Отправить запись"))
-                    recNote = "Архив готов: " + zip.name
+                    recNote = (if (pack) "Пачка лежит в «Загрузки/MergeTacticsBot»: " else "Архив готов: ") + zip.name
                 } catch (e: Exception) { recNote = "Не удалось открыть окно отправки: " + e.message }
             }
         }

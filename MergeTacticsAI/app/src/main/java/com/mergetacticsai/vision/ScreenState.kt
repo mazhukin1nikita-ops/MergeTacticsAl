@@ -336,6 +336,32 @@ object ScreenState {
         return if (dots in 35f..400f) End.AGAIN else End.LEAVE
     }
 
+    /**
+     * Место в катке по цвету большой цифры в венке: 1 — золотая, 2 — серебряная, 3 — бронзовая, 4 — фиолетовая. На экране «Выйти» цифра ниже, чем на экране
+     * итогов. 0 — цифры не видно. До 0.27.0 бот считал экран без «Выйти» победой и записывал поражения в последнем бою как выигранные.
+     */
+    fun place(bmp: Bitmap): Int {
+        fun at(t: Float, bt: Float): Int {
+            val p = grab(bmp, 0.40f, t, 0.61f, bt); var gold = 0; var bronze = 0; var silver = 0; var violet = 0
+            for (c in p.d) {
+                val x = r(c); val y = g(c); val z = b(c)
+                if (x > 225 && y in 136..214 && z < 95) gold++
+                if (x > 175 && y in 71..149 && z < 120 && x - y > 60) bronze++
+                if (z > 185 && x > 130 && abs(x - y) < 45 && z - x > 8) silver++
+                if (z > 115 && z - y > 40 && x - y > 5 && x < 175) violet++
+            }
+            val n = p.d.size.toFloat()
+            return if (gold > n * .10f) 1 else if (bronze > n * .12f) 3 else if (violet > n * .12f) 4 else if (silver > n * .15f) 2 else 0
+        }
+        // Вокруг цифры темно. Список игроков (вторая страница итогов) светлый, в нём серебристых точек тоже много.
+        val dark = grab(bmp, 0.04f, 0.05f, 0.96f, 0.12f).let { q -> q.d.sumOf { r(it) + g(it) + b(it) } / 3f / q.d.size }
+        if (dark > 45f) return 0
+        val up = at(0.179f, 0.3375f); val low = at(0.3585f, 0.5165f)
+        // На второй странице под «цифрой» тянутся серые строки игроков, а под настоящей — почти чёрный фон.
+        val under = grab(bmp, 0.40f, 0.3585f, 0.61f, 0.5165f).let { q -> q.d.count { b(it) > 185 && r(it) > 130 && abs(r(it) - g(it)) < 45 && b(it) - r(it) > 8 }.toFloat() / q.d.size }
+        return if (up == 2) (if (under < .05f) 2 else 0) else if (up > 0) up else low
+    }
+
     /** Лежит ли над магазином предмет или метка на месте [i]: сравниваем с пустым местом. */
     fun itemAt(bmp: Bitmap, i: Int): Boolean {
         val s = 40f / 540f

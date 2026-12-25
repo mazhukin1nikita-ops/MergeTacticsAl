@@ -16,6 +16,8 @@ class SelfCheck {
 
     private class Fight(val round: Int, val hp: Int, val chance: Float?, val own: String, val foe: String)
     private var fight: Fight? = null
+    /** Сколько здоровья отнял последний бой. */
+    var lastLost = 0; private set
     private var won = 0; private var lost = 0; private var known = 0; private var right = 0
     private val odd = ArrayList<String>()
 
@@ -51,7 +53,7 @@ class SelfCheck {
     fun result(hp: Int): String? {
         val f = fight ?: return null; fight = null
         if (f.hp <= 0 || hp > f.hp) return null
-        val win = hp == f.hp
+        val win = hp == f.hp; lastLost = f.hp - hp
         if (win) won++ else lost++
         val c = f.chance
         if (c != null) {

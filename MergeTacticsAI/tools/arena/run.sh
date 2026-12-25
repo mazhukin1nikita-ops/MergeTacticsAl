@@ -16,6 +16,10 @@
 #   tools/arena/run.sh Train 24000 801 TRADE_TRAINING 0:0 1:0 — тренировочные режимы
 #   tools/arena/run.sh Final25 2500 9501 0,2          — 0.24.0 против 0.25.0 в каждом режиме, запас 8/6/4
 #   tools/arena/run.sh Gob 20000 12001 0,2 all 2:2:0:0 2:2:3:1 — гоблины и обмен без продажи: 0.25.0 против 0.26.0
+#   tools/arena/run.sh Cal7                         — сверка симулятора с 60 боями с записей (truth.txt), подбор без проверочной катки
+#   tools/arena/run.sh Final27 2500 27001 -9,1 poor rich all hold=1,edge=3,last=0.05,hole=1 — 0.26.0 против 0.27.0 в каждом режиме, у соперников разные правители
+#   tools/arena/run.sh Human 6000 27101 hold=1,edge=3,last=0.05,hole=1 — поля бота против настоящих полей соперников с записей
+#   tools/arena/run.sh Idea 5000 731 poor rich NONE "deny=0.2;aim=0.4@6;know=1;look=1" — проверка идей по одной
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
 kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/FoeBook.kt $S/strategy/Lookahead.kt \

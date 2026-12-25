@@ -13,7 +13,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun RecordScreen(
     enabled: Boolean, onToggle: (Boolean) -> Unit, stats: () -> Pair<Int, Int>,
-    onShare: () -> Unit, onClear: () -> Unit, onBack: () -> Unit, busy: Boolean, note: String,
+    onShare: () -> Unit, onPack: () -> Unit, onClear: () -> Unit, onBack: () -> Unit, busy: Boolean, note: String,
     playOn: Boolean, onPlayOn: (Boolean) -> Unit, brain: Boolean, onBrain: (Boolean) -> Unit,
 ) {
     var s by remember { mutableStateOf(stats()) }
@@ -57,6 +57,10 @@ fun RecordScreen(
                         Button(onClick = onShare, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Text(if (busy) "Собираю архив…" else "Отправить последнюю катку")
                         }
+                        Button(onClick = onPack, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (busy) "Собираю архив…" else "Собрать пачку: последние 10 каток")
+                        }
+                        Text("Один архив до 30 МБ: сводка по каждой катке, вся хронология и самые важные кадры. Останется в «Загрузки/MergeTacticsBot», и сразу откроется окно отправки.", style = MaterialTheme.typography.bodySmall)
                         OutlinedButton(onClick = onClear, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Удалить все записи") }
                         if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
                     }

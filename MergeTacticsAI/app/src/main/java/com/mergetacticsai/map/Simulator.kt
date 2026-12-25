@@ -100,14 +100,21 @@ class Rules {
     fun random(r: Rng): Rules {
         move = r.range(0.7f, 1.4f); ability = r.range(0.6f, 1.4f); period = r.range(0.75f, 1.35f)
         cls = r.range(0.4f, 1.1f); bomberRadius = 1 + r.int(2); tankShield = r.range(1.25f, 2.2f); captain = r.range(1f, 2.4f)
+        // Сверка с 61 боем, составы которых переписаны с кадров вручную (tools/arena/truth.txt): ближники бьют на 15 % слабее, а исход случайнее, чем считалось (было ±8 %).
+        melee = r.range(0.75f, 0.95f)
         for (i in hp.indices) {
-            val w = if (S12.troops[i].est) 0.25f else 0.08f
+            val w = SPREAD
             hp[i] = r.range(1 - w, 1 + w)
             dmg[i] = r.range(1 - w, 1 + w)
             // По окну у П.Е.К.К.А. 354 урона за 2 секунды, но на записях она бьёт слабее ожидаемого: часть замахов уходит в пустоту.
-            if (S12.troops[i].id == "pekka") dmg[i] = r.range(0.42f, 0.66f)
+            // По тем же 61 бою она слабее ещё на пятую часть и по урону, и по здоровью.
+            if (S12.troops[i].id == "pekka") { dmg[i] = r.range(0.42f, 0.66f) * 0.8f * dmg[i]; hp[i] *= 0.8f }
         }
         return this
+    }
+    companion object {
+        /** Насколько сила войска гуляет от боя к бою: места, предметы и уровни карт, которых бот не знает. */
+        const val SPREAD = 0.35f
     }
 }
 

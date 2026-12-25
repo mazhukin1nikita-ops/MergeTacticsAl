@@ -1,0 +1,8 @@
+import com.mergetacticsai.map.*
+import com.mergetacticsai.strategy.*
+import java.util.stream.IntStream
+/** Два набора чисел на одних катках. [a]: каток, зерно, A-бедная, B-бедная, режимы, идеи A, идеи B. Богатая у обоих прежняя. */
+object Two { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val q = a[1].toLong(); val w = load("tools/arena/brain_g.txt"); RMIN = 1f; RMAX = 2.2f; HALL += w.toArray(); PF = .4f; RG = 6; COPIES = 4; KINGS = true; RICH = -9; val rv = HUM(w); val A = idea(a.getOrElse(5) { "" }, nums(a[2]), nums("rich")); val B = idea(a.getOrElse(6) { "" }, nums(a[3]), nums("rich")); val X = ArrayList<Int>(); val Y = ArrayList<Int>()
+ for (m in a[4].split(",").map { Mod.valueOf(it) }) { MODX = m; val t = System.currentTimeMillis(); val (x, s) = line(A, q, n, rv); val (y, z) = line(B, q, n, rv); X += x.toList(); Y += y.toList(); cmp("${m.name} A %.3f".format(x.average()), x, y, t); if (m == Mod.NONE) { println("   A $s\n   B $z"); for ((nm, p) in listOf("A" to A, "B" to B)) { val g = IntStream.range(0, 1500).parallel().mapToObj { i -> val r = Rng(q * 1000003 + i); play(q * 7919 + i, listOf(p) + (1..3).map { rv(r, it) })[0] }.toList(); fun sh(id: String, z: Int) = 100.0 * g.count { s -> (0 until s.h.n).any { s.h.field[it] && s.h.star[it] >= z && S12.troops[s.h.id[it]].id == id } } / g.size
+   println("   $nm в конце на поле: " + listOf("boss_bandit", "mega_knight", "giant", "knight", "firecracker", "princess", "pekka", "archer", "musketeer").joinToString(", ") { "$it %.0f%% (3★ %.0f%%)".format(sh(it, 1), sh(it, 3)) }) } } }
+ cmp("ИТОГО A %.3f, 1-х %.1f → %.1f%%".format(X.average(), 100.0 * X.count { it == 1 } / X.size, 100.0 * Y.count { it == 1 } / Y.size), X.toIntArray(), Y.toIntArray(), System.currentTimeMillis()) } }

@@ -169,6 +169,61 @@ object ScreenRecorder {
         return runCatching { exec.submit {}.get(); shareDir()?.listFiles()?.filter { it.name.endsWith(".zip") }?.maxByOrNull { it.lastModified() } }.getOrNull()
     }
 
+    /** Сколько каток кладём в пачку и сколько байт кадров на всё: чат принимает файлы примерно до 30 МБ. */
+    const val PACK = 10
+    private const val PACK_BYTES = 26_000_000L
+
+    /**
+     * Последние [PACK] каток одним архивом в «Загрузках/MergeTacticsBot»: сводка, хронология каждой катки целиком и самые важные кадры.
+     * Вызывать не из главного потока. Null — записанных каток нет.
+     */
+    fun bundle(): File? {
+        finish()
+        return runCatching { exec.submit(java.util.concurrent.Callable { pack10() }).get() }.onFailure { Logger.log("Не удалось собрать пачку: ${it.message}") }.getOrNull()
+    }
+
+    private fun pack10(): File? {
+        val cr = app?.contentResolver ?: return null
+        val ids = ArrayList<Pair<Long, String>>()
+        cr.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+            MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
+            arrayOf("%$FOLDER%", "match_%.zip"), MediaStore.MediaColumns.DATE_ADDED + " DESC",
+        )?.use { c -> while (c.moveToNext() && ids.size < PACK) ids += c.getLong(0) to c.getString(1) }
+        if (ids.isEmpty()) return null
+        ids.reverse()
+        val dir = app?.let { File(it.cacheDir, "pack").apply { mkdirs() } } ?: return null
+        dir.listFiles()?.forEach { it.delete() }
+        val out = File(dir, "pack_${clock(System.currentTimeMillis(), "yyyyMMdd_HHmmss")}.zip")
+        val sums = ArrayList<MatchSummary>()
+        ZipOutputStream(FileOutputStream(out)).use { z ->
+            for ((id, name) in ids) runCatching {
+                val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id); val short = name.removeSuffix(".zip")
+                // Первый проход — тексты и размеры кадров, второй — сами кадры: целиком в память катка не влезет.
+                val texts = LinkedHashMap<String, ByteArray>(); val frames = ArrayList<Pair<String, Long>>()
+                each(cr, uri) { n, zi ->
+                    if (n.endsWith(".txt")) { texts.put(n, zi.readBytes()) }
+                    else { var k = 0L; val b = ByteArray(16_384); while (true) { val q = zi.read(b); if (q < 0) break; k += q }; frames.add(n to k) }
+                }
+                val tl = texts["timeline.txt"]?.toString(Charsets.UTF_8).orEmpty()
+                sums += MatchSummary.parse(short, tl, texts["settings.txt"]?.toString(Charsets.UTF_8).orEmpty())
+                for ((n, b) in texts) put(z, "$short/$n", b)
+                val take = FramePick.choose(frames.map { it.first.substringAfterLast('/') to it.second }, tl, PACK_BYTES / ids.size).toHashSet()
+                each(cr, uri) { n, zi -> if (n.substringAfterLast('/') in take) { put(z, "$short/$n", zi.readBytes()) } }
+            }.onFailure { Logger.log("Катка $name не прочиталась: ${it.message}") }
+            put(z, "summary.txt", MatchSummary.all(sums).toByteArray())
+        }
+        if (sums.isEmpty()) { out.delete(); return null }
+        save(out)
+        Logger.log("Пачка готова: Загрузки/$FOLDER/${out.name}, каток ${sums.size}, ${out.length() / 1_000_000} МБ")
+        return out
+    }
+
+    private fun each(cr: android.content.ContentResolver, uri: android.net.Uri, f: (String, java.util.zip.ZipInputStream) -> Unit) {
+        val i = cr.openInputStream(uri) ?: error("файл не открылся")
+        java.util.zip.ZipInputStream(i.buffered()).use { z -> while (true) { val e = z.nextEntry ?: break; if (!e.isDirectory) f(e.name, z) } }
+    }
+
     /** Удаляет текущую запись и все сохранённые архивы. */
     fun clear() {
         val s = synchronized(this) { cur.also { cur = null } }

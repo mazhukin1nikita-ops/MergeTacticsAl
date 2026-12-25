@@ -28,8 +28,10 @@ class FoeBook {
     fun expected(player: Int?, round: Int): List<FightUnit>? {
         val s = get(player) ?: return null
         val out = known(s.units).toMutableList()
+        // Эликсирный дракон даёт на одно войско больше обычного: лишнее место останется у соперника до конца катки.
+        val more = (out.size - cap(s.round)).coerceIn(0, 1)
         repeat((round - s.round).coerceIn(0, 4)) {
-            if (out.size < cap(s.round + it + 1)) {
+            if (out.size < cap(s.round + it + 1) + more) {
                 val cell = (0..19).first { c -> out.none { u -> u.cell == c } }
                 out += FightUnit("valkyrie", 1, cell)
             }

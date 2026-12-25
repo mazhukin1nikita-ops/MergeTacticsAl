@@ -1,0 +1,10 @@
+import com.mergetacticsai.map.*
+import com.mergetacticsai.strategy.*
+import java.util.stream.IntStream
+/** Поля бота из самоигры против настоящих полей соперников с записей, раунд в раунд. Плюс потери здоровья в первых трёх раундах. [a]: каток, зерно, идеи новой. */
+object Human { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val q = a[1].toLong(); val w = load("tools/arena/brain_g.txt"); RMIN = 1f; RMAX = 2.2f; HALL += w.toArray(); PF = .4f; RG = 6; COPIES = 4; KINGS = true; RICH = -9; val rv = HUM(w); val F = facts().groupBy { it.rd }
+ val res = listOf("0.26.0" to bot26(), "новая" to idea(a[2], nums("poor"), nums("rich"))).map { (nm, p) -> val g = IntStream.range(0, n).parallel().mapToObj { i -> val r = Rng(q * 1000003 + i); play(q * 7919 + i, listOf(p) + (1..3).map { rv(r, it) })[0] }.toList()
+  val v = (1..6).map { rd -> val L = F.getValue(rd); val t = g.mapNotNull { it.teams[rd] }; IntStream.range(0, t.size).parallel().mapToDouble { i -> val b = Battle(i * 31L + rd); val r = Rng(i * 17L + rd); var x = 0f; for (f in L) { val e = Team(f.foe.unit, f.foe.star, f.foe.cell, FloatArray(f.lf.size) { Math.pow(1.02, f.lf[it] - 14.0).toFloat() }); x += b.fight(t[i], e, Rules().random(r)) }; (x / L.size).toDouble() }.toArray() }
+  println("$nm: побед над полями живых соперников, р1–р6: " + v.joinToString(" / ") { "%.1f%%".format(100 * it.average()) } + " | здоровья потеряно к концу р3: %.2f".format(g.map { 10 - (if (it.teams[3] == null) 0 else it.hpR[3]) }.average())); v to g.map { 10.0 - (if (it.teams[3] == null) 0 else it.hpR[3]) } }
+ for (rd in 1..6) { val x = res[0].first[rd - 1]; val y = res[1].first[rd - 1]; val sx = x.map { (it - x.average()).let { d -> d * d } }.sum() / x.size / x.size; val sy = y.map { (it - y.average()).let { d -> d * d } }.sum() / y.size / y.size; println("р$rd: %+.1f ± %.1f".format(100 * (y.average() - x.average()), 196 * Math.sqrt(sx + sy))) }
+ val d = res[0].second.indices.map { res[1].second[it] - res[0].second[it] }; val m = d.average(); println("здоровье к концу р3: %+.3f ± %.3f".format(m, 1.96 * Math.sqrt(d.sumOf { (it - m) * (it - m) } / d.size / d.size))) } }

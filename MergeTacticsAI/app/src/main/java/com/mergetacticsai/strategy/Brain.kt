@@ -186,9 +186,9 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     private fun losses(h: Hand, mask: Int, dig: Boolean = true) {
         spins = if (!dig) 0f else if (h.battle) 6f else ((h.left - p.tail) / 1f).coerceIn(0f, 8f)
         worth = p.price[(if (h.battle) h.round + 1 else h.round).coerceIn(1, 8) - 1] * (if (h.battle) p.fight else ((h.left - p.tail) / p.fade).coerceIn(0f, 1f))
-        val s = power(h, mask)
+        val s = power(h, mask); edge = if (edgeKeep && h.mod == Mod.ECHO_BENCH && (h.battle || h.left < p.tail + p.fade)) edge(h) else -1
         for (i in 0 until h.n) {
-            var l = 0f
+            var l = if (deny > 0f && (h.others?.get(h.id[i]) ?: 0) >= 2) deny * h.star[i] else 0f
             if (mask shr i and 1 == 1) {
                 val m = mask xor (1 shl i); var r = power(h, m)
                 for (j in 0 until h.n) if (mask shr j and 1 == 0) { val q = power(h, m or (1 shl j)); if (q > r) r = q }
@@ -253,6 +253,45 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     @JvmField var firstPow = .5f
     @JvmField var firstPair = 2.5f
 
+    /** Сколько даст карточка [u], если взять её первой в раунде: капли от продажи, сила, место в сборке. */
+    private fun firstWorth(h: Hand, u: Int): Float {
+        if (u == Hand.MYSTERY) return 2.3f - (if (h.mod == Mod.FIRST_FREE) 0 else 3)
+        val z = if (h.mod == Mod.FIRST_CHOICE) 2 else 1
+        return Hand.refund(u, z) + firstPow * Power.unit[u * 4 + z] - (if (h.mod == Mod.FIRST_FREE) 0 else Hand.COST[u]) + mine(h, u)
+    }
+
+    /** Сколько капель сверх цены карточки должно остаться, чтобы продать бойца, которому нет замены. */
+    @JvmField var hole = 0
+    /** Придерживать ли магазин ради первой покупки следующего раунда. */
+    @JvmField var hold = false
+
+    /**
+     * «Первый выбор» и «Первый бесплатно»: магазин, на котором остановились в бою, станет первым магазином следующего раунда. Босс-бандитку не прокручиваем
+     * никогда, другое дорогое войско (от четырёх капель) — когда капель осталось две и меньше. На записи 0.26.0 бот прокрутил Босс-бандитку, остался с нулём
+     * и взял первой Мага-лучника, хотя она пришла бы сразу 2★.
+     * В расстановке так делать не надо: проверено, теряются слияния (+0,018 ± 0,019 места).
+     */
+    fun holdFirst(h: Hand): Boolean {
+        if (!hold || !h.battle || (h.mod != Mod.FIRST_FREE && h.mod != Mod.FIRST_CHOICE)) return false
+        for (i in 0..2) { val u = h.shop[i]; if (u >= 0 && (u == BOSS || h.elixir <= 2 && (Hand.COST[u] >= 5 || Hand.COST[u] == 4 && fav shr u and 1L == 1L))) return true }
+        return false
+    }
+
+    /** «Зеркальная скамейка»: кого держать крайним справа. Каждый раунд он даёт копию 1★, поэтому нужен дорогой, лучше из сборки, и продавать его нельзя. */
+    @JvmField var edgeFav = 0f
+    /** Бережём крайнего справа. Продажа обошлась бы в копию каждый следующий раунд. */
+    @JvmField var edgeKeep = false
+    private var edge = -1
+    fun edgeWorth(u: Int, z: Int): Float = Hand.COST[u] * 2 + (if (z == 1) 1f else 0f) + (if (fav shr u and 1L == 1L) edgeFav * (if (u == BOSS) 1.5f else 1f) else 0f) - (if (z >= 4) 6f else 0f)
+    /** Номер войска скамейки, которому место в крайнем правом слоте. -1 — скамейка пустая. */
+    fun edge(h: Hand): Int { var b = -1; var bs = -1f; for (i in 0 until h.n) if (!h.field[i] && !h.stuck[i]) { val s = edgeWorth(h.id[i], h.star[i]); if (s > bs) { bs = s; b = i } }; return b }
+
+    /** Копия, которая нужна сопернику: насколько неохотнее возвращаем её в общий магазин. */
+    @JvmField var deny = 0f
+    /** Насколько смелее крутим, когда до награды за 20 или 45 слияний осталось не больше [aimAt]. */
+    @JvmField var aim = 0f
+    @JvmField var aimAt = 5
+
     fun decide(h: Hand): Turn {
         tune(h)
         val deploy = !h.battle
@@ -266,11 +305,11 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         if (h.first && !h.battle && (h.mod == Mod.FIRST_FREE || h.mod == Mod.FIRST_CHOICE)) {
             val z = if (h.mod == Mod.FIRST_CHOICE) 2 else 1; var fb = -1; var fs = -1f
             for (i in 0..2) if (h.shop[i] != -1 && h.canBuy(i)) {
-                val u = h.shop[i]; val g = if (u == Hand.MYSTERY) 2.3f else Hand.refund(u, z).toFloat() + firstPow * Power.unit[u * 4 + z]
-                val s = g - h.cost(i) + (if (h.mod == Mod.FIRST_FREE && h.paired(i)) firstPair else 0f) + (if (u >= 0) mine(h, u) else 0f); if (s > fs) { fs = s; fb = i }
+                val s = firstWorth(h, h.shop[i]) + (if (h.mod == Mod.FIRST_FREE && h.paired(i)) firstPair else 0f); if (s > fs) { fs = s; fb = i }
             }
             if (fb >= 0) return Turn(Turn.Kind.BUY, fb)
         }
+        if (holdFirst(h)) return Turn(Turn.Kind.WAIT)
         // Слияние по карману — всегда: возвращает 1–2 капли и делает войско сильнее. Из нескольких — самое полезное.
         var pick = -1; var pw = -1f
         for (i in 0..2) if (h.paired(i) && Hand.COST[h.shop[i]] <= h.elixir) {
@@ -281,7 +320,8 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         losses(h, mask)
         val fadeK = if (h.battle) p.fight else ((h.left - p.tail) / p.fade).coerceIn(0f, 1f)
         val rd = (if (h.battle) h.round + 1 else h.round).coerceIn(1, 8) - 1
-        val price = p.price[rd] * fadeK * bold * (if (h.hp <= 3 && deploy) p.danger else 1f)
+        val near = if (aim == 0f) 0 else if (h.merges < 20) 20 - h.merges else if (h.merges < 45) 45 - h.merges else 99
+        val price = p.price[rd] * fadeK * bold * (if (aim != 0f && near <= aimAt) 1f + aim else 1f) * (if (h.hp <= 3 && deploy) p.danger else 1f)
         top = if (h.battle) 999f else (h.left - p.tail).coerceAtLeast(0f) * p.spend + 3f
 
         // Эликсира больше, чем успеем потратить: карточки берём сильные, а не дешёвые.
@@ -320,16 +360,20 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         if (!spin) {
             // Круг окончен, а место на поле пустое и поставить некого: купленная карточка сама встанет на поле.
             if (room && h.left > .5f) { var b = -1; for (i in 0..2) if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir && (b < 0 || Power.unit[h.shop[i] * 4] > Power.unit[h.shop[b] * 4])) b = i; if (b >= 0) return Turn(Turn.Kind.BUY, b) }
+            if (lastBuy > 0f && h.round <= lastTill && h.left > 1.6f && !benchFull && !room && h.n < Hand.MAX) lastCard(h, mask)?.let { return it }
             return Turn(Turn.Kind.WAIT)
         }
         // Нет места или денег: продаём то, что дешевле всего обойдётся составу — в пересчёте на пользу от продажи.
         var min = 9; for (i in 0..2) if (h.shop[i] != -1) min = minOf(min, h.cost(i))
         val place = if (free) 0f else p.slot
+        // Лишних нет: каждый проданный — дыра на поле. Цифра эликсира иногда отстаёт на каплю, и тогда новой карточки не купить: в эмуляторе бот так отдал
+        // последних Гоблинов и вышел впятером из шести, а на записи 0.24.0 — в шестом раунде с пустой скамейкой. Поэтому продаём с запасом.
+        val thin = if (h.battle || hole == 0) 0 else { var c = 0; for (i in 0 until h.n) if (!h.stuck[i]) c++; if (c <= h.cap) hole else 0 }
         var b = -1; var br = Float.MAX_VALUE
         for (k in 0 until h.n) if (sellable(h, k)) {
             val g = Hand.refund(h.id[k], h.star[k]); val q = useful(h.elixir, g) + place + extra(h, k)
             if (q <= 0f || loss[k] > price * q) continue
-            if (h.elixir + g < min && free) continue
+            if (h.elixir + g < min + thin && free) continue
             val r = loss[k] / q; if (r < br) { br = r; b = k }
         }
         if (b >= 0) return Turn(Turn.Kind.SELL, b)
@@ -337,17 +381,28 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
             // Одной продажи на карточку не хватит: продаём самых ненужных по очереди, если вместе они её окупят. Раньше бот с одной каплей и тремя лишними войсками стоял весь раунд.
             val stir = if (!h.battle && h.left > stirLeft) stirK else 1f
             var e = h.elixir; var first = -1; var used = 0
-            while (e < min) {
+            while (e < min + thin) {
                 var c = -1; var cr = Float.MAX_VALUE
                 for (k in 0 until h.n) if (used shr k and 1 == 0 && sellable(h, k)) { val g = Hand.refund(h.id[k], h.star[k]); if (g <= 0) continue; val r = loss[k] / g; if (r <= price * stir && r < cr) { cr = r; c = k } }
                 if (c < 0) break
                 if (first < 0) first = c; used = used or (1 shl c); e += Hand.refund(h.id[c], h.star[c])
             }
-            if (e >= min && first >= 0) return Turn(Turn.Kind.SELL, first)
+            if (e >= min + thin && first >= 0) return Turn(Turn.Kind.SELL, first)
         }
         // Крутить не на что: пустое место на поле занимаем сразу, а не в последние секунды.
         if (room) lineUp(h, mask, true, spin)?.let { return it }
         return Turn(Turn.Kind.WAIT)
+    }
+
+    /** Круг окончен, капли остались: карточка, которая прямо сейчас усилит поле хотя бы на [lastBuy] за каплю. 0 — не ищем. */
+    @JvmField var lastBuy = 0f
+    @JvmField var lastTill = 8
+    private fun lastCard(h: Hand, mask: Int): Turn? {
+        val now = power(h, mask); var b = -1; var bs = lastBuy
+        for (i in 0..2) { val u = h.shop[i]; if (u < 0 || h.cost(i) > h.elixir) continue
+            h.add(u, 1, false); val g = (power(h, best(h)) - now) / Hand.COST[u]; h.n--
+            if (g > bs) { bs = g; b = i } }
+        return if (b >= 0) Turn(Turn.Kind.BUY, b) else null
     }
 
     /** Кого со скамейки поставить на свободное место поля прямо сейчас. -1 — некого. */
@@ -396,7 +451,7 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     }
 
     /** 3★ в последние десять секунд не продаём: на прокрутку вырученного уже нет времени (в симуляторе это ничего не стоит: +0,002 ± 0,010). */
-    private fun sellable(h: Hand, k: Int) = !h.stuck[k] && !(h.battle && h.field[k]) && !(h.star[k] >= 3 && !h.battle && h.left < 10f) &&
+    private fun sellable(h: Hand, k: Int) = !h.stuck[k] && k != edge && !(h.battle && h.field[k]) && !(h.star[k] >= 3 && !h.battle && h.left < 10f) &&
         !(hold3 && h.star[k] >= 3 && h.field[k] && !h.battle) && !(core != 0 && core shr k and 1 == 1 && h.star[k] >= (if (h.round >= iron2 && (!(h.elixir < 2 && h.left > ease) || (h.round >= ironTank && h.id[k] in TANK))) 2 else if (h.round >= iron3) 3 else 9))
     /**
      * Состав, который бережём: войска от 3★ в нём не продаём с раунда [iron3], 2★ — с раунда [iron2]. На записи 0.18.0 бот продал Принцессу 3★ за 15 капель,
