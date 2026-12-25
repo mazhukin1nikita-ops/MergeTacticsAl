@@ -10,7 +10,7 @@ class CatalogTest {
     private fun load(f: String) = Catalog.parse(File("src/main/assets/$f").readText())
     private fun troops() = TroopDb.parse(File("src/main/assets/troops.json").readText())
     @Test fun rulers() { val r = load("rulers.json"); assertEquals(11, r.size); assertEquals(r.size, r.map { it.id }.toSet().size) }
-    @Test fun modifiers() { val m = load("modifiers.json"); assertEquals(26, m.size); assertEquals(m.size, m.map { it.id }.toSet().size) }
+    @Test fun modifiers() { val m = load("modifiers.json"); assertEquals(34, m.size); assertEquals(m.size, m.map { it.id }.toSet().size) }
     @Test fun bossTiers() { assertEquals(listOf(1, 2, 3, 4), load("traits.json").first { it.id == "boss" }.tiers) }
     @Test fun clanTiers() { assertEquals(listOf(2, 4, 6), load("traits.json").first { it.id == "clan" }.tiers) }
     @Test fun troopsConsistent() {

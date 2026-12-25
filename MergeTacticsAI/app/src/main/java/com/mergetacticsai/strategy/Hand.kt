@@ -18,6 +18,8 @@ class Hand {
         private val SPEAR = S12.index.getValue("spear_goblin")
         /** Копий каждого войска в общем запасе магазина. По справочнику 8, по 561 магазину с записей — около 11. */
         const val COPIES = 10
+        /** Капли в сфере за 1, 2 и 3 уровень свойства. */
+        val LEVEL = intArrayOf(0, 1, 3, 10)
         fun refund(id: Int, star: Int): Int = COST[id] * (1 shl (star - 1)) - 1 + if (id == SPEAR) star else 0
     }
 
@@ -33,6 +35,13 @@ class Hand {
     @JvmField val loose = ArrayList<Int>()
     /** Награда за задание (3, 20 и 45 слияний). Null — как раньше: капля в начале раунда, капля за слияние, место в команде. */
     @JvmField var onQuest: ((Int) -> Unit)? = null
+    /** «Торговля — тренировка»: сколько 2★ уже продано. «Особенности — тренировка»: какого уровня свойство уже достигало. */
+    @JvmField var trades = 0
+    @JvmField var topTrait = 0
+    /** Сколько капель сверх обычного вернёт продажа войска [i] прямо сейчас. */
+    fun tip(i: Int) = if (mod == Mod.TRADE_TRAINING && star[i] == 2 && trades < 3) 2 + trades else 0
+    /** Самое большое свойство поля дошло до уровня [level]: капли за каждый новый уровень. */
+    fun reach(level: Int) { if (mod == Mod.TRAIT_TRAINING) while (topTrait < minOf(level, 3)) { topTrait++; elixir += LEVEL[topTrait] } }
     var n = 0
     val shop = IntArray(3) { -1 }
     /** Зелёная стрелка на карточке: игра сама говорит, что пара есть, даже если бот её на руках не узнал. */
@@ -57,7 +66,7 @@ class Hand {
     fun set(o: Hand) {
         n = o.n
         System.arraycopy(o.id, 0, id, 0, n); System.arraycopy(o.star, 0, star, 0, n); System.arraycopy(o.field, 0, field, 0, n); System.arraycopy(o.stuck, 0, stuck, 0, n)
-        System.arraycopy(o.emblem, 0, emblem, 0, n); marked = o.marked; gift = o.gift; onQuest = null
+        System.arraycopy(o.emblem, 0, emblem, 0, n); marked = o.marked; gift = o.gift; onQuest = null; trades = o.trades; topTrait = o.topTrait
         arrow[0] = o.arrow[0]; arrow[1] = o.arrow[1]; arrow[2] = o.arrow[2]
         shop[0] = o.shop[0]; shop[1] = o.shop[1]; shop[2] = o.shop[2]
         elixir = o.elixir; cap = o.cap; round = o.round; merges = o.merges; bonus = o.bonus; perMerge = o.perMerge; income = o.income; extraCap = o.extraCap
@@ -100,6 +109,7 @@ class Hand {
 
     private fun merged() {
         merges++; elixir++
+        if (mod == Mod.MERGE_TRAINING && merges <= 3) elixir += merges
         if (bonus < 5) { bonus++; elixir++ }
         if (perMerge > 0) { perMerge--; elixir++ }
         val q = onQuest; if (q != null) { if (merges == 3 || merges == 20 || merges == 45) q(merges) } else when (merges) { 3 -> income = 5; 20 -> perMerge = 10; 45 -> extraCap = 1 }
@@ -132,7 +142,7 @@ class Hand {
     /** Купленное в бою сливается с полем, когда начинается расстановка. */
     fun settle() { var i = 0; while (i < n) { val before = n; join(i); if (n == before) i++ else i = 0 } }
 
-    fun sell(i: Int) { if (emblem[i] >= 0) loose += emblem[i]; elixir += refund(id[i], star[i]); sold++; pool?.let { it[id[i]] += 1 shl (star[i] - 1) }; remove(i) }
+    fun sell(i: Int) { if (emblem[i] >= 0) loose += emblem[i]; elixir += refund(id[i], star[i]) + tip(i); if (tip(i) > 0) trades++; sold++; pool?.let { it[id[i]] += 1 shl (star[i] - 1) }; remove(i) }
 
     fun startRound(rd: Int, secs: Float) {
         round = rd; bonus = 0; battle = false; left = secs

@@ -91,6 +91,21 @@ class FightCheck(seed: Long = 7L) {
     companion object { private const val DOUBT = 0.2f }
 
     /**
+     * Кого поставить на особую клетку [cell]: [kind] 1 — пружина (прыжок в тыл), 2 — невидимость. Кто стоял на ней, меняется с ним местами.
+     * Возвращает номер войска или null, если пустая клетка не хуже. Правила вроде «лучшего стрелка» проигрывают: в самоигре невидимость для него
+     * отнимала 1,8 % побед, а выбор симулятором против увиденного соперника прибавлял.
+     */
+    fun stand(own: Team, foe: Team, cell: Int, kind: Int, fights: Int = 90, movable: (Int) -> Boolean = { true }): Int? {
+        if (own.size == 0 || foe.size == 0) return null
+        val foes = listOf(foe) + List(5) { variant(foe) }
+        val was = (0 until own.size).firstOrNull { own.cell[it] == cell }
+        fun put(i: Int) = own.copy().also { t -> if (was != null && was != i) t.cell[was] = own.cell[i]; t.cell[i] = cell; t.tiled = i; t.tile = kind }
+        val base = chance(if (was != null) put(was) else own, foes, fights)
+        val c = (0 until own.size).filter { movable(it) || it == was }.map { it to chance(put(it), foes, fights / 2) }.sortedByDescending { it.second }.take(2).map { (i, _) -> i to chance(put(i), foes, fights) }.maxByOrNull { it.second } ?: return null
+        return if (c.second > base + .04f) c.first else was
+    }
+
+    /**
      * Лучшая перестановка: перебирает ходы «войско → свободная клетка», пока есть время [budgetMs].
      * Проверяем не только на увиденном составе, но и на пяти похожих: соперник ещё успеет что-то поменять. Когда меняется треть войск,
      * без этого запаса место ухудшалось (+0,022), с ним — улучшилось (−0,034).

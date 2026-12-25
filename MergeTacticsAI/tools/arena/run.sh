@@ -12,8 +12,10 @@
 #   tools/arena/run.sh Whole22 4000 31 2 all        — 0.21.0 против 0.22.0 в каждом режиме
 #   tools/arena/run.sh Rew 6000 11 2                — чего стоит каждая награда за слияния
 #   tools/arena/run.sh Wear 4000                    — кому вешать метку
+#   tools/arena/run.sh Tiles 2500 0.33              — кого ставить на особую клетку (0.33 — соперник поменял треть войск)
+#   tools/arena/run.sh Train 24000 801 TRADE_TRAINING 0:0 1:0 — тренировочные режимы
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
-kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/Lookahead.kt \
+kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/FoeBook.kt $S/strategy/Lookahead.kt \
   $S/strategy/SpinPlanner.kt $S/strategy/LineUp.kt $S/strategy/MetaAdvisor.kt tools/arena/*.kt -cp "${JSON:-json.jar}" -include-runtime -d /tmp/arena.jar
 java -Xmx2g -cp "/tmp/arena.jar:${JSON:-json.jar}" "$M" "$@"

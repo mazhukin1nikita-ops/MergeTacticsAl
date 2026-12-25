@@ -94,7 +94,11 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
     @JvmField var favK = 1.5f
 
     /** Сколько капель добавляет продажа по модификатору: у «Умной сделки» капля придёт в следующем раунде. */
-    private fun extra(h: Hand) = if (h.mod == Mod.SMART_TRADE) TRADE else 0f
+    private fun extra(h: Hand, k: Int) = if (h.mod == Mod.SMART_TRADE) TRADE else h.tip(k) * tipK
+    /** Доля ценности капель из сферы за продажу 2★: сферу надо ещё забрать. */
+    @JvmField var tipK = 1f
+    /** Сила за каплю, которую принесёт новый уровень свойства. */
+    @JvmField var levelK = 0f
 
     /** Во сколько раз ценим сборку, когда круг окончен и пора в бой: тут важна настоящая сила, а не мечта. 0 — так же, как [favK]. */
     @JvmField var endK = 0f
@@ -102,6 +106,7 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
 
     fun power(h: Hand, mask: Int): Float {
         val s = Power.of(h.id, h.star, h.n, mask, cnt, fav, if (far || endK == 0f) favK else endK, h.gift, if (h.marked) h.emblem else null)
+        if (h.mod == Mod.TRAIT_TRAINING && levelK > 0f && h.topTrait < 3) { var c = 0; for (t in 0 until 12) if (cnt[t] > c) c = cnt[t]; var q = s; for (l in h.topTrait + 1..minOf(c / 2, 3)) q += levelK * Hand.LEVEL[l]; return q }
         if (h.mod != Mod.TRAIT_GIFT) return s
         var c = 0; for (t in 0 until 12) if (cnt[t] >= 2) c++; return s + GIFT * c
     }
@@ -217,7 +222,7 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
             var b = -1; var bl = Float.MAX_VALUE; var sum = 0; var cheapest = -1; var cr = Float.MAX_VALUE
             for (k in 0 until h.n) {
                 if (!sellable(h, k) || (h.id[k] == u && h.star[k] == 1)) continue
-                val g = Hand.refund(h.id[k], h.star[k]); if (loss[k] > (price + p.merge * price) * (useful(h.elixir, g) + extra(h))) continue
+                val g = Hand.refund(h.id[k], h.star[k]); if (loss[k] > (price + p.merge * price) * (useful(h.elixir, g) + extra(h, k))) continue
                 sum += g
                 if (g >= need && loss[k] < bl) { bl = loss[k]; b = k }
                 val r = loss[k] / g; if (r < cr) { cr = r; cheapest = k }
@@ -249,7 +254,7 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         val place = if (free) 0f else p.slot
         var b = -1; var br = Float.MAX_VALUE
         for (k in 0 until h.n) if (sellable(h, k)) {
-            val g = Hand.refund(h.id[k], h.star[k]); val q = useful(h.elixir, g) + place + extra(h)
+            val g = Hand.refund(h.id[k], h.star[k]); val q = useful(h.elixir, g) + place + extra(h, k)
             if (q <= 0f || loss[k] > price * q) continue
             if (h.elixir + g < min && free) continue
             val r = loss[k] / q; if (r < br) { br = r; b = k }
@@ -281,7 +286,7 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         far = true; core = best(h); losses(h, core); top = (h.left - p.tail).coerceAtLeast(0f) * p.spend + 3f
         val price = p.price[h.round.coerceIn(1, 8) - 1] * ((h.left - p.tail) / p.fade).coerceIn(0f, 1f) * bold * (if (h.hp <= 3) p.danger else 1f)
         var b = -1; var br = Float.MAX_VALUE
-        for (k in 0 until h.n) if (h.star[k] >= 2 && sellable(h, k)) { val r = loss[k] / useful(h.elixir, Hand.refund(h.id[k], h.star[k])).coerceAtLeast(.1f); if (r <= price && r < br) { br = r; b = k } }
+        for (k in 0 until h.n) if (h.star[k] >= 2 && sellable(h, k)) { val r = loss[k] / (useful(h.elixir, Hand.refund(h.id[k], h.star[k])) + h.tip(k) * tipK).coerceAtLeast(.1f); if (r <= price && r < br) { br = r; b = k } }
         return b
     }
 
@@ -297,7 +302,7 @@ class Brain(@JvmField val p: BrainParams = BrainParams()) {
         var b = -1; var br = Float.MAX_VALUE
         for (k in 0 until h.n) if (sellable(h, k) && !(keepBest && m shr k and 1 == 1)) {
             // Одиночка может оказаться парой новой карточке: 3 из 24.
-            val q = useful(h.elixir, Hand.refund(h.id[k], h.star[k])) + p.slot + extra(h); val l = loss[k] + (if (h.star[k] == 1) .125f * p.merge * price * 2f else 0f)
+            val q = useful(h.elixir, Hand.refund(h.id[k], h.star[k])) + p.slot + extra(h, k); val l = loss[k] + (if (h.star[k] == 1) .125f * p.merge * price * 2f else 0f)
             if (l > price * q) continue
             val r = l / q; if (r < br) { br = r; b = k }
         }

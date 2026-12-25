@@ -207,6 +207,17 @@ class LocalLoop(
     /** Особая клетка этого раунда (невидимка или проклятая). */
     private var tile: Int? = null
     private var tileVotes = 0
+    private var tileLookAt = 0L
+    private var tileLooks = 0
+    /** Сколько раз за раунд решали, кому стоять на особой клетке. */
+    private var tileDone = 0
+    /** Полезная клетка: 1 — пружина, 2 — невидимость, 0 — вредная или никакой. */
+    private fun tileKind() = when (mod) { com.mergetacticsai.strategy.Mod.TILE_TRAINING -> 1; com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE -> 2; else -> 0 }
+    /** Где здание из режима «Здания — тренировка»: клетка или 100 + слот, 0 — его нет. Его не продаём и места бойца за ним не считаем. */
+    private var building = 0
+    /** Сколько 2★ продано за катку: «Торговля — тренировка» платит за первые три. */
+    private var trades = 0
+    private fun traded(stars: Int) { if (mod == com.mergetacticsai.strategy.Mod.TRADE_TRAINING && stars == 2 && ++trades <= 3) log("Продажа 2★ №$trades: ждём сферу, в ней ${trades + 1} капли") }
 
     /** Чучела на скамейке и на поле. Места бойца чучело не занимает: у топ-игроков на записях 6/6 бойцов и чучело впереди. */
     private val dummyBench = mutableSetOf<Int>()
@@ -627,7 +638,8 @@ class LocalLoop(
         syncBoard(occ)
         val plan = position().plan
         fun free(to: Int) = !occ[to] && to !in badCells && to != badTile()
-        val mine = board.filter { (ix, u) -> occ[ix] && !check.blocked("переставить", ix) && SwapPlanner.planned(plan, u.troopId).isEmpty() }
+        val pin = pinned(occ)
+        val mine = board.filter { (ix, u) -> occ[ix] && ix != pin && !check.blocked("переставить", ix) && SwapPlanner.planned(plan, u.troopId).isEmpty() }
         plannedMove(k, mine, occ)?.let { (ix, to) -> return relocate(ix, to, "против того, что соперник выставил", k, w, h) }
         if (aimed != null) return false
         val byRole = Formation.next(mine.mapValues { (_, u) -> range(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) },
@@ -664,11 +676,14 @@ class LocalLoop(
             val blocked = occ.indices.filter { occ[it] && it !in mine }.toSet() + badCells + setOfNotNull(badTile())
             val goal = Formation.settled(mine.mapValues { (_, u) -> range(u.troopId) to value(k.troops[u.troopId]?.cost ?: 2, u.stars) }, blocked)
             val cells = mine.keys.filter { mine.getValue(it).troopId in com.mergetacticsai.map.S12.index }
-            val own = FoeBook.team(cells.map { FightUnit(mine.getValue(it).troopId, mine.getValue(it).stars, goal.getValue(it)) })
+            val pin = pinned(occ)
+            // Тот, кто на особой клетке, в расчёте участвует, но с места не сходит.
+            val own = FoeBook.team(cells.map { FightUnit(mine.getValue(it).troopId, mine.getValue(it).stars, goal.getValue(it)) } + listOfNotNull(pin?.let { FightUnit(board.getValue(it).troopId, board.getValue(it).stars, it) }))
+            if (pin != null) { own.tiled = cells.size; own.tile = tileKind() }
             val foe = FoeBook.team(FoeBook.known(foeUnits.values.toList()))
             val before = fight.chance(own, foe, 60)
             val taken = blocked + goal.filterKeys { it !in cells }.values
-            val best = fight.arrange(own, foe, 220, moves = cells.size, free = { it !in taken })
+            val best = fight.arrange(own, foe, 220, movable = { it < cells.size }, moves = cells.size, free = { it !in taken })?.copyOf(cells.size)
             aimed = goal.toMutableMap().also { g -> best?.forEachIndexed { i, c -> g[cells[i]] = c } }
             if (best != null) log("Нашёл расстановку лучше против этого соперника: ${(before * 100).toInt()}% → ${(fight.chance(FoeBook.team(cells.mapIndexed { i, c -> FightUnit(mine.getValue(c).troopId, mine.getValue(c).stars, best[i]) }), foe, 60) * 100).toInt()}%")
         }
@@ -970,6 +985,7 @@ class LocalLoop(
         fun name(id: String?) = id?.let { k.troops[it]?.name ?: it } ?: "?"
         for (b in com.mergetacticsai.vision.BitmapBars.field(bmp)) {
             val ix = b.cell.toGrid()?.let { HexGrid.indexOf(it) } ?: continue
+            if (building in 1..99 && ix == building) { fixed += ix; dummyCells += ix; board.remove(ix); continue }
             val id = vote(ix, b.cx, b.cy) ?: continue
             if (id == com.mergetacticsai.vision.UnitEyes.DUMMY) { if (board[ix] != null && votes.getValue(ix).let { it.n < 4 || now - it.from < 500 }) continue; fixed += ix; dummyCells += ix; board.remove(ix); continue }
             fixed -= ix; dummyCells -= ix; val u = board[ix]
@@ -978,6 +994,8 @@ class LocalLoop(
             board[ix] = PlacedUnit(id, (fieldNow[b.cell] ?: 0).takeIf { it > 0 } ?: u?.stars ?: 1); equipped.remove(ix); missingSince.remove(ix)
         }
         for ((i, c) in ScreenState.benchBoxes(bmp)) if (bench[i]) {
+            if (building in 1..99 && i in prizeSlots && building !in dummyCells && now - dummyAt > 1200) building = 100 + i
+            if (building == 100 + i) { fixedSlots += i; dummyBench += i; held[i] = null; continue }
             val id = vote(100 + i, c.first, c.second) ?: continue
             if (id == com.mergetacticsai.vision.UnitEyes.DUMMY) { if (held[i]?.troopId != null && votes.getValue(100 + i).let { it.n < 4 || now - it.from < 500 }) continue; fixedSlots += i; dummyBench += i; held[i] = null; continue }
             fixedSlots -= i; dummyBench -= i; val u = held[i]
@@ -1185,7 +1203,7 @@ class LocalLoop(
                 } else if (b.ids != null && ids == null && now - a.at < 1500) { return
                 } else if (now - a.at > (if (ready) 800 else 2000)) { battleAct = null; battleBad = b.sig; battleBadIds = b.ids?.let { it to b.index } } else return
             } else if (PixelOps.woodFraction(bmp, a.slot) >= 0.9f) {
-                log("Продан лишний юнит"); held[a.slot] = null; prevBench[a.slot] = false; benchMem[a.slot] = 0; fixedSlots -= a.slot; battleAct = null; battleFails = 0
+                log("Продан лишний юнит"); traded(benchMem[a.slot]); held[a.slot] = null; prevBench[a.slot] = false; benchMem[a.slot] = 0; fixedSlots -= a.slot; battleAct = null; battleFails = 0
             } else if (now - a.at > 1000) {
                 battleAct = null
                 // Незнакомец не продался — скорее всего, чучело: дальше крутим без него.
@@ -1274,7 +1292,7 @@ class LocalLoop(
         roundNo = 0; roundSeen = 0; foeReady = 0; placedAt.clear(); mergesDone = 0; glowBench = false; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
         board.clear(); held.fill(null); gift = 0; giftVotes.fill(0); emblem = -1; emblemOn = null; gears.clear(); firstBuy = null; comboBad = 0; shopSince = 0L; hpVotes = 0; echoFails = 0; echoAt = 0L; prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
         equipped.clear(); pendingItem = null; itemFails = 0; itemFrames = 0; benchMem.fill(0)
-        fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); dummyBench.clear(); dummyCells.clear(); flying = null; boughtIds = null; mod = com.mergetacticsai.strategy.Mod.NONE; modSeen = mod; modVotes = 0; modLogged = false; fight.mod = mod; tile = null; tileVotes = 0; sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
+        fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); dummyBench.clear(); dummyCells.clear(); flying = null; boughtIds = null; mod = com.mergetacticsai.strategy.Mod.NONE; modSeen = mod; modVotes = 0; modLogged = false; fight.mod = mod; tile = null; tileVotes = 0; building = 0; trades = 0; sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
         foes.clear(); names.clear(); foeId = null; foeDone = 0; foeStart = 0L; foeCount = 0; foeQueue.clear(); hold = false; ownHp = 0; foeUnits.clear(); peeking = false; peekRound = 0; peekFails = 0; dummyRound = 0; sphereRuns = 0; spheres = emptyList(); slotWanted = false; votes.clear(); agreed.clear(); foeVotes.clear()
     }
 
@@ -1777,7 +1795,7 @@ class LocalLoop(
             return
         }
         controller.transition(AgentState.ANALYZING)
-        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); agreed.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
+        if (!wasDeploy) { deploySince = nowMatch; battleAct = null; boughtRound = false; flying = null; dummyTries = 0; tile = null; tileVotes = 0; tileLooks = 0; tileDone = 0; itemFails = 0; foeId = null; foeStart = 0L; foeCount = 0; hold = false; holdAt = 0L; check.newRound(); brain.bold = 1f; mergesAtStart = mergesDone; movedTo.clear(); against = null; aimed = null; strangeTries.clear(); softFails = 0; votes.clear(); agreed.clear(); foeVotes.clear(); foeUnits.clear(); doubted.clear(); doubtAt.clear() }
         // Номер раунда написан на экране. Меньше прежнего — это уже другой матч. Ему верим, только если число держится полсекунды.
         val onScreen = if (deployFrames > 0) DigitReader.round(bmp) else null
         if (onScreen != roundSeen) { roundSeen = onScreen ?: roundSeen; roundSeenAt = nowMatch }
@@ -1801,7 +1819,9 @@ class LocalLoop(
         trackBench(bmp, bench, now)
         occupiedCells(bmp)
         lookAround(bmp, bench, knowledge(), now)
-        if (tileVotes < 3 && (mod == com.mergetacticsai.strategy.Mod.NONE && modLogged || mod == com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE || mod == com.mergetacticsai.strategy.Mod.CURSED_TILE)) {
+        if (building == 0 && mod == com.mergetacticsai.strategy.Mod.BUILD_TRAINING && roundNo <= 2 && mergesDone < 3) prizeSlots.firstOrNull { bench[it] }?.let { building = 100 + it; log("Здание из сферы — в слоте ${it + 1}") }
+        if (tileVotes < 3 && now - tileLookAt > 200 && tileLooks < 40 && (mod == com.mergetacticsai.strategy.Mod.NONE && modLogged || tileKind() > 0 || mod == com.mergetacticsai.strategy.Mod.CURSED_TILE)) {
+            tileLookAt = now; tileLooks++
             val t = com.mergetacticsai.vision.ModEye.tile(bmp) { occupiedCells(bmp)[it] }
             if (t != null && t == tile) { if (++tileVotes == 3) log("Особая клетка: ряд ${HexGrid.cells[t].row - HexGrid.FIRST_ROW + 1}, клетка ${HexGrid.cells[t].col + 1}") } else { tile = t; tileVotes = 0 }
         }
@@ -1875,7 +1895,7 @@ class LocalLoop(
         pendingFieldSell?.let { p ->
             if (!occupiedCells(bmp)[p.cell]) {
                 journal?.outcome(p.jid, true, "клетка опустела — продано")
-                board.remove(p.cell); placedAt.remove(p.cell); equipped.remove(p.cell); missingSince.remove(p.cell); fieldSellFails.remove(p.cell); pendingFieldSell = null
+                traded(board[p.cell]?.stars ?: 1); board.remove(p.cell); placedAt.remove(p.cell); equipped.remove(p.cell); missingSince.remove(p.cell); fieldSellFails.remove(p.cell); pendingFieldSell = null
                 elixirCache = null; swapFails = 0; boardFullHint = false; placeGate.reset(); counter = null; counterAt = 0L
                 check.act("продать с поля", p.cell, true); log("Продано с поля: «${p.name}»")
             } else if (now - p.at > 1100) {
@@ -2166,6 +2186,7 @@ class LocalLoop(
 
     private fun soldBench(p: PendingSell) {
         journal?.outcome(p.jid, true, "слот скамейки опустел — продано")
+        traded(benchMem[p.slot])
         sellFails = 0; pendingSell = null; elixirCache = null; check.act("продать со скамейки", p.slot, true); log("Продан лишний юнит")
         val hs = p.held?.sig
         if (hs != null && held.none { it?.sig != null && close(it.sig, hs) }) ownedSigs.removeAll { close(it.first, hs) }
@@ -2195,7 +2216,7 @@ class LocalLoop(
         val foe = FoeBook.known(foeUnits.values.toList())
         val blind = foeUnits.values.count { it.id == UNKNOWN }
         // По неполному составу прогноз врёт: на записи 0.18.0 бот дважды обещал 100 %, а с настоящими войсками соперника тот же симулятор даёт 1 % и 46 %.
-        val c = if (foe.isEmpty() || board.isEmpty() || blind > 0) null else fight.chance(FoeBook.team(board.map { (ix, u) -> FightUnit(u.troopId, u.stars, ix) }).also { it.gift = gift }, FoeBook.team(foe), 60)
+        val c = if (foe.isEmpty() || board.isEmpty() || blind > 0) null else fight.chance(FoeBook.team(board.map { (ix, u) -> FightUnit(u.troopId, u.stars, ix) }).also { it.gift = gift; if (tileKind() > 0 && tileVotes >= 3) { it.tiled = board.keys.indexOf(tile); it.tile = tileKind() } }, FoeBook.team(foe), 60)
         check.battle(roundNo, ownHp, DigitReader.elixir(bmp) ?: 0, c, own, foeUnits.values.joinToString(",") { "${it.id}${it.stars}.${it.cell / HexGrid.COLS}${it.cell % HexGrid.COLS}" })
         if (newBrain() && board.isNotEmpty()) log("В бой: " + board.values.sortedByDescending { it.stars }.joinToString { "${unitName(knowledge(), it)} ${it.stars}★" })
         if (c != null) log("Прогноз боя: ${(c * 100).toInt()}% на победу")
@@ -2225,11 +2246,11 @@ class LocalLoop(
             if (ix in dummyCells) continue
             val u = board[ix]; if (h.n >= Hand.MAX) break
             handRef[h.n] = ix
-            h.add(s12(u?.troopId) ?: commoner, (u?.stars ?: fieldNow[HexGrid.cells[ix].toHex()] ?: 1).coerceIn(1, 4), true, ix in fixed || (fieldSellFails[ix] ?: 0) >= 3 || (u == null && (fieldNow[HexGrid.cells[ix].toHex()] ?: 1) >= 3))
+            h.add(s12(u?.troopId) ?: commoner, (u?.stars ?: fieldNow[HexGrid.cells[ix].toHex()] ?: 1).coerceIn(1, 4), true, ix in fixed || (fieldSellFails[ix] ?: 0) >= 3 || (u == null && ((fieldNow[HexGrid.cells[ix].toHex()] ?: 1) >= 3 || mod == com.mergetacticsai.strategy.Mod.BUILD_TRAINING)))
         }
         for (i in 0 until 5) if (bench[i] && h.n < Hand.MAX) { handRef[h.n] = 100 + i; h.add(s12(held[i]?.troopId) ?: commoner, stars(i).coerceIn(1, 4), false, keepSlot(i) || (dummyRound == roundNo && i == dummySlot) || check.blocked("продать со скамейки", i)) }
         for (i in 0..2) { h.shop[i] = s12(shop[i]) ?: -1; h.arrow[i] = arrows[i] }
-        h.mod = mod; h.first = !battle && !boughtRound; h.gift = gift; h.marked = false
+        h.mod = mod; h.trades = trades; h.first = !battle && !boughtRound; h.gift = gift; h.marked = false
         if (emblem >= 0 && emblemOn != null) for (i in 0 until h.n) if (h.field[i] && com.mergetacticsai.map.S12.troops[h.id[i]].id == emblemOn) { h.emblem[i] = emblem; h.marked = true; break }
         if (mod == com.mergetacticsai.strategy.Mod.MYSTERY_SHOP && shop.any { it != null }) h.shop[2] = Hand.MYSTERY
         // Карточка без пары, а такое войско 1★ уже на руках — значит, она села. На записи 0.22.0 бот 11 раз посчитал её дважды, решил, что скамейка полная, и продал лишнего.
@@ -2380,32 +2401,36 @@ class LocalLoop(
     private var dummyRound = 0
     private var dummySlot = -1
 
-    /** Клетка, на которую бойцов не ставим: проклятая или незнакомая. */
-    private fun badTile(): Int? = tile?.takeIf { tileVotes >= 3 && mod != com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE }
+    /** Особая клетка: при обычной расстановке её обходим. На полезную бойца ставит [tileMove]. */
+    private fun badTile(): Int? = tile?.takeIf { tileVotes >= 3 }
+    /** Боец на полезной клетке: до боя его не двигаем. */
+    private fun pinned(occ: List<Boolean>): Int? = badTile()?.takeIf { tileKind() > 0 && occ[it] && board[it]?.troopId in com.mergetacticsai.map.S12.index }
     private val DUMMY_CELLS = intArrayOf(2, 1, 3, 0, 4, 7, 6, 8)
 
     /** Чучело со скамейки — вперёд, на середину: принимает первые удары, а слот освобождается для прокрутки. */
     private suspend fun dummyIn(occ: List<Boolean>, bench: BooleanArray, w: Int, h: Int, now: Long): Boolean {
         // Чучело одно: если оно уже на поле, на скамейке бот просто обознался.
         if (dummyTries >= 2 || now - dummyAt < 900 || pendingPlace != null || pendingSell != null) return false
-        if (dummyCells.isNotEmpty()) {
+        // Здание из «Зданий — тренировки» — отдельно: чучелу оно не мешает.
+        val dolls = dummyCells.filter { it != building }
+        if (dolls.isNotEmpty() && building < 100) {
             // Игра сама поставила его в задний ряд. На записи 0.20.0 оно простояло там всю катку и не приняло ни одного удара.
-            val from = dummyCells.singleOrNull()?.takeIf { it >= 2 * HexGrid.COLS && occ[it] } ?: return false
+            val from = dolls.singleOrNull()?.takeIf { it >= 2 * HexGrid.COLS && occ[it] } ?: return false
             val to = DUMMY_CELLS.firstOrNull { it < 2 * HexGrid.COLS && !occ[it] && !justPlaced(it) && it != badTile() } ?: return false
             val a = HexGrid.cells[from]; val b = HexGrid.cells[to]
             if (!act { GestureController.drag(a.x * w, (a.y - 0.012f) * h, b.x * w, b.y * h) }) return false
-            dummyAt = now; dummyTries++; dummyCells -= from; fixed -= from; votes.remove(from); dummyCells += to; fixed += to; cellSeenAt[to] = now
+            dummyAt = now; dummyTries++; if (building == from) building = to; dummyCells -= from; fixed -= from; votes.remove(from); dummyCells += to; fixed += to; cellSeenAt[to] = now
             log("Переношу чучело вперёд (ряд ${b.row - HexGrid.FIRST_ROW + 1}, клетка ${b.col + 1})")
             delay(Timing.placeDelayMs)
             return true
         }
-        val slot = dummyBench.firstOrNull { bench[it] } ?: return false
-        val to = badTile()?.takeIf { !occ[it] } ?: DUMMY_CELLS.firstOrNull { !occ[it] && !justPlaced(it) } ?: return false
+        val slot = dummyBench.firstOrNull { bench[it] && (building < 100 || building == 100 + it) } ?: return false
+        val to = badTile()?.takeIf { !occ[it] && tileKind() == 0 && building != 100 + slot } ?: DUMMY_CELLS.firstOrNull { !occ[it] && !justPlaced(it) && it != badTile() } ?: return false
         val c = HexGrid.cells[to]
         if (!act { GestureController.drag(ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, c.x * w, c.y * h) }) return false
         // Запоминаем клетку сразу: новую полоску на ней бот принимал за только что купленное войско.
-        dummyAt = now; dummyTries++; dummyCells += to; fixed += to; cellSeenAt[to] = now
-        log("Ставлю чучело вперёд (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1}): места бойца оно не занимает")
+        dummyAt = now; dummyTries++; dummyCells += to; fixed += to; cellSeenAt[to] = now; if (building == 100 + slot) building = to
+        log("Ставлю ${if (building == to) "здание" else "чучело"} вперёд (ряд ${c.row - HexGrid.FIRST_ROW + 1}, клетка ${c.col + 1}): места бойца оно не занимает")
         delay(Timing.placeDelayMs)
         return true
     }
@@ -2433,12 +2458,28 @@ class LocalLoop(
         return true
     }
 
-    /** Клетка-невидимка: на неё — главный стрелок. */
+    /**
+     * Клетка-пружина и клетка невидимости. Кому на них стоять, решает симулятор против войск соперника; если соперника не видели, на пружину идёт
+     * ближний боец с самым большим уроном, а невидимость без расчёта не трогаем: наугад она чаще вредит.
+     */
     private suspend fun tileMove(k: LoopKnowledge, occ: List<Boolean>, w: Int, h: Int): Boolean {
-        val t = tile?.takeIf { tileVotes >= 3 } ?: return false
-        if (mod != com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE || occ[t] || pendingRelocate != null || relocFails >= 3) return false
-        val from = board.filter { (ix, u) -> occ[ix] && ix !in fixed && range(u.troopId) > 1 }.maxByOrNull { (_, u) -> ItemBook.fit(ItemBook.items.first { it.id == "axe" }, u.troopId, u.stars, false) }?.key ?: return false
-        return relocate(from, t, "на клетку-невидимку: 5 секунд его не бьют", k, w, h)
+        val t = badTile() ?: return false; val kind = tileKind()
+        if (kind == 0 || pendingRelocate != null || relocFails >= 3 || tileDone >= 3 || (occ[t] && t in fixed)) return false
+        val s12 = com.mergetacticsai.map.S12
+        val cells = board.keys.filter { occ[it] && it !in fixed && board.getValue(it).troopId in s12.index }; if (cells.isEmpty()) return false
+        fun dps(ix: Int) = board.getValue(ix).let { u -> s12.troops[s12.index.getValue(u.troopId)].let { it.dmg[(u.stars - 1).coerceIn(0, it.dmg.size - 1)] / it.hit } }
+        val foe = (if (peekRound == roundNo && foeUnits.isNotEmpty()) FoeBook.known(foeUnits.values.toList()) else foeNow())?.takeIf { it.isNotEmpty() }
+        val pick = if (foe != null) fight.stand(FoeBook.team(cells.map { FightUnit(board.getValue(it).troopId, board.getValue(it).stars, it) }), FoeBook.team(foe), t, kind)?.let { cells[it] }
+            else if (kind == 1) cells.filter { range(board.getValue(it).troopId) <= 1 }.maxByOrNull { dps(it) } else null
+        if (pick == null || pick == t) { tileDone = 3; return false }
+        tileDone++
+        // Клетка появилась под другим бойцом: сначала он отходит, потом встаёт выбранный.
+        if (occ[t]) {
+            val to = Formation.cell(range(board[t]?.troopId)) { occ[it] || justPlaced(it) || it in badCells || it == t } ?: return false
+            return relocate(t, to, "освобождаю особую клетку", k, w, h)
+        }
+        tileDone = 3
+        return relocate(pick, t, if (kind == 1) "на клетку-пружину: прыгнет в тыл врага" else "на клетку невидимости: 5 секунд его не бьют", k, w, h)
     }
 
     /** Со скамейки на поле: стрелок — в нижний ряд, боец — вперёд, от краёв к центру. */

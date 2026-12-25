@@ -118,7 +118,9 @@ class Team(val unit: IntArray, val star: IntArray, val cell: IntArray, /** Мн�
     @JvmField var emblem: IntArray? = null; @JvmField var gear: IntArray? = null
     /** Свойства чучела, биты: каждое добавляет к счётчику единицу. */
     @JvmField var gift = 0
-    fun copy() = Team(unit.clone(), star.clone(), cell.clone(), mul).also { it.emblem = emblem?.clone(); it.gear = gear?.clone(); it.gift = gift }
+    /** Кто стоит на особой клетке (номер войска, −1 — никто) и что она делает: 1 — прыжок в тыл врага, 2 — невидимость на 5 секунд. */
+    @JvmField var tiled = -1; @JvmField var tile = 0
+    fun copy() = Team(unit.clone(), star.clone(), cell.clone(), mul).also { it.tiled = tiled; it.tile = tile; it.emblem = emblem?.clone(); it.gear = gear?.clone(); it.gift = gift }
     fun key() = unit.sorted().joinToString(",")
 }
 
@@ -422,6 +424,8 @@ class Battle(seed: Long) {
     }
 
     /** Возвращает итог для первой стороны: 1 — победа, 0 — поражение, между ними — ничья по времени (доля оставшегося HP). */
+    private fun tiled(i: Int, kind: Int) { if (kind == 1) { val col = pos[i] % 5; jump(i, if (side[i] == 0) col else 35 + col) } else if (kind == 2) hidden[i] = 5f }
+
     fun fight(own: Team, enemy: Team, r: Rules): Float {
         rules = r; n = 0; now = 0f
         at.fill(-1)
@@ -431,6 +435,8 @@ class Battle(seed: Long) {
             val col = pos[i] % 5
             jump(i, if (side[i] == 0) col else 35 + col)
         }
+        if (own.tiled >= 0) tiled(own.tiled, own.tile)
+        if (enemy.tiled >= 0) tiled(own.size + enemy.tiled, enemy.tile)
         val flip = rng.int(2)
         var forestClock = 0f
         for (tick in 0 until LIMIT) {
