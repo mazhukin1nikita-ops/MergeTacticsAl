@@ -1,0 +1,212 @@
+1;0;0.372;goblins1 bomber1;princess1 knight1;Скамейка Пандоры
+2;0;0.01;goblins1 goblin_machine1 bomber1;musketeer1 pekka1 golden_knight1;Скамейка Пандоры
+3;0;0.5510317;knight1 giant1 dart_goblin1 archer2;princess2 dark_prince1 giant1 knight2;Скамейка Пандоры
+1;0;0.356;goblins1 spear_goblin1;knight3;Подарок особенности
+2;1;0.90480936;goblins2 mega_knight2 spear_goblin2;dark_prince1 archer2 knight1;Подарок особенности
+3;0;0.56;mega_knight3 firecracker2 musketeer2 bomber1;magic_archer3 firecracker3 musketeer2 princess2;Подарок особенности
+4;1;0.9994108;giant2 pekka3 mega_knight3 princess1 archer2;knight3 giant2 skeleton_king1 musketeer2 firecracker2;Подарок особенности
+5;1;0.99884474;giant2 pekka3 mega_knight3 musketeer1 princess1 archer3;magic_archer3 firecracker3 musketeer2 valkyrie2 dark_prince3 valkyrie3;Подарок особенности
+6;1;0.77940714;giant2 pekka3 mega_knight3 musketeer1 princess1 archer3;dart_goblin3 archer2 boss_bandit1 musketeer2 boss_bandit2 giant2 valkyrie1 knight2;Подарок особенности
+7;1;0.994;giant2 pekka3 mega_knight3 musketeer2 archer3 princess2;archer3 magic_archer3 firecracker3 musketeer2 dark_prince2 valkyrie3;Подарок особенности
+1;0;0.016;dark_prince1 archer1;magic_archer1 archer2;Особое чучело
+2;1;0.974444;giant1 mega_knight1 musketeer1;spear_goblin1 archer_queen1 goblins1 valkyrie1;Особое чучело
+3;1;1.0;giant1 pekka1 knight1 mega_knight2;musketeer1 spear_goblin1 pekka2;Особое чучело
+5;1;1.0;giant1 bomber1 knight2 mega_knight2 musketeer1 archer2 archer2;firecracker3 knight3;Особое чучело
+6;1;0.78276384;giant2 knight3 mega_knight2 musketeer2 magic_archer2 firecracker3;boss_bandit3 magic_archer3 princess1 firecracker1 valkyrie1 knight1;Особое чучело
+7;1;0.69387305;giant2 knight3 mega_knight2 archer3 magic_archer2 firecracker3 bomber2;musketeer3 archer3 pekka3 dark_prince2 mega_knight2 mega_knight2 golden_knight2;Особое чучело
+1;1;0.99;mega_knight2 archer2;boss_bandit1 dart_goblin1 royal_ghost1;Первый выбор
+2;1;1.0;mega_knight2 knight2 musketeer2;boss_bandit2 princess1 archer1;Первый выбор
+3;0;0.5661619;mega_knight2 giant2 musketeer2 archer2;musketeer2 archer1 boss_bandit1 giant2 knight2;Первый выбор
+4;1;1.0;mega_knight3 giant2 musketeer2 princess2 archer3;boss_bandit3 musketeer1 giant1 princess1 firecracker2;Первый выбор
+5;1;1.0;mega_knight3 giant3 musketeer3 princess3 firecracker2 archer3;musketeer3 archer2 firecracker2 bomber1 boss_bandit2 giant2 knight2;Первый выбор
+6;0;0.94678533;mega_knight3 giant3 musketeer3 archer3 firecracker3 princess3;boss_bandit3 archer2 musketeer3 boss_bandit3 firecracker3 giant2 knight2;Первый выбор
+7;1;1.0;mega_knight3 giant3 musketeer3 princess3 firecracker3 archer3;firecracker3 musketeer3 bomber3 boss_bandit3 knight3 giant2;Первый выбор
+8;0;0.94600755;mega_knight3 giant3 musketeer3 magic_archer3 archer3 princess3;musketeer3 archer2 firecracker3 bomber3 boss_bandit3 knight3 giant2;Первый выбор
+1;0;0.487;firecracker1 spear_goblin1;spear_goblin1 pekka1;Иди ко мне
+2;0;0.038390234;musketeer2 goblins1 dart_goblin1;giant1 valkyrie1 knight1 dart_goblin1;Иди ко мне
+3;0;0.817;giant1 musketeer3 princess1 dart_goblin1;bomber1 mini_pekka1 musketeer3 pekka2;Иди ко мне
+1;0;0.256;firecracker1 bomber1;musketeer1 pekka1;Первый выбор
+2;1;0.158;boss_bandit1 princess2 firecracker1;princess2 firecracker1 bomber1 knight1;Первый выбор
+3;0;0.7786292;mega_knight2 boss_bandit2 bomber2 firecracker2;dark_prince3 pekka3 giant2 valkyrie2;Первый выбор
+4;0;0.17047408;mega_knight2 boss_bandit2 musketeer2 bomber3 firecracker1;princess3 firecracker3 musketeer2 dark_prince1 mega_knight1 spear_goblin2;Первый выбор
+1;1;0.982;firecracker1 bomber1;goblins1 spear_goblin1;Умная сделка
+2;1;1.0;musketeer1 archer1 knight1;archer1 dart_goblin1;Умная сделка
+3;1;0.99941957;knight2 musketeer1 mega_knight2 archer2;archer1 valkyrie3 knight3;Умная сделка
+4;1;0.79048675;mega_knight2 pekka3 knight2 musketeer3 magic_archer3;firecracker3 boss_bandit2 golden_knight2 princess3 giant2;Умная сделка
+5;1;1.0;mega_knight2 pekka3 golden_knight3 musketeer3 magic_archer3 firecracker3;archer2 dark_prince3 valkyrie3 valkyrie3;Умная сделка
+6;0;0.33940774;mega_knight2 pekka3 golden_knight3 musketeer3 magic_archer3 boss_bandit2;princess3 knight3 bomber4 mini_pekka3 mega_knight3 giant3;Умная сделка
+7;0;0.011512873;mega_knight2 pekka3 golden_knight3 musketeer3 boss_bandit2 magic_archer3;princess3 magic_archer4 bomber4 mini_pekka3 mega_knight3 giant3;Умная сделка
+1;1;0.85505533;firecracker2 mega_knight1;musketeer1 knight1;Умная сделка
+2;1;0.84197825;mega_knight1 firecracker2 bomber1;princess1 firecracker1 musketeer1;Умная сделка
+3;1;1.0;musketeer3 bomber2 firecracker2 magic_archer3;archer1 mega_knight1 giant1 knight1;Умная сделка
+4;0;0.12960139;boss_bandit2 musketeer3 bomber3 firecracker2 mega_knight1;firecracker3 knight3 giant2 mega_knight2 boss_bandit2;Умная сделка
+5;1;1.0;boss_bandit2 mega_knight1 musketeer3 magic_archer3 firecracker2 bomber3;archer2 magic_archer1 mini_pekka2 giant1 mega_knight1 knight1;Умная сделка
+6;0;0.8836914;mega_knight2 boss_bandit3 musketeer3 magic_archer3 firecracker2 bomber3;boss_bandit2 valkyrie2 firecracker3 giant3 knight3 mega_knight2;Умная сделка
+1;1;0.621;musketeer1 archer2;goblins1 mega_knight2;Первый выбор
+2;1;0.495;dart_goblin2 spear_goblin1 firecracker2;archer2 musketeer1 boss_bandit1;Первый выбор
+3;1;0.8263889;boss_bandit2 giant2 princess1 firecracker3;archer1 pekka2 mega_knight2 golden_knight2 musketeer2;Первый выбор
+4;1;0.993246;boss_bandit2 giant1 giant2 princess2 firecracker4;archer1 firecracker1 goblins1 boss_bandit3 princess1 mega_knight3;Первый выбор
+5;1;1.0;boss_bandit3 knight1 mega_knight2 giant2 princess2 firecracker4;archer2 pekka3 giant1 mega_knight2 golden_knight2 royal_giant2 musketeer2;Первый выбор
+6;1;0.99990636;boss_bandit3 knight3 mega_knight2 giant2 princess2 firecracker4;royal_giant2 archer2 boss_bandit3 mega_knight3 giant1 golden_knight2;Первый выбор
+1;0;0.168;knight2 firecracker1;archer2 firecracker1;Иди ко мне
+2;0;0.309;dart_goblin1 spear_goblin2 firecracker1;dart_goblin2 spear_goblin1 mega_knight1;Иди ко мне
+3;1;1.0;boss_bandit2 mega_knight1 firecracker2 spear_goblin3;firecracker2 dark_prince1 pekka1;Иди ко мне
+4;1;0.998;boss_bandit2 mega_knight1 giant2 firecracker3 princess3;dart_goblin3 spear_goblin2 musketeer2 mega_knight2 knight1;Иди ко мне
+5;1;1.0;boss_bandit3 mega_knight2 valkyrie1 giant3 firecracker3 princess3;mega_knight2 firecracker3 princess3 dark_prince1 pekka2;Иди ко мне
+6;1;1.0;boss_bandit3 knight2 mega_knight2 giant4 firecracker3 princess3;knight2 pekka2 mega_knight1 mini_pekka1;Иди ко мне
+7;1;1.0;boss_bandit3 knight3 mega_knight3 giant4 firecracker3 princess3;firecracker3 princess3 mega_knight2 dark_prince3 mega_knight3;Иди ко мне
+1;1;1.0;knight1 musketeer1;spear_goblin1;Зелье роста
+2;0;0.085;pekka1 bomber1 firecracker1;firecracker1 princess1 pekka2;Зелье роста
+3;1;0.7398221;dark_prince3 bomber3 bomber2 firecracker2;firecracker3 giant2 boss_bandit1 knight2;Зелье роста
+4;0;0.22;dark_prince3 princess1 pekka2 archer1 bomber3;musketeer1 boss_bandit2 archer2 mega_knight2 knight2;Зелье роста
+5;0;0.2638783;dark_prince3 archer3 knight2 pekka2 bomber3 spear_goblin2;magic_archer3 witch2 princess2 boss_bandit2 boss_bandit1 pekka3;Зелье роста
+1;1;0.874;archer1 bomber1;spear_goblin1 knight1;Последний герой
+2;0;0.762;goblin_machine1 dark_prince1 archer2;firecracker2 pekka1 knight2;Последний герой
+3;0;0.037;pekka1 mega_knight2 firecracker2 princess1;musketeer1 boss_bandit1 knight1 dart_goblin3;Последний герой
+4;1;1.0;giant2 mega_knight2 firecracker3 magic_archer2 firecracker2;firecracker1 boss_bandit1 firecracker1 mini_pekka1 giant1 knight1;Последний герой
+5;1;0.94403183;giant2 boss_bandit2 knight1 mega_knight2 firecracker3 princess2;magic_archer3 boss_bandit3 musketeer2 boss_bandit2 bandit2 knight2;Последний герой
+6;1;1.0;giant2 boss_bandit2 knight2 mega_knight2 firecracker3 firecracker2 royal_giant3;witch1 pekka1 giant1 knight1 boss_bandit1 firecracker1;Последний герой
+7;1;1.0;giant2 boss_bandit2 knight2 mega_knight2 firecracker3 princess2 royal_giant3;archer_queen1 firecracker2 magic_archer2 pekka3 knight3 mega_knight1 boss_bandit1;Последний герой
+8;1;1.0;giant2 boss_bandit2 knight2 mega_knight3 firecracker4 bomber2 royal_giant3;musketeer3 magic_archer3 dart_goblin4 dark_prince3 boss_bandit2 knight3;Последний герой
+1;0;0.645;bomber1 spear_goblin1;dark_prince1 goblins1;Проклятая клетка
+2;0;0.449;bomber2 knight2 firecracker2;musketeer2 valkyrie2 knight2;Проклятая клетка
+3;1;0.314;pekka2 bomber1 mega_knight1 firecracker3;boss_bandit3 firecracker2 boss_bandit2 pekka1 boss_bandit1;Проклятая клетка
+4;1;0.998;pekka3 mega_knight1 giant1 bomber3 firecracker3;musketeer2 boss_bandit2 archer_queen2 knight3 mega_knight1;Проклятая клетка
+5;1;0.99963415;pekka2 mega_knight2 boss_bandit1 knight3 giant2 firecracker2 firecracker3;mega_knight2 boss_bandit1 dark_prince2 valkyrie2 giant2;Проклятая клетка
+6;1;1.0;pekka3 mega_knight2 boss_bandit2 knight3 giant2 bomber2 firecracker3;pekka2 boss_bandit2 firecracker2 mega_knight3 musketeer2 dart_goblin1 boss_bandit2;Проклятая клетка
+1;0;0.838;valkyrie2 pekka1;archer1 spear_goblin2;Подарок особенности
+2;0;0.8618124;knight1 giant1 archer2;firecracker2 giant_skeleton1 knight2;Подарок особенности
+3;0;0.998;archer3 firecracker2 bomber1 magic_archer2;firecracker1 spear_goblin2 musketeer2;Подарок особенности
+4;1;0.99046075;boss_bandit2 mega_knight2 giant2 princess1 firecracker3;knight3 musketeer2 archer2 giant_skeleton2 giant1;Подарок особенности
+5;1;1.0;boss_bandit2 mega_knight2 knight2 giant2 bomber1 firecracker3;bomber3 musketeer2 spear_goblin3 princess2 firecracker2 goblins2;Подарок особенности
+6;1;1.0;boss_bandit3 mega_knight2 knight4 giant2 bomber1 firecracker3;musketeer1 magic_archer1 dark_prince2 pekka1 giant1 valkyrie2;Подарок особенности
+7;1;0.98904467;boss_bandit3 mega_knight2 knight4 giant2 bomber2 firecracker3;princess3 firecracker3 bomber3 spear_goblin4 magic_archer2 goblins3;Подарок особенности
+8;1;0.998;boss_bandit3 mega_knight2 knight4 giant3 bomber3 firecracker3;dark_prince3 archer3 valkyrie3 magic_archer3 mega_knight2 giant_skeleton3;Подарок особенности
+1;0;0.851;knight1 musketeer1;firecracker1 spear_goblin1;Иди ко мне
+2;0;0.71;dart_goblin1 goblin_machine2 archer2;firecracker2 spear_goblin1 knight2;Иди ко мне
+3;1;1.0;boss_bandit2 mega_knight2 bomber2 firecracker2;firecracker3 giant1 knight2 magic_archer1;Иди ко мне
+4;1;1.0;boss_bandit3 giant1 mega_knight2 bomber3 firecracker2;firecracker2 dart_goblin2 knight3 pekka1 giant2;Иди ко мне
+5;1;1.0;boss_bandit3 mega_knight2 bomber3 princess2 magic_archer2 musketeer2 firecracker3;firecracker3 musketeer2 bomber2 magic_archer1 giant2 knight2;Иди ко мне
+6;1;0.99101543;boss_bandit3 mega_knight2 bomber3 princess2 magic_archer3 musketeer3 firecracker3;boss_bandit2 giant1 pekka3 mega_knight2 knight3 dart_goblin3;Иди ко мне
+7;1;1.0;boss_bandit3 mega_knight1 mega_knight2 magic_archer3 princess2 musketeer3 firecracker3;giant3 pekka2 mega_knight1;Иди ко мне
+8;1;1.0;boss_bandit3 knight3 giant2 mega_knight3 musketeer3 princess2 firecracker3;princess2 pekka3 dark_prince2 knight3 giant2 firecracker3;Иди ко мне
+1;0;0.06534813;valkyrie1 pekka1;musketeer2 knight1;Изобилие сфер
+2;0;0.441;firecracker1 spear_goblin1 dart_goblin1;dart_goblin2 royal_ghost1 spear_goblin1;Изобилие сфер
+3;1;0.758;princess1 archer2 magic_archer2 firecracker2;witch2 spear_goblin1 bomber1 skeleton_king2;Изобилие сфер
+4;0;4.2407355E-5;knight1 musketeer1 magic_archer3 firecracker2 firecracker3;boss_bandit2 giant3 mega_knight3 knight3;Изобилие сфер
+5;1;1.0;knight3 pekka2 magic_archer3 princess2 musketeer2 firecracker4;spear_goblin2 skeleton_king2 witch2 skeleton_king2 bomber1 pekka2;Изобилие сфер
+6;0;0.81404227;knight3 golden_knight2 magic_archer3 princess3 musketeer2 firecracker4;magic_archer3 pekka3 mini_pekka3 giant3 boss_bandit3 knight3;Изобилие сфер
+1;0;0.022;goblins1 spear_goblin1;dark_prince1 dart_goblin1;Загадка
+2;1;1.0;dark_prince1 giant1 mega_knight2;goblins2 musketeer1 dart_goblin1;Загадка
+3;1;1.0;knight2 giant2 bomber3 firecracker3;dark_prince1 spear_goblin1 royal_ghost1 goblin_machine2;Загадка
+4;1;0.97926575;knight3 giant2 princess3 archer2 firecracker3;musketeer3 archer1 knight3 mega_knight2 royal_ghost2;Загадка
+5;1;1.0;knight3 mega_knight2 boss_bandit2 giant2 princess3 firecracker3;boss_bandit2 archer1 firecracker2 bomber2 musketeer1 giant1 mega_knight1;Загадка
+1;0;0.3154097;valkyrie1 bomber1;musketeer1 knight1;Зелье роста
+2;1;0.77131593;pekka1 magic_archer2 firecracker2;golden_knight2 mega_knight1;Зелье роста
+3;0;0.09501903;knight1 bomber2 musketeer1 firecracker3;musketeer2 archer2 firecracker1 giant3;Зелье роста
+4;1;1.0;pekka3 knight2 mega_knight1 bomber3 firecracker4;archer1 spear_goblin2 mega_knight2 mega_knight1;Зелье роста
+5;1;0.964;pekka3 knight3 mega_knight2 bomber3 magic_archer1 firecracker4;archer3 princess1 firecracker1 boss_bandit2 musketeer3 giant1;Зелье роста
+6;0;1.0;pekka3 knight3 mega_knight2 bomber3 firecracker1 firecracker4;archer2 archer_queen2 dart_goblin2 boss_bandit3 golden_knight2 valkyrie1;Зелье роста
+7;1;1.0;pekka4 knight3 mega_knight2 bomber3 firecracker1 firecracker4;magic_archer1 dark_prince3 mega_knight2 knight2 mini_pekka1;Зелье роста
+8;0;1.0;pekka4 knight3 mega_knight2 bomber3 firecracker1 firecracker4;archer3 valkyrie2 valkyrie3 valkyrie2 knight1;Зелье роста
+9;0;1.0;pekka4 knight3 mega_knight2 bomber3 firecracker1 firecracker4;archer3 magic_archer1 valkyrie3 spear_goblin3 valkyrie3;Зелье роста
+1;1;0.996;knight2 bomber2;dart_goblin1 spear_goblin1;Зеркальная скамейка
+2;0;0.358;magic_archer1 bomber1 dart_goblin1;princess1 spear_goblin1 bomber1;Зеркальная скамейка
+3;0;0.0;musketeer2 firecracker2 bomber2;firecracker1 mega_knight2 knight2 dark_prince1 princess2;Зеркальная скамейка
+4;1;0.7118663;giant2 magic_archer2 musketeer3 firecracker3 archer3;firecracker2 magic_archer2 boss_bandit3 knight3 mega_knight2;Зеркальная скамейка
+5;1;0.98507214;giant3 archer2 mega_knight1 musketeer3 firecracker3 princess2;mega_knight3 giant1 firecracker1 knight2 dark_prince1 princess2;Зеркальная скамейка
+6;0;1.0;giant2 boss_bandit3 pekka3 musketeer3 firecracker3 princess2;princess3 spear_goblin2 valkyrie2 princess3 pekka2 valkyrie2;Зеркальная скамейка
+7;1;1.0;boss_bandit2 giant3 golden_knight2 musketeer3 firecracker3 princess2;mega_knight3 giant1 firecracker1 knight2 dark_prince1 princess2;Зеркальная скамейка
+8;0;0.118467145;boss_bandit2 giant3 golden_knight3 musketeer3 firecracker3 princess2;firecracker3 boss_bandit3 dark_prince4 mini_pekka3 mega_knight4 giant1;Зеркальная скамейка
+1;0;0.002;goblins1 dart_goblin1;royal_ghost1 firecracker2 knight1;Особое чучело
+2;0;0.024;goblins2 goblin_machine1 princess2;firecracker1 princess1 valkyrie2 boss_bandit1;Особое чучело
+3;1;0.1544463;mega_knight1 knight3 princess2 pekka2;archer3 princess2 firecracker2 mega_knight2 boss_bandit1;Особое чучело
+4;1;0.6458492;mega_knight1 knight3 pekka2 goblin_machine2 princess2;firecracker3 mega_knight2 pekka1 musketeer1 knight2;Особое чучело
+5;1;0.94297636;mega_knight1 golden_knight2 giant2 knight3 musketeer2 princess2;musketeer2 archer2 boss_bandit3 giant1 valkyrie1 knight1;Особое чучело
+6;1;0.9783118;mega_knight1 golden_knight3 giant2 knight3 boss_bandit2 archer2 bomber2;firecracker3 musketeer1 witch1 valkyrie2 knight1 mega_knight3 pekka1;Особое чучело
+7;0;0.98415494;golden_knight3 giant2 knight3 boss_bandit2 pekka3 mega_knight1 bomber3;firecracker4 boss_bandit2 boss_bandit2 dark_prince3 knight3 giant2 valkyrie1;Особое чучело
+1;0;0.179;dart_goblin1 firecracker1;boss_bandit1 dark_prince1;Скамейка Пандоры
+2;1;0.487;firecracker1 archer1 dart_goblin1;archer1 dart_goblin1 pekka1;Скамейка Пандоры
+3;1;0.9948732;pekka2 princess1 dart_goblin2 firecracker2;goblins1 spear_goblin1 giant1 knight2;Скамейка Пандоры
+4;0;0.018338379;firecracker3 princess2 firecracker2 archer2 musketeer1;valkyrie1 boss_bandit2 knight3 giant1 mega_knight2;Скамейка Пандоры
+5;0;0.23610462;musketeer3 princess3 firecracker2 archer3 magic_archer1 firecracker3;musketeer1 mini_pekka3 boss_bandit3 mega_knight2 giant2 knight2;Скамейка Пандоры
+1;0;0.531;valkyrie1 archer1;archer1 valkyrie1;Зелье роста
+2;1;1.0;pekka2 musketeer2 archer1;archer1 valkyrie1 mega_knight1;Зелье роста
+3;0;0.933;magic_archer2 archer3 firecracker1 bomber1;mega_knight1 musketeer2 princess1 firecracker1;Зелье роста
+4;1;1.0;mega_knight1 giant2 princess1 firecracker2 archer3;musketeer1 pekka2 giant1 goblins1;Зелье роста
+5;1;1.0;mega_knight1 knight3 boss_bandit1 giant2 princess2 firecracker3;boss_bandit1 valkyrie2 dart_goblin2 musketeer2 princess1 mega_knight1;Зелье роста
+6;1;1.0;mega_knight2 knight3 boss_bandit3 giant2 firecracker3 royal_giant2 firecracker3;archer1 valkyrie2 pekka2 giant1 mega_knight2 dart_goblin1;Зелье роста
+1;1;0.237;bomber1 archer2;dart_goblin1 spear_goblin1 bomber1;Особое чучело
+2;1;0.96;dark_prince1 mega_knight2 firecracker2;firecracker3 magic_archer1 dark_prince1;Особое чучело
+3;0;0.11140481;royal_ghost3 musketeer2 firecracker2 magic_archer1;firecracker1 giant1 boss_bandit2 knight1 princess1;Особое чучело
+4;1;0.9441966;royal_ghost3 mega_knight2 mega_knight1 giant1 firecracker3;princess2 firecracker1 knight2 golden_knight1 valkyrie1 knight1;Особое чучело
+5;1;1.0;giant1 mega_knight3 royal_ghost3 giant2 pekka2 firecracker3;firecracker3 princess1 musketeer3 knight3 valkyrie1;Особое чучело
+1;1;0.504;archer1 firecracker1;spear_goblin1 goblin_machine1;Загадка
+2;1;0.92580813;musketeer1 archer_queen2 archer1;archer1 knight2 valkyrie1;Загадка
+3;1;0.9546848;pekka3 dark_prince1 princess2 princess2 bomber1;boss_bandit1 firecracker2 giant1 mega_knight2;Загадка
+4;1;1.0;pekka3 giant1 golden_knight3 valkyrie2 mega_knight2;firecracker2 princess2 boss_bandit1 knight2;Загадка
+5;1;0.79656655;pekka3 boss_bandit1 golden_knight3 mega_knight2 firecracker3 princess2;princess2 giant2 mega_knight2 goblin_machine2 boss_bandit3 firecracker3;Загадка
+1;0;0.976;spear_goblin1 firecracker1;spear_goblin1 royal_ghost1;Зеркальная скамейка
+2;0;0.658;firecracker1 spear_goblin1 goblins1;dart_goblin1 firecracker1 spear_goblin1;Зеркальная скамейка
+3;0;0.5443394;pekka2 mega_knight1 knight2 witch2;firecracker2 bomber3 knight1 dark_prince2;Зеркальная скамейка
+4;0;0.39887536;pekka3 mega_knight1 boss_bandit1 bomber3 firecracker3;boss_bandit2 mega_knight3 pekka2 giant2 boss_bandit2;Зеркальная скамейка
+2;1;0.996;mega_knight1 pekka2 bomber2;witch2 mega_knight1 golden_knight1;
+3;0;0.007;dark_prince2 pekka1 spear_goblin1 firecracker2;archer2 dart_goblin2 valkyrie1 giant1;
+4;1;1.0;mega_knight2 pekka3 musketeer2 bomber2 firecracker3;witch2 mega_knight2 golden_knight2 goblins2 bandit1;
+6;1;0.92573285;pekka2 mega_knight3 pekka3 bomber3 musketeer2 magic_archer3 firecracker3;archer3 dart_goblin3 princess3 knight3 golden_knight1 giant2;
+1;1;0.998;spear_goblin2 bomber1;spear_goblin2 dart_goblin1;
+3;1;1.0;mega_knight1 spear_goblin2 firecracker2 musketeer1;spear_goblin2 spear_goblin1 goblins1 dark_prince2;
+1;0;0.355;bomber1 bomber2;pekka1 spear_goblin2;
+2;0;0.022;mega_knight1 pekka2 bomber1;archer2 musketeer1 dart_goblin1 valkyrie1;
+3;1;0.988497;mega_knight2 pekka2 bomber2 firecracker1;archer1 dark_prince2 knight1 valkyrie1 giant1;
+4;0;0.144;golden_knight1 pekka2 bomber2 mega_knight2 firecracker3;archer2 musketeer2 magic_archer2 dart_goblin2 dark_prince2 valkyrie2;
+5;1;1.0;golden_knight3 giant2 mega_knight2 pekka2 archer2 musketeer1;archer1 giant1 dark_prince2 knight1 valkyrie1;
+1;1;1.0;archer2 musketeer1;spear_goblin1 musketeer1;
+2;1;0.71;mega_knight1 pekka1 bomber1;spear_goblin2 goblins2 dart_goblin1;
+3;0;0.064151436;mega_knight2 mega_knight1 pekka1 pekka2;boss_bandit1 knight2 mega_knight1 giant2;
+5;0;0.0;mega_knight2 pekka2 golden_knight2 pekka3 bomber3 firecracker2;firecracker3 princess2 knight3 boss_bandit3 giant3 mega_knight1;
+1;1;0.528;archer1 dart_goblin1;archer2 firecracker1;
+2;0;0.084;pekka1 bomber2 firecracker1;musketeer2 goblins2 pekka1 mega_knight1;
+3;0;0.7397134;pekka2 mega_knight2 boss_bandit1 giant2;goblin_machine2 giant2 pekka1 mega_knight1;
+4;1;0.996;pekka2 mega_knight2 giant2 princess1 firecracker3;musketeer2 dart_goblin2 goblins3 pekka2 mega_knight1 valkyrie1;
+5;0;0.74634606;golden_knight1 mega_knight2 archer_queen1 giant2 princess2 firecracker3;dark_prince3 goblin_machine2 pekka1 musketeer3 mega_knight1 giant2;
+1;0;0.004;valkyrie1 spear_goblin2;archer2 bomber1 knight1;
+2;0;0.014797825;goblins2 bomber1 spear_goblin2;archer2 knight2 giant1;
+3;1;0.42040163;mega_knight1 mega_knight2 bomber2 princess1;archer2 dart_goblin1 firecracker3 knight1 giant1;
+4;1;0.996;dark_prince2 pekka2 mega_knight2 bomber2 princess2;firecracker2 boss_bandit1 dart_goblin1 giant1 knight2;
+5;0;0.5624731;mega_knight1 pekka3 pekka2 mega_knight2 bomber3 spear_goblin2;archer3 musketeer2 boss_bandit2 knight3 goblins1 giant2;
+1;0;0.025038986;royal_ghost1 goblins1;archer1 giant1;
+2;0;0.016;pekka1 knight1 dart_goblin1;spear_goblin2 executioner1 mega_knight1;
+3;0;0.022;pekka2 dark_prince1 golden_knight1 witch1;magic_archer3 firecracker2 mega_knight1 knight2;
+1;1;0.6585878;mega_knight1 archer1;musketeer1 dark_prince1;
+2;1;0.9998287;mega_knight2 knight1 pekka1;valkyrie1 boss_bandit1 dark_prince1;
+3;0;0.14935617;pekka2 firecracker3 bomber2 firecracker2;royal_giant1 dark_prince3 musketeer2 princess1 knight2;
+4;1;0.9990707;pekka2 valkyrie3 firecracker3 archer1 musketeer2;giant1 knight1 mega_knight1 valkyrie1 dark_prince1;
+5;0;0.0064456775;mega_knight2 pekka2 golden_knight2 firecracker3 magic_archer2 musketeer3;giant2 princess1 firecracker2 boss_bandit3 mega_knight2 giant_skeleton3;
+1;1;0.106;spear_goblin2 firecracker1;firecracker1 knight1 dark_prince1;
+3;0;0.8;mega_knight2 boss_bandit2 pekka2 bomber1;dart_goblin2 musketeer2 magic_archer2 archer2;
+4;1;0.9718067;giant1 mega_knight2 boss_bandit1 knight2 firecracker3;magic_archer1 firecracker2 princess1 knight2 pekka2 mega_knight1;
+5;0;0.70188355;giant2 mega_knight2 boss_bandit2 knight2 bomber1 firecracker3;dart_goblin2 magic_archer3 musketeer3 archer3 golden_knight1 valkyrie2;
+6;1;0.35594866;knight2 mega_knight3 boss_bandit3 pekka1 firecracker3;dart_goblin3 musketeer3 magic_archer3 archer3 golden_knight2 valkyrie2;
+1;0;3.7035023E-4;goblins1 dark_prince1;knight1 giant1;
+2;1;0.984;boss_bandit2 knight2 magic_archer2;dart_goblin1 knight2 archer2;
+4;1;1.0;boss_bandit3 mega_knight2 pekka3 princess2 firecracker3;dart_goblin1 valkyrie1 archer3 golden_knight1 knight3;
+5;1;1.0;boss_bandit3 mega_knight2 giant3 pekka3 princess3 firecracker3;magic_archer3 dark_prince1 archer2 valkyrie2 knight2;
+6;1;1.0;boss_bandit3 mega_knight3 giant3 pekka3 princess3 firecracker3;archer_queen2 archer3 archer_queen1 valkyrie2 golden_knight1 knight3;
+2;1;0.47867668;dark_prince1 mega_knight1 firecracker2;spear_goblin1 musketeer1 dark_prince2 knight1;
+3;0;0.018904034;knight2 mega_knight1 magic_archer2 dart_goblin1;boss_bandit2 magic_archer1 mega_knight2 pekka2;
+4;1;0.8730084;giant2 pekka1 mega_knight1 bomber1 archer3;firecracker2 boss_bandit1 princess1 mega_knight2 giant_skeleton1;
+5;1;0.8777254;giant_skeleton2 pekka1 giant3 bomber2 bomber1 archer3;boss_bandit1 archer_queen1 boss_bandit2 magic_archer1 mega_knight2 pekka2;
+6;0;0.42606527;giant_skeleton2 giant3 bomber3 firecracker1 archer3;firecracker2 boss_bandit1 princess2 mega_knight2 knight2 giant_skeleton1;
+7;0;0.2613967;giant_skeleton2 goblins1 giant3 bomber3 archer3;firecracker2 boss_bandit1 princess2 mega_knight2 knight2 giant_skeleton1;
+1;0;0.684;archer1 dart_goblin1;boss_bandit1 spear_goblin1;
+2;0;0.0025464522;royal_ghost1 dart_goblin2 goblins1;archer3 musketeer1 knight2;
+3;0;0.91042566;mega_knight2 knight1 princess2 bomber1;knight2 boss_bandit2 firecracker2 giant_skeleton3;
+4;1;0.8747906;mega_knight2 pekka2 giant2 dart_goblin2 archer2;boss_bandit1 knight2 mega_knight1 giant2 dart_goblin3;
+1;0;0.0;knight1 magic_archer1;boss_bandit2 spear_goblin1;
+2;0;0.008066971;bomber2 spear_goblin2 dart_goblin1;firecracker1 knight2 giant2;
+3;1;1.0;pekka3 mega_knight2 boss_bandit1 firecracker3;spear_goblin1 boss_bandit3 princess2;
+4;1;0.94912696;pekka3 mega_knight2 boss_bandit2 firecracker3 bomber1;spear_goblin2 dart_goblin2 knight2 mega_knight2 giant3;
+5;0;0.06843414;pekka3 mega_knight2 dark_prince2 royal_ghost3 boss_bandit2 firecracker3;boss_bandit3 princess3 knight2 giant2 mega_knight1 bandit2;
+6;1;0.9999801;pekka3 mega_knight2 dark_prince2 knight3 boss_bandit2 giant2 firecracker3;spear_goblin2 dart_goblin2 knight2 mega_knight2 giant3;
+7;0;0.38667047;pekka3 mega_knight2 knight3 boss_bandit2 giant2 firecracker3 bomber1;princess3 knight3 giant2 boss_bandit3 bandit3 mega_knight2;

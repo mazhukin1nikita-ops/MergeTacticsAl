@@ -94,8 +94,8 @@ class Rules {
     var leap = true
     /** Во сколько раз бонус «Аса» больше у капитана. В описании — втрое, но по 31 бою с записей ближе к полутора. */
     var captain = 1.5f
-    val hp = FloatArray(S12.troops.size) { 1f }
-    val dmg = FloatArray(S12.troops.size) { 1f }
+    val hp = FIX.clone()
+    val dmg = FIX.clone()
 
     fun random(r: Rng): Rules {
         move = r.range(0.7f, 1.4f); ability = r.range(0.6f, 1.4f); period = r.range(0.75f, 1.35f)
@@ -104,8 +104,8 @@ class Rules {
         melee = r.range(0.75f, 0.95f)
         for (i in hp.indices) {
             val w = SPREAD
-            hp[i] = r.range(1 - w, 1 + w)
-            dmg[i] = r.range(1 - w, 1 + w)
+            hp[i] = FIX[i] * r.range(1 - w, 1 + w)
+            dmg[i] = FIX[i] * r.range(1 - w, 1 + w)
             // По окну у П.Е.К.К.А. 354 урона за 2 секунды, но на записях она бьёт слабее ожидаемого: часть замахов уходит в пустоту.
             // По тем же 61 бою она слабее ещё на пятую часть и по урону, и по здоровью.
             if (S12.troops[i].id == "pekka") { dmg[i] = r.range(0.42f, 0.66f) * 0.8f * dmg[i]; hp[i] *= 0.8f }
@@ -115,6 +115,11 @@ class Rules {
     companion object {
         /** Насколько сила войска гуляет от боя к бою: места, предметы и уровни карт, которых бот не знает. */
         const val SPREAD = 0.35f
+        /**
+         * Поправка HP и урона по 212 боям с телефона (0.13.0–0.28.0): с этими числами прогноз точнее всего. До 0.30.0 симулятор недооценивал танков и
+         * переоценивал мушкетёра: когда у соперника с четвёртого раунда было на 2–3 разных танка больше, он обещал 54 % побед, а выиграно 5 боёв из 16.
+         */
+        @JvmField val FIX = FloatArray(S12.troops.size) { when (S12.troops[it].id) { "giant" -> 1.2f; "knight" -> 1.15f; "boss_bandit" -> 1.1f; "musketeer" -> 0.9f; else -> 1f } }
     }
 }
 
@@ -476,7 +481,8 @@ class Battle(seed: Long) {
                     if (p != null) {
                         clock[i] -= DT
                         if (clock[i] <= 0f && cast(i, tgt)) {
-                            clock[i] = p[st[i] - 1] * rules.period
+                            // Блинчик мини-пекки — один за бой.
+                            clock[i] = if (type[i] == MINI) 1e6f else p[st[i] - 1] * rules.period
                             val ss = tr(i, S12.T.SUPERSTAR)
                             if (ss > 0 && rng.int(2) == 0) cast(i, tgt)
                         }

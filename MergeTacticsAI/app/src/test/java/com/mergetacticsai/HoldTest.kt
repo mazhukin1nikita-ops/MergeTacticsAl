@@ -63,4 +63,22 @@ class HoldTest {
         b.carry = u("firecracker")
         assertTrue(b.best(h) shr 3 and 1 == 1)
     }
+
+    /** С третьего раунда танк сборки важнее дешёвой карточки: на записях 0.28.0 бот прокрутил две трети магазинов с Босс-бандиткой. В начале — наоборот. */
+    @Test fun tanksComeBeforeCheapCards() {
+        fun pick(rd: Int, tank: String): String { val h = hand(Mod.NONE, 6, "bomber", tank, "spear_goblin").apply { battle = false; round = rd; left = 25f; cap = 4 }
+            for (x in listOf("archer", "goblins", "witch")) h.add(u(x), 1, true)
+            val m = bot().apply { heavy = 20f; heavyFrom = 3; tankK = 1.25f }.decide(h); assertEquals(Turn.Kind.BUY, m.kind); return S12.troops[h.shop[m.a]].id }
+        assertEquals("boss_bandit", pick(3, "boss_bandit")); assertEquals("mega_knight", pick(4, "mega_knight")); assertEquals("giant", pick(3, "giant"))
+        assertTrue(pick(2, "boss_bandit") != "boss_bandit")
+    }
+
+    /** «Клетка невидимости»: Mini P.E.K.K.A покупаем и не продаём ради прокрутки, иначе на клетку ставить некого. */
+    @Test fun miniPekkaIsKeptForTheTile() {
+        val h = hand(Mod.INVISIBILITY_TILE, 0, "archer", "musketeer", "bomber").apply { battle = false; left = 25f; cap = 3 }
+        for (x in listOf("knight", "giant", "goblins")) h.add(u(x), 1, true); h.add(u("mini_pekka"), 2, false); h.add(u("witch"), 1, false)
+        val b = bot().apply { carry = u("mini_pekka"); carryHold = 3f }
+        repeat(3) { val m = b.decide(h); if (m.kind == Turn.Kind.SELL) { assertTrue(h.id[m.a] != u("mini_pekka")); h.sell(m.a) } }
+        assertTrue((0 until h.n).any { h.id[it] == u("mini_pekka") })
+    }
 }

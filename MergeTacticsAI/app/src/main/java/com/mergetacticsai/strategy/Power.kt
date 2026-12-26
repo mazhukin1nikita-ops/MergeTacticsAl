@@ -9,49 +9,49 @@ import com.mergetacticsai.map.S12
  */
 object Power {
     private const val UNITS = """
-knight 0.404 1.012 1.711 2.517
-archer 0.844 1.739 2.742 4.728
-goblins 0.446 1.182 1.830 2.737
-spear_goblin 0.500 1.079 1.814 2.619
-bomber 1.128 1.969 2.924 4.200
+knight 0.537 1.222 1.961 3.009
+archer 0.847 1.723 2.791 4.772
+goblins 0.465 1.158 1.894 2.802
+spear_goblin 0.509 1.097 1.788 2.656
+bomber 1.076 1.987 2.915 4.200
 barbarian 0.600 1.300 2.200 3.400
-firecracker 0.842 1.654 2.487 4.201
-dart_goblin 0.866 1.804 2.978 4.546
-magic_archer 0.842 1.846 2.943 4.603
-royal_ghost 0.339 1.201 2.541 5.779
-musketeer 1.302 2.305 3.571 6.226
-valkyrie 0.836 1.563 2.602 4.744
-pekka 1.056 2.173 3.798 7.206
-dark_prince 1.030 1.881 2.892 4.250
+firecracker 0.863 1.637 2.519 4.205
+dart_goblin 0.888 1.848 3.019 4.635
+magic_archer 0.868 1.848 3.023 4.608
+royal_ghost 0.320 1.172 2.612 5.763
+musketeer 1.179 2.109 3.312 5.658
+valkyrie 0.873 1.682 2.653 4.844
+pekka 1.055 2.187 3.869 7.242
+dark_prince 1.112 1.959 2.988 4.370
 executioner 0.900 1.800 3.000 4.600
 giant_skeleton 0.900 1.700 2.800 4.400
 goblin_demolisher 0.700 1.400 2.400 3.800
-mini_pekka 0.412 1.208 2.337 3.966
-mega_knight 1.442 3.184 5.985 10.810
-giant 1.282 2.362 3.898 5.773
-witch 0.849 1.712 2.793 4.317
-princess 0.937 2.171 3.639 5.774
-bandit 0.465 1.314 2.689 4.768
-goblin_machine 0.862 1.815 3.176 4.953
+mini_pekka 0.382 1.192 2.361 4.057
+mega_knight 1.496 3.212 5.992 10.820
+giant 1.623 2.932 4.511 6.761
+witch 0.861 1.743 2.926 4.481
+princess 0.954 2.170 3.694 5.884
+bandit 0.470 1.358 2.678 4.906
+goblin_machine 0.863 1.902 3.175 5.058
 royal_giant 1.400 2.700 4.500 7.000
-skeleton_king 0.983 1.995 3.459 5.676
-golden_knight 1.032 2.619 4.728 7.914
-archer_queen 0.767 1.864 3.501 6.210
-boss_bandit 0.838 2.126 3.842 6.435
+skeleton_king 0.993 2.092 3.539 5.884
+golden_knight 1.046 2.702 4.745 8.026
+archer_queen 0.806 1.957 3.523 6.331
+boss_bandit 1.007 2.367 4.333 7.158
 """
     private const val TRAITS = """
-NOBLE 0.773 2.932 4.105
-CLAN 0.647 1.953 2.734
-FOREST 0.692 1.766 2.472
-UNDEAD 0.078 0.484 0.678
-GOBLIN 0.040 0.011 0.015
-ACE 0.500 1.117 1.564
-WARRIOR 0.077 0.265 0.371
-TANK 1.419 4.189 5.865
-RANGER 1.076 2.359 3.303
-ASSASSIN 0.546 1.276 1.786
-SUPERSTAR 0.507 1.055 1.477
-BLASTER 1.227 2.789 3.905
+NOBLE 0.826 3.106 4.349
+CLAN 0.681 2.032 2.844
+FOREST 0.733 1.732 2.425
+UNDEAD 0.077 0.537 0.752
+GOBLIN 0.012 0.015 0.021
+ACE 0.554 1.185 1.659
+WARRIOR 0.099 0.312 0.437
+TANK 1.526 4.296 6.015
+RANGER 1.040 2.419 3.387
+ASSASSIN 0.622 1.409 1.973
+SUPERSTAR 0.504 1.118 1.565
+BLASTER 1.240 2.792 3.909
 """
     private fun table(s: String) = s.trim().lines().associate { l -> l.split(' ').let { p -> p[0] to FloatArray(p.size - 1) { p[it + 1].toFloat() } } }
 

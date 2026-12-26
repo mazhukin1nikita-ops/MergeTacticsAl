@@ -2489,7 +2489,7 @@ class LocalLoop(
         // Сборка, выбранная игроком, важнее расчёта: её войска цениться будут выше.
         var fav = 0L
         if (k.placeSel.isNotEmpty() || k.policy.traits.isNotEmpty()) for ((id, ix) in com.mergetacticsai.map.S12.index) if (CycleStrategy.inBuild(k.troops[id]?.trait, id, build)) fav = fav or (1L shl ix)
-        brain.phased = fav == 0L; brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f; brain.firstFav = .6f; brain.hold = true; brain.edgeKeep = true; brain.edgeFav = 6f; brain.edgeGain = 20f; brain.edgeHold = .5f; brain.edgeBuy = .2f; brain.edgeAt = if (battle) (0 until h.n).firstOrNull { handRef[it] == 104 } ?: -1 else -1; brain.carry = carrier(); brain.lastBuy = .05f; brain.hole = 1
+        brain.phased = fav == 0L; brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f; brain.firstFav = .6f; brain.hold = true; brain.edgeKeep = true; brain.edgeFav = 6f; brain.edgeGain = 20f; brain.edgeHold = .5f; brain.edgeBuy = .2f; brain.edgeAt = if (battle) (0 until h.n).firstOrNull { handRef[it] == 104 } ?: -1 else -1; val axeOwner = carrier(); brain.carry = if (axeOwner >= 0) axeOwner else if (mod == com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE) com.mergetacticsai.map.S12.index[MINI_ID] ?: -1 else -1; brain.carryK = 1f; brain.carryBuy = if (axeOwner >= 0 || roundNo < 2) 1f else 8f; brain.carryHold = if (axeOwner >= 0) 0f else 3f; brain.heavy = 20f; brain.heavyFrom = 3; brain.tankK = 1.25f; brain.lastBuy = .05f; brain.hole = 1
         // Игрок ничего не выбрал — тянемся к сборке топ-игроков, но не в ущерб силе: чужое войско 3★ всё равно важнее своего 1★.
         if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f; brain.endK = 0f; brain.bossK = 1f; brain.bossBuy = 0f; brain.tankBuy = 0f; brain.ironTank = 99 } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K; brain.endK = Brain.PRO_END; brain.bossK = 3f; brain.bossBuy = 10f; brain.tankBuy = 5f; brain.bossFrom = 5; brain.ironTank = 5 }
     }
@@ -2702,6 +2702,7 @@ class LocalLoop(
      * Клетка-пружина и клетка невидимости. Кому на них стоять, решает симулятор против войск соперника; если соперника не видели, на пружину идёт
      * ближний боец с самым большим уроном, а невидимость без расчёта не трогаем: наугад она чаще вредит.
      */
+    private val MINI_ID = "mini_pekka"
     private suspend fun tileMove(k: LoopKnowledge, occ: List<Boolean>, w: Int, h: Int): Boolean {
         val t = badTile() ?: return false; val kind = tileKind()
         if (kind == 0 || pendingRelocate != null || relocFails >= 3 || tileDone >= 3 || (occ[t] && t in fixed)) return false
@@ -2709,8 +2710,13 @@ class LocalLoop(
         val cells = board.keys.filter { occ[it] && it !in fixed && board.getValue(it).troopId in s12.index }; if (cells.isEmpty()) return false
         fun dps(ix: Int) = board.getValue(ix).let { u -> s12.troops[s12.index.getValue(u.troopId)].let { it.dmg[(u.stars - 1).coerceIn(0, it.dmg.size - 1)] / it.hit } }
         val foe = (if (peekRound == roundNo && foeUnits.isNotEmpty()) FoeBook.known(foeUnits.values.toList()) else foeNow())?.takeIf { it.isNotEmpty() }
-        val pick = if (foe != null) fight.stand(FoeBook.team(cells.map { FightUnit(board.getValue(it).troopId, board.getValue(it).stars, it) }), FoeBook.team(foe), t, kind)?.let { cells[it] }
-            else if (kind == 1) cells.filter { range(board.getValue(it).troopId) <= 1 }.maxByOrNull { dps(it) } else null
+        // Невидимость: первым делом Mini P.E.K.K.A — пять секунд его не бьют, и он доживает до блинчика, который даёт союзнику звезду. Так играют на видео с этим
+        // режимом (клетку он занимает каждый раунд), и в симуляторе это +2,5 ±0,9 % побед на клетке спереди и +1,3 ±0,6 % сзади.
+        val mini = if (kind == 2) cells.filter { board.getValue(it).troopId == MINI_ID }.maxByOrNull { board.getValue(it).stars } else null
+        val pick = mini ?: if (foe != null) fight.stand(FoeBook.team(cells.map { FightUnit(board.getValue(it).troopId, board.getValue(it).stars, it) }), FoeBook.team(foe), t, kind, movable = { board.getValue(cells[it]).troopId != STAR_ID })?.let { cells[it] }
+            else if (kind == 1) cells.filter { range(board.getValue(it).troopId) <= 1 }.maxByOrNull { dps(it) }
+            // Соперника не видели: спереди от невидимости выигрывают Мушкетёр и Лучница (+2,9 %), сзади — почти никто.
+            else if (t / HexGrid.COLS <= 1) cells.filter { board.getValue(it).troopId in setOf("musketeer", "archer") }.maxByOrNull { board.getValue(it).stars } else null
         if (pick == null || pick == t) { tileDone = 3; return false }
         tileDone++
         // Клетка появилась под другим бойцом: сначала он отходит, потом встаёт выбранный.
@@ -2719,7 +2725,7 @@ class LocalLoop(
             return relocate(t, to, "освобождаю особую клетку", k, w, h)
         }
         tileDone = 3
-        return relocate(pick, t, if (kind == 1) "на клетку-пружину: прыгнет в тыл врага" else "на клетку невидимости: 5 секунд его не бьют", k, w, h)
+        return relocate(pick, t, if (kind == 1) "на клетку-пружину: прыгнет в тыл врага" else if (pick == mini) "на клетку невидимости: доживёт до блинчика и поднимет союзнику звезду" else "на клетку невидимости: 5 секунд его не бьют", k, w, h)
     }
 
     /** Со скамейки на поле: стрелок — в нижний ряд, боец — вперёд, от краёв к центру. */

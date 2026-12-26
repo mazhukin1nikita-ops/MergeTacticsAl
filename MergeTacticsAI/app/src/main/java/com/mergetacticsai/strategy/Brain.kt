@@ -102,6 +102,8 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         private val TANK = setOf("knight", "mega_knight", "giant", "boss_bandit").map { S12.index.getValue(it) }.toSet()
         private val GOB = S12.troops.indices.filter { S12.troops[it].a == S12.T.GOBLIN || S12.troops[it].b == S12.T.GOBLIN }.fold(0L) { m, i -> m or (1L shl i) }
         private val BOSS = S12.index.getValue("boss_bandit")
+        private val MEGA = S12.index.getValue("mega_knight")
+        private val GIANT = S12.index.getValue("giant")
         private val AVG2 = Hand.POOL.map { Power.unit[it * 4 + 1] }.average().toFloat()
     }
     private val cnt = IntArray(12)
@@ -122,6 +124,15 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     @JvmField var bossBuy = 0f
     @JvmField var tankBuy = 0f
     @JvmField var bossFrom = 3
+    /**
+     * Танки — основа сборки: прибавка к покупке Босс-бандитки, Мегарыцаря, Гиганта и Рыцаря с раунда [heavyFrom] и во сколько раз неохотнее их продаём.
+     * На записях 0.28.0 бот прокрутил 51 магазин из 72 с Босс-бандиткой, 44 из 62 с Гигантом и 21 из 52 с Мегарыцарем: дешёвые карточки до пятого раунда были важнее.
+     * Раньше третьего раунда нельзя: с прибавкой во втором теряются пары (+0,06 места), с первого — ещё хуже (+0,13).
+     */
+    @JvmField var heavy = 0f
+    @JvmField var heavyFrom = 3
+    @JvmField var tankK = 1f
+    private fun heavyBuy(h: Hand, u: Int): Float = if (heavy <= 0f || h.round < heavyFrom || u !in TANK || fav shr u and 1L == 0L) 0f else heavy * (if (u == BOSS || u == MEGA) 1f else if (u == GIANT) .8f else .3f)
     /** До боя больше стольких секунд, а крутить не на что: одиночек отдаём во столько раз охотнее, чем обычно. */
     @JvmField var stirLeft = 14f
     @JvmField var stirK = 4f
@@ -154,6 +165,8 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
     @JvmField var carry = -1
     @JvmField var carryK = 1f
     @JvmField var carryBuy = 1f
+    /** Во сколько силы за каждую вырученную каплю ценим его старшую копию, когда выбираем, кого продать: купить и тут же продать — потеря капли. */
+    @JvmField var carryHold = 0f
     private fun carried(h: Hand, mask: Int): Float { if (carry < 0) return 0f; for (i in 0 until h.n) if (mask shr i and 1 == 1 && h.id[i] == carry) return carryK; return 0f }
 
     fun power(h: Hand, mask: Int): Float {
@@ -212,7 +225,8 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
             if (z < 4) l += (Power.unit[h.id[i] * 4 + z] - Power.unit[h.id[i] * 4 + z - 1]) * p.single / z * odds(h, h.id[i], z)
             // Одиночка на руках — это ещё и шанс, что следующая карточка сольётся: 3 из 24 на каждый магазин.
             if (z == 1 && p.pair > 0f && spins > 0f) l += p.pair * worth * (if (h.bonus < 5) 2f else 1f) * (1f - Math.pow(.875, spins.toDouble()).toFloat()) * (if (odds(h, h.id[i], 1) > .2f) 1f else 0f)
-            loss[i] = (l + spare(h, i, mask)) * (if (h.id[i] == BOSS) bossK else 1f)
+            if (h.id[i] == carry && carryHold > 0f && h.star[i] == top(h, carry)) l += carryHold * Hand.refund(h.id[i], h.star[i])
+            loss[i] = (l + spare(h, i, mask)) * (if (h.id[i] == BOSS) maxOf(bossK, tankK) else if (tankK != 1f && h.id[i] in TANK && fav shr h.id[i] and 1L == 1L) tankK else 1f)
         }
     }
 
@@ -391,7 +405,7 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
                 // Под закрытой карточкой в среднем войско дороже трёх: теряем на ней меньше, чем на любой другой.
                 val s = -cheap * (1f - rich) * (3f - .7f) + p.strong * AVG2; if (s > bs) { bs = s; b = i }
             } else if (h.shop[i] >= 0 && Hand.COST[h.shop[i]] <= h.elixir) {
-                val u = h.shop[i]; val s = -cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + mate(h, u) + seed(h, u) + (if (u == carry && copies(h, u) == 0) carryBuy else 0f) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && big) bossBuy else if (tankBuy > 0f && big && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
+                val u = h.shop[i]; val s = -cheap * (1f - rich) * (Hand.COST[u] - (if (Hand.refund(u, 1) >= Hand.COST[u]) 1 else 0)) + p.strong * Power.unit[u * 4 + 1] + wish(h, u) + mate(h, u) + seed(h, u) + heavyBuy(h, u) + (if (u == carry && copies(h, u) == 0) carryBuy else 0f) + (if (fav shr u and 1L == 1L) p.team * ((h.elixir - Hand.COST[u] - 4f) / 6f).coerceIn(0f, 1f) else 0f) + (if (u == BOSS && big) bossBuy else if (tankBuy > 0f && big && fav shr u and 1L == 1L && u in TANK && copies(h, u) == 0) tankBuy else 0f)
                 if (s > bs) { bs = s; b = i }
             }
             if (b >= 0) return Turn(Turn.Kind.BUY, b)
