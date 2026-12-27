@@ -30,6 +30,8 @@
 #   python3 tools/arena/fights.py                   — то же по таблице tools/arena/fights.csv (212 боёв): недооценены ли танки
 #   tools/arena/run.sh Mini 60                      — Mini P.E.K.K.A и клетка невидимости
 #   SELF=1 tools/arena/run.sh Final30 1500 30501 -9 poor rich all "hold=1,edge=6,eg=20,eh=0.5,eb=0.2,last=0.05,hole=1,axe=2@1@1,hv=20,hf=3,tk=1.25" — 0.29.0 против 0.30.0, соперники — боты 0.29.0; без SELF — обычные
+#   tools/arena/run.sh Duch 3000 -501 "du=1;du=3;du=3,mask=p,vk=1@3;du=3,mask=v" — Герцогиня кинжалов: кому кинжал и какая сборка
+#   tools/arena/run.sh DagF                         — один состав, кинжал у разных войск
 set -e
 S=app/src/main/java/com/mergetacticsai; M=$1; shift
 kotlinc $S/map/HexMap.kt $S/map/Simulator.kt $S/map/MapModel.kt $S/strategy/Power.kt $S/strategy/Mod.kt $S/strategy/Rewards.kt $S/strategy/Hand.kt $S/strategy/Brain.kt $S/strategy/FoeBook.kt $S/strategy/Lookahead.kt \

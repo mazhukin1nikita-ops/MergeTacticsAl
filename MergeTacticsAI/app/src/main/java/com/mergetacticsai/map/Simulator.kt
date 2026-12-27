@@ -114,6 +114,11 @@ class Rules {
     }
     companion object {
         /** Насколько сила войска гуляет от боя к бою: места, предметы и уровни карт, которых бот не знает. */
+        /** Номер кинжала среди предметов войска ([Team.gear]) и на сколько ударов его хватает. */
+        const val DAGGER = 5
+        const val DAGGER_HITS = 8
+        /** Как часто бьёт раскрутившаяся Валькирия, с. По справочнику — 0,5, но с этим числом прогноз 270 записанных боёв чуть хуже (0,465 против 0,458), поэтому оставлен обычный темп. */
+        @JvmField var SPIN = 9f
         const val SPREAD = 0.35f
         /**
          * Поправка HP и урона по 212 боям с телефона (0.13.0–0.28.0): с этими числами прогноз точнее всего. До 0.30.0 симулятор недооценивал танков и
@@ -228,7 +233,7 @@ class Battle(seed: Long) {
             val i = add(t.unit[k], s, t.star[k], if (s == 0) own else 39 - own,
                 tt.hp[z] * rules.hp[t.unit[k]] * (t.mul?.get(k) ?: 1f), tt.dmg[z] * rules.dmg[t.unit[k]] * (t.mul?.get(k) ?: 1f))
             t.emblem?.let { extra[i] = it[k] }
-            t.gear?.let { g -> gear[i] = g[k]; when (g[k]) { 1 -> { shield[i] = maxHp[i] * .1f; ward[i] = 5 }; 2, 4 -> dmg[i] *= 1.1f; 3 -> { dmg[i] *= 1.5f; steal[i] = .2f } } }
+            t.gear?.let { g -> gear[i] = g[k]; when (g[k]) { 1 -> { shield[i] = maxHp[i] * .1f; ward[i] = 5 }; 2, 4 -> dmg[i] *= 1.1f; 3 -> { dmg[i] *= 1.5f; steal[i] = .2f }; Rules.DAGGER -> dmg[i] *= 1.2f } }
             range[i] = tt.range; moveS[i] = tt.moveSec * rules.move
             var speed = 1f + pick(tr(i, S12.T.FOREST), .15f, .30f, .60f) * rules.forest
             val w = tr(i, S12.T.WARRIOR)
@@ -240,6 +245,7 @@ class Battle(seed: Long) {
             val tk = tr(i, S12.T.TANK)
             if (tk > 0) shield[i] += maxHp[i] * pick(tk, .4f, .8f, 1.2f) * rules.tankShield
             if (tr(i, S12.T.BLASTER) > 0) range[i]++
+            if (gear[i] == Rules.DAGGER) range[i]++
             val ace = tr(i, S12.T.ACE)
             if (ace > 0) {
                 val v = pick(ace, .08f, .15f, .30f) * rules.ace
@@ -373,6 +379,16 @@ class Battle(seed: Long) {
         }
     }
 
+    /**
+     * Сколько ждать до следующего удара. Валькирия, раскрутившись, бьёт каждые 0,5 с (mergetactics.gg, сезон 12), а не раз в 1,42 с, как считал симулятор до 0.31.0.
+     * Кинжал герцогини: первые восемь ударов на 180 % чаще, на 20 % сильнее и на клетку дальше — потом до конца боя он пуст.
+     */
+    private fun pause(i: Int): Float {
+        if (gear[i] == Rules.DAGGER && hits[i] == Rules.DAGGER_HITS) { dmg[i] /= 1.2f; range[i]-- }
+        val t = if (type[i] == VALK && hits[i] > 6 - (st[i] - 1)) minOf(hit[i], Rules.SPIN) else hit[i]
+        return if (gear[i] == Rules.DAGGER && hits[i] < Rules.DAGGER_HITS) t / 2.8f else t
+    }
+
     private fun attack(i: Int, tgt: Int) {
         val z = st[i] - 1; val a = rules.ability
         hits[i]++
@@ -490,7 +506,7 @@ class Battle(seed: Long) {
                 }
                 if (tgt < 0 || wait[i] > 0f) continue
                 val d = DIST[pos[i]][pos[tgt]]
-                if (d <= range[i] || snipe >= 0) { attack(i, tgt); wait[i] = hit[i] }
+                if (d <= range[i] || snipe >= 0) { attack(i, tgt); wait[i] = pause(i) }
                 else {
                     var nx = -1; var nd = 99
                     for (c in NEAR[pos[i]]) if (at[c] < 0) {

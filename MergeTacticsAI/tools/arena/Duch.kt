@@ -1,0 +1,6 @@
+import com.mergetacticsai.map.*
+import com.mergetacticsai.strategy.*
+/** Герцогиня против обычных ботов 0.30.0. [a]: каток, зерно, идеи через ; (первая — точка отсчёта); SPIN=0.5 — быстрая раскрутка Валькирии. */
+object Duch { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val q = a[1].toLong(); val w = load("tools/arena/brain_g.txt"); RMIN = 1f; RMAX = 2.2f; HALL += w.toArray(); PF = .4f; RG = 6; COPIES = 4; KINGS = true; RICH = -9; val x0 = nums("poor"); val y0 = nums("rich"); val base = java.io.File("tools/arena/base.txt").readText().trim() + ",hv=20,hf=3,tk=1.25"
+ val hum = HUM(w); val rv = { r: Rng, k: Int -> if (System.getenv("HUM") != null) hum(r, k) else idea(base, x0, y0) }; for (sp in (System.getenv("SPIN") ?: "9,0.5").split(",")) { Rules.SPIN = sp.toFloat(); MODX = null; val t = System.currentTimeMillis(); val L = a[2].split(";"); val b = line(idea(base + "," + L[0], x0, y0), q, n, rv); println("раскрутка $sp: ${L[0]} %.3f 1-х %.1f%%".format(b.first.average(), 100.0 * b.first.count { it == 1 } / n))
+  for (s in L.drop(1)) { val c = line(idea(base + "," + s, x0, y0), q, n, rv); cmp("  " + s + " 1-х %.1f%%".format(100.0 * c.first.count { it == 1 } / n), b.first, c.first, t); println("      кинжал на Валькирии р2-7, %: " + DAGS) } } } }

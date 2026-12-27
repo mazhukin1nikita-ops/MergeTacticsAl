@@ -99,6 +99,8 @@ class Brain(@JvmField val poor: BrainParams, @JvmField val rich: BrainParams) {
         const val PRO_K = 2.2f
         const val PRO_END = 1.5f
         val PRO_MASK = PRO.fold(0L) { m, id -> m or (1L shl S12.index.getValue(id)) }
+        /** Сборка для Герцогини кинжалов: та же плюс Валькирия — на видео топ-игроков кинжал к середине катки всегда у неё. */
+        val DUCHESS_MASK = PRO_MASK or (1L shl S12.index.getValue("valkyrie"))
         private val TANK = setOf("knight", "mega_knight", "giant", "boss_bandit").map { S12.index.getValue(it) }.toSet()
         private val GOB = S12.troops.indices.filter { S12.troops[it].a == S12.T.GOBLIN || S12.troops[it].b == S12.T.GOBLIN }.fold(0L) { m, i -> m or (1L shl i) }
         private val BOSS = S12.index.getValue("boss_bandit")

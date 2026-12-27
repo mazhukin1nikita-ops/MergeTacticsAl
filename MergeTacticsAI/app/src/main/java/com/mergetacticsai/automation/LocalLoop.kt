@@ -121,7 +121,7 @@ class LocalLoop(
     private class PendingSwap(val slot: Int, val cell: Int, val at: Long, val inn: PlacedUnit, val out: PlacedUnit?)
     private class PendingFieldSell(val cell: Int, val at: Long, val name: String, val jid: Long)
 
-    private class PendingBoardMove(val cell: Int, val slot: Int, val at: Long, val unit: PlacedUnit)
+    private class PendingBoardMove(val cell: Int, val slot: Int, val at: Long, val unit: PlacedUnit, /** Уводим хозяина кинжала, чтобы кинжал вернулся в запас. */ val dagger: Boolean = false)
     /** Боец сборки стоит не на своей клетке по карте — переставляем. */
     private class PendingRelocate(val from: Int, val to: Int, val at: Long, val unit: PlacedUnit)
 
@@ -593,8 +593,8 @@ class LocalLoop(
 
     /** Что лежит на месте [i] запаса: по картинке, а незнакомое — по тому, что сами выбрали в награду или что вернулось от проданного войска. */
     private fun stockItem(bmp: Bitmap, i: Int): com.mergetacticsai.strategy.GameItem? {
-        ItemBook.match(ScreenState.itemLook(bmp, i))?.let { return it }
-        val id = gears.firstOrNull { g -> ItemBook.items.any { it.id == g && it.look.isEmpty() } } ?: gears.firstOrNull() ?: worn.entries.lastOrNull { (g, u) -> ItemBook.items.any { it.id == g && it.look.isEmpty() } && u !in equipped.values }?.key
+        ItemBook.match(ScreenState.itemLook(bmp, i), duchess || ItemBook.DAGGER in gears)?.let { return it }
+        val id = gears.firstOrNull { g -> ItemBook.items.any { it.id == g && (it.look.isEmpty() || g == ItemBook.DAGGER) } } ?: gears.firstOrNull() ?: worn.entries.lastOrNull { (g, u) -> ItemBook.items.any { it.id == g && (it.look.isEmpty() || g == ItemBook.DAGGER) } && u !in equipped.values }?.key
         return id?.let { g -> ItemBook.items.firstOrNull { it.id == g } }
     }
 
@@ -617,7 +617,7 @@ class LocalLoop(
      * Предметы и метки свойств лежат над магазином. На войско надевается один. Отдаём перед самым боем, когда состав уже не меняется,
      * тому на поле, кому предмет полезнее ([ItemBook.fit]): защитный — крепкому бойцу впереди, боевой — тому, кто бьёт сильнее.
      */
-    private suspend fun handleItem(k: LoopKnowledge, bmp: Bitmap, build: Build, w: Int, h: Int): Boolean {
+    private suspend fun handleItem(k: LoopKnowledge, bmp: Bitmap, build: Build, w: Int, h: Int, only: String? = null): Boolean {
         val now = System.currentTimeMillis()
         val count = (0..2).takeWhile { ScreenState.itemAt(bmp, it) }.size
         pendingItem?.let { p ->
@@ -635,14 +635,15 @@ class LocalLoop(
         syncBoard(occ)
         // Топор первым: остальные предметы Хлопушке достанутся, только если топора нет.
         val slots = (0 until count).sortedBy { if (isAxe(stockItem(bmp, it)?.id)) 0 else 1 }
-        val slot = slots.firstOrNull { !(isAxe(stockItem(bmp, it)?.id) && saveAxe()) } ?: return false
-        val seen = ItemBook.match(ScreenState.itemLook(bmp, slot))
+        val slot = slots.firstOrNull { val id = stockItem(bmp, it)?.id; !(isAxe(id) && saveAxe()) && (only == null || id == only) } ?: return false
+        val seen = ItemBook.match(ScreenState.itemLook(bmp, slot), duchess || ItemBook.DAGGER in gears)
         // Метку в ячейке узнаём по тому, что сами её выбрали: рисунка всех двенадцати у бота нет. Снаряжение без образца — так же.
         val mark = seen == null && gears.isEmpty() && emblem >= 0 && board.values.none { it.troopId == emblemOn }
         val item = seen ?: if (mark) ItemBook.items.first { it.role == com.mergetacticsai.strategy.ItemRole.TRAIT } else stockItem(bmp, slot)
         val free = board.filter { (ix, _) -> occ[ix] && ix !in fixed && !hasItem(ix) }.entries.toList()
         val to = (if (mark) free.getOrNull(com.mergetacticsai.strategy.Rewards.wearer(emblem, free.map { it.value.troopId }, free.map { it.value.stars }))
-            else free.firstOrNull { isAxe(item?.id) && it.value.troopId == STAR_ID } ?: free.maxByOrNull { (_, u) -> ItemBook.fit(item, u.troopId, u.stars, CycleStrategy.inBuild(fieldTrait(u, k), u.troopId, build)) }) ?: return false
+            else free.firstOrNull { isAxe(item?.id) && it.value.troopId == STAR_ID }
+                ?: (if (duchess && item?.id == ItemBook.DAGGER) free.getOrNull(ItemBook.daggerTo(free.map { it.value.troopId to it.value.stars }, -1) { t -> CycleStrategy.inBuild(null, t, build) }) else null) ?: free.maxByOrNull { (_, u) -> ItemBook.fit(item, u.troopId, u.stars, CycleStrategy.inBuild(fieldTrait(u, k), u.troopId, build)) }) ?: return false
         val c = HexGrid.cells[to.key]
         val x = ScreenState.itemX(slot) * w; val y = ScreenState.ITEM_Y * h
         val ok = act {
@@ -655,6 +656,44 @@ class LocalLoop(
         delay(150)
         return true
     }
+
+    /** В боте выбран правитель «Герцогиня кинжалов»: играем с её кинжалом, как на видео топ-игроков. С другим правителем всё это выключено. */
+    private var duchess = false
+    private var duchessSaid = false
+    private var daggerRound = 0
+    private var daggerTries = 0
+
+    /**
+     * Кинжал Герцогини один на всю катку. Пока он на ком-то надет, другому его не отдать; но стоит увести хозяина на скамейку — и кинжал снова в запасе
+     * (так перевешивают оба игрока на видео). Поэтому: нашёлся боец лучше ([ItemBook.daggerTo]) — уводим старого хозяина, надеваем, а старого бот вернёт на поле сам.
+     */
+    private suspend fun daggerStep(k: LoopKnowledge, bmp: Bitmap, build: Build, occ: List<Boolean>, bench: BooleanArray, w: Int, h: Int): Boolean {
+        if (pendingItem?.gear == ItemBook.DAGGER) return handleItem(k, bmp, build, w, h, ItemBook.DAGGER)
+        if (daggerRound != roundNo) { daggerRound = roundNo; daggerTries = 0 }
+        val stock = (0..2).takeWhile { ScreenState.itemAt(bmp, it) }
+        val inStock = stock.any { ItemBook.match(ScreenState.itemLook(bmp, it), true)?.id == ItemBook.DAGGER }
+        val cells = board.keys.filter { occ[it] && it !in fixed && it !in dummyCells }
+        if (inStock) {
+            worn.remove(ItemBook.DAGGER)
+            // Валькирия уже ждёт кинжал — отдаём сразу. Остальным — перед боем, вместе с другими предметами.
+            return cells.any { valkyrie(it) && !hasItem(it) } && handleItem(k, bmp, build, w, h, ItemBook.DAGGER)
+        }
+        val id = worn[ItemBook.DAGGER] ?: return false
+        val from = cells.firstOrNull { equipped[it] == id && board[it]?.troopId == id } ?: return false
+        val free = cells.filter { it == from || !hasItem(it) }
+        val to = ItemBook.daggerTo(free.map { board.getValue(it).troopId to board.getValue(it).stars }, free.indexOf(from)) { t -> CycleStrategy.inBuild(null, t, build) }
+        val slot = bench.indexOfFirst { !it }
+        if (to < 0 || free[to] == from || slot < 0 || daggerTries >= 2 || pendingBoardMove != null || pendingRelocate != null) return false
+        daggerTries++
+        val c = HexGrid.cells[from]; val u = board.getValue(from)
+        if (!act { GestureController.drag(c.x * w, (c.y - 0.012f) * h, ScreenRegions.benchX[slot] * w, ScreenRegions.BENCH_Y * h, 260) }) return false
+        log("Герцогиня: снимаю кинжал с «${unitName(k, u)}» (увожу на скамейку) — нужнее ему «${unitName(k, board.getValue(free[to]))}» ${board.getValue(free[to]).stars}★")
+        equipped.remove(from); worn.remove(ItemBook.DAGGER)
+        pendingBoardMove = PendingBoardMove(from, slot, System.currentTimeMillis(), u, true)
+        delay(80)
+        return true
+    }
+    private fun valkyrie(ix: Int) = board[ix]?.let { it.troopId == "valkyrie" && it.stars >= ItemBook.VALK_STARS } == true
 
     /** Дальность войск из базы симулятора: стрелков ставим в нижний ряд. */
     private val ranges: Map<String, Int> = com.mergetacticsai.map.S12.troops.associate { it.id to it.range }
@@ -1490,7 +1529,7 @@ class LocalLoop(
     private fun forgetMatch() {
         if (roundNo != 0) { if (place > 0) noteResult(if (place == 1) ownHp else 0); reportMatch() }
         roundNo = 0; roundSeen = 0; foeReady = 0; placedAt.clear(); mergesDone = 0; glowBench = false; abandoned.clear(); elixirCache = null; lastInMatchAt = 0L; metaTeam = null
-        board.clear(); held.fill(null); gift = 0; giftVotes.fill(0); emblem = -1; emblemOn = null; gears.clear(); worn.clear(); muted.clear(); axeRound = 0; axeHere = false; firstBuy = null; comboBad = 0; shopSince = 0L; hpVotes = 0; echoFails = 0; echoAt = 0L; prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
+        board.clear(); held.fill(null); gift = 0; giftVotes.fill(0); emblem = -1; emblemOn = null; gears.clear(); worn.clear(); duchessSaid = false; daggerRound = 0; muted.clear(); axeRound = 0; axeHere = false; firstBuy = null; comboBad = 0; shopSince = 0L; hpVotes = 0; echoFails = 0; echoAt = 0L; prevBench = BooleanArray(5); ownedSigs.clear(); autoBuild = Build(emptySet()); wasDeploy = false; recentBuy = null; guess = null; lastRoundAt = 0L
         equipped.clear(); pendingItem = null; itemFails = 0; itemFrames = 0; benchMem.fill(0)
         fixed.clear(); fixedSlots.clear(); prizeSlots.clear(); dummyBench.clear(); dummyCells.clear(); flying = null; boughtIds = null; mod = com.mergetacticsai.strategy.Mod.NONE; modSeen = mod; modVotes = 0; modLogged = false; fight.mod = mod; tile = null; tileVotes = 0; building = 0; trades = 0; sphereTapAt = 0L; prizeFlying = false; slotSellFails.fill(0); strangeSince.clear(); strangeTries.clear(); movedTo.clear(); against = null
         foes.clear(); names.clear(); foeId = null; foeDone = 0; foeStart = 0L; foeCount = 0; foeQueue.clear(); hold = false; ownHp = 0; foeUnits.clear(); peeking = false; peekRound = 0; peekFails = 0; dummyRound = 0; sphereRuns = 0; spheres = emptyList(); slotWanted = false; votes.clear(); agreed.clear(); foeVotes.clear()
@@ -2126,7 +2165,7 @@ class LocalLoop(
                 held[p.slot] = if (p.unit.troopId == com.mergetacticsai.vision.UnitEyes.DUMMY) null else heldFor(p.unit, knowledge())
                 log("Убрал «${unitName(knowledge(), p.unit)}» с поля на скамейку — место свободно")
             } else if (now - p.at > 1500) {
-                swapFails++; pendingBoardMove = null
+                swapFails++; pendingBoardMove = null; if (p.dagger) { equipped[p.cell] = p.unit.troopId; worn[ItemBook.DAGGER] = p.unit.troopId }
                 log("Не удалось перенести войско с поля на скамейку (попытка $swapFails из 3)")
             } else return
         }
@@ -2486,12 +2525,18 @@ class LocalLoop(
         val filled = on >= FoeBook.cap(roundNo) && placedAt.values.any { t - it < 1200 }
         h.cap = if (battle || full || filled) on else maxOf(on + 1, FoeBook.cap(roundNo))
         h.elixir = elixir; h.round = roundNo.coerceAtLeast(1); h.left = left; h.battle = battle; h.hp = if (ownHp > 0) ownHp else 10; h.merges = mergesDone
+        duchess = position().combat.ruler == ItemBook.DUCHESS
+        // Капля за слияние — у Императрицы духов. Герцогиня её не даёт, и ждать её нельзя: иначе бот рассчитывает на эликсир, которого не будет.
+        h.empress = !duchess
+        if (duchess && !duchessSaid) { duchessSaid = true; log("Правитель — Герцогиня кинжалов: кинжал сначала лучшему стрелку, потом Валькирии от ${ItemBook.VALK_STARS}★; Валькирия входит в сборку") }
         // Сборка, выбранная игроком, важнее расчёта: её войска цениться будут выше.
         var fav = 0L
         if (k.placeSel.isNotEmpty() || k.policy.traits.isNotEmpty()) for ((id, ix) in com.mergetacticsai.map.S12.index) if (CycleStrategy.inBuild(k.troops[id]?.trait, id, build)) fav = fav or (1L shl ix)
         brain.phased = fav == 0L; brain.keepBest = true; brain.iron3 = 1; brain.iron2 = 5; brain.ease = 18f; brain.firstFav = .6f; brain.hold = true; brain.edgeKeep = true; brain.edgeFav = 6f; brain.edgeGain = 20f; brain.edgeHold = .5f; brain.edgeBuy = .2f; brain.edgeAt = if (battle) (0 until h.n).firstOrNull { handRef[it] == 104 } ?: -1 else -1; val axeOwner = carrier(); brain.carry = if (axeOwner >= 0) axeOwner else if (mod == com.mergetacticsai.strategy.Mod.INVISIBILITY_TILE) com.mergetacticsai.map.S12.index[MINI_ID] ?: -1 else -1; brain.carryK = 1f; brain.carryBuy = if (axeOwner >= 0 || roundNo < 2) 1f else 8f; brain.carryHold = if (axeOwner >= 0) 0f else 3f; brain.heavy = 20f; brain.heavyFrom = 3; brain.tankK = 1.25f; brain.lastBuy = .05f; brain.hole = 1
+        // Валькирия от 2★ у Герцогини — хозяйка кинжала: её не продаём ради прокрутки и держим в составе. Топор Хлопушки важнее.
+        if (duchess && axeOwner < 0) { val v = com.mergetacticsai.map.S12.index.getValue("valkyrie"); if ((0 until h.n).any { h.id[it] == v && h.star[it] >= ItemBook.VALK_STARS }) { brain.carry = v; brain.carryK = 1f; brain.carryBuy = 1f; brain.carryHold = 3f } }
         // Игрок ничего не выбрал — тянемся к сборке топ-игроков, но не в ущерб силе: чужое войско 3★ всё равно важнее своего 1★.
-        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f; brain.endK = 0f; brain.bossK = 1f; brain.bossBuy = 0f; brain.tankBuy = 0f; brain.ironTank = 99 } else { brain.fav = Brain.PRO_MASK; brain.favK = Brain.PRO_K; brain.endK = Brain.PRO_END; brain.bossK = 3f; brain.bossBuy = 10f; brain.tankBuy = 5f; brain.bossFrom = 5; brain.ironTank = 5 }
+        if (fav != 0L) { brain.fav = fav; brain.favK = 1.5f; brain.endK = 0f; brain.bossK = 1f; brain.bossBuy = 0f; brain.tankBuy = 0f; brain.ironTank = 99 } else { brain.fav = if (duchess) Brain.DUCHESS_MASK else Brain.PRO_MASK; brain.favK = Brain.PRO_K; brain.endK = Brain.PRO_END; brain.bossK = 3f; brain.bossBuy = 10f; brain.tankBuy = 5f; brain.bossFrom = 5; brain.ironTank = 5 }
     }
 
     private fun handText() = (0 until hand.n).joinToString(", ") { i -> val r = handRef[i]
@@ -2572,6 +2617,8 @@ class LocalLoop(
         if ((roundNo != peekRound || late) && peekFails < 3 && foeId != null && (late || idle || (met && roundNo > 1 && left > brain.p.tail + 1f && left < brain.p.tail + 3f))) {
             if (peek(bmp, k, if (idle && !late) ((left - brain.p.tail - 1f) * 1000).toLong().coerceIn(1500L, 3800L) else 0L)) { against = null; aimed = null; return }
         }
+        // Кинжал меняет хозяина в паузе или в конце прокрутки: полторы секунды в разгар слияний дороже.
+        if (duchess && !early && left > 2.2f && (move.kind == Turn.Kind.WAIT || left < brain.p.tail + 4f || pendingItem != null) && daggerStep(k, bmp, build, occ, bench, w, h)) return
         when (move.kind) {
             Turn.Kind.PUT -> { if (handRef[move.a] >= 100 && (placeGate.canTry() || badCells.size < 3) && putUnit(handRef[move.a] - 100, hand.id[move.a], hand.star[move.a], occ, w, h)) return }
             // Кого в этом раунде уже вывели обменом, обратно не убираем: иначе бот гоняет двоих туда-сюда, а время идёт.

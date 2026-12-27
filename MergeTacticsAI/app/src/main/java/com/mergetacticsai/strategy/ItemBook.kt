@@ -26,14 +26,32 @@ object ItemBook {
         GameItem("l_shield", "Легендарный щит", ItemRole.TANK, "усиленный щит"),
         GameItem("l_lance", "Легендарное копьё", ItemRole.TANK, "усиленное копьё"),
         GameItem("l_axe", "Легендарный топор", ItemRole.HITTER, "усиленный топор"),
-        GameItem("dagger", "Кинжал герцогини", ItemRole.HITTER, "урон"),
+        GameItem("dagger", "Кинжал герцогини", ItemRole.HITTER, "первые 8 ударов: +20 % урона, +180 % скорости, +1 к дальности", "40485564778da8c6e57c92b0433d724a3d7e4a3d7f493d7e42464f404b5586a1b8a9cbef616f914940804c3e864c3e873b375940454b3e4c568caac5aacbed585e8d5341a5543ea9563fbc3d395a3f444c3f4e5b93b3d36b809f5a43ba5c40d26243f05842cd3d3e584047505d595c724e586143d76243ef6350f76451f7574dc2343754725d6e9b55347d4a535e45b7636bf9636bf8636bf86670f0626be7896e7397502d865a60648cf1638cf2638bf2628bf2628bf25f7abd674d42666a8b"),
     )
 
     /** Кому боевые предметы нужнее: по видео игроков 3000+ (Хлопушка, Принцесса, Мушкетёр). */
     private val CARRY = mapOf("firecracker" to 3f, "princess" to 2.4f, "musketeer" to 2.2f, "archer" to 1.6f)
 
-    /** Узнаёт предмет по 64 цветам или возвращает null. */
-    fun match(rgb: IntArray): GameItem? = items.filter { it.look.isNotEmpty() }
+    const val DAGGER = "dagger"
+    const val DUCHESS = "dagger_duchess"
+    /** С какой звезды кинжал уходит Валькирии: на видео топ-игроков она берёт его двух- или трёхзвёздной, в раундах 3–5. */
+    const val VALK_STARS = 2
+
+    /**
+     * Кому носить кинжал Герцогини: Валькирии от 2★, а пока её нет — лучшему бойцу (обычно Хлопушке). [units] — войско и звёзды; [now] — номер нынешнего
+     * хозяина или -1. Между стрелками перевешиваем, только если новый заметно лучше. Возвращает номер в списке или -1.
+     */
+    fun daggerTo(units: List<Pair<String, Int>>, now: Int, inBuild: (String) -> Boolean = { false }): Int {
+        fun valk(i: Int) = units[i].first == "valkyrie" && units[i].second >= VALK_STARS
+        units.indices.filter { valk(it) }.maxByOrNull { units[it].second * 10 + (if (it == now) 1 else 0) }?.let { return it }
+        val item = items.first { it.id == DAGGER }
+        fun fit(i: Int) = fit(item, units[i].first, units[i].second, inBuild(units[i].first))
+        val best = units.indices.maxByOrNull { fit(it) } ?: return -1
+        return if (now in units.indices && fit(best) < fit(now) * 1.25f) now else best
+    }
+
+    /** Узнаёт предмет по 64 цветам или возвращает null. Кинжал ищем, только когда он может быть у нас ([dagger]). */
+    fun match(rgb: IntArray, dagger: Boolean = false): GameItem? = items.filter { it.look.isNotEmpty() && (dagger || it.id != DAGGER) }
         .map { it to distance(rgb, it.look) }.minByOrNull { it.second }?.takeIf { it.second < 34 }?.first
 
     private fun distance(rgb: IntArray, look: String): Int {

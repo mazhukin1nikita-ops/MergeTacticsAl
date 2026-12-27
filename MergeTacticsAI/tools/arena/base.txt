@@ -1,0 +1,1 @@
+hold=1,edge=6,eg=20,eh=0.5,eb=0.2,last=0.05,hole=1,axe=2@1@1
