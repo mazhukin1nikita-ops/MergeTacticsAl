@@ -9,11 +9,11 @@ class MapTest {
     private fun cell(r: Int, c: Int) = HexCell(r, c)
     private fun u(id: String, stars: Int = 1) = PlacedUnit(id, stars)
 
-    // ---- сетка
+    // ---- сетка 8×5: пять колонок с версии 0.13.0, по записи настоящей игры
     @Test fun boardSize() {
-        assertEquals(48, HexMap.all.size)
-        assertEquals(24, HexMap.ownCells.size)
-        assertEquals(24, HexMap.enemyCells.size)
+        assertEquals(40, HexMap.all.size)
+        assertEquals(20, HexMap.ownCells.size)
+        assertEquals(20, HexMap.enemyCells.size)
     }
 
     @Test fun matchesBotGridOnOwnRows() {
@@ -39,7 +39,7 @@ class MapTest {
     @Test fun distances() {
         assertEquals(0, HexMap.distance(cell(4, 2), cell(4, 2)))
         assertEquals(1, HexMap.distance(cell(4, 0), cell(3, 0)))
-        assertEquals(5, HexMap.distance(cell(0, 0), cell(0, 5)))
+        assertEquals(4, HexMap.distance(cell(0, 0), cell(0, 4)))
         assertEquals(7, HexMap.distance(cell(0, 0), cell(7, 0)))
     }
 
@@ -59,7 +59,7 @@ class MapTest {
         assertNull(HexMap.nearest(0f, 0f))
     }
 
-    @Test fun labelsAreUnique() = assertEquals(48, HexMap.all.map { HexMap.label(it) }.toSet().size)
+    @Test fun labelsAreUnique() = assertEquals(40, HexMap.all.map { HexMap.label(it) }.toSet().size)
 
     @Test fun screenshotRatio() {
         assertTrue(HexMap.ratioOk(1080, 2400))
@@ -72,14 +72,15 @@ class MapTest {
     @Test fun dangerCountsOnlyKnownRadiiOnOwnSide() {
         val layout = mapOf(cell(3, 2) to u("x"), cell(2, 2) to u("noRadius"))
         val d = Threat.danger(layout, mapOf("x" to 1))
-        assertEquals(mapOf(cell(4, 2) to 1, cell(4, 3) to 1), d)
+        assertEquals(mapOf(cell(4, 1) to 1, cell(4, 2) to 1), d)
     }
 
     @Test fun dangerStacks() {
         val layout = mapOf(cell(3, 2) to u("x"), cell(3, 3) to u("y"))
         val d = Threat.danger(layout, mapOf("x" to 1, "y" to 1))
-        assertEquals(2, d[cell(4, 3)])
-        assertEquals(1, d[cell(4, 2)])
+        assertEquals(2, d[cell(4, 2)])
+        assertEquals(1, d[cell(4, 1)])
+        assertEquals(1, d[cell(4, 3)])
     }
 
     @Test fun targetsAreOnlyOpponentUnitsInRange() {
@@ -92,9 +93,9 @@ class MapTest {
 
     // ---- рекомендация
     @Test fun meleeGoesFrontRangedGoesBack() {
-        val layout = mapOf(cell(4, 0) to u("archer"), cell(7, 5) to u("knight"))
+        val layout = mapOf(cell(4, 0) to u("archer"), cell(7, 4) to u("knight"))
         val r = Recommender.recommend(layout, mapOf("archer" to 3, "knight" to 1))
-        assertEquals("knight", r.layout[cell(4, 3)]?.troopId)
+        assertEquals("knight", r.layout[cell(4, 2)]?.troopId)
         assertEquals("archer", r.layout[cell(7, 2)]?.troopId)
         assertEquals(2, r.moves.size)
         assertEquals(2, r.layout.size)
@@ -109,7 +110,7 @@ class MapTest {
     }
 
     @Test fun alreadyGoodPlacementHasNoMoves() {
-        val r = Recommender.recommend(mapOf(cell(4, 3) to u("knight")), mapOf("knight" to 1))
+        val r = Recommender.recommend(mapOf(cell(4, 2) to u("knight")), mapOf("knight" to 1))
         assertTrue(r.moves.isEmpty())
     }
 

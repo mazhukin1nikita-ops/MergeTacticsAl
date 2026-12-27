@@ -5,7 +5,6 @@ import com.mergetacticsai.vision.BarScanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import javax.imageio.ImageIO
 
 /**
  * Проверка поиска полосок здоровья на РЕАЛЬНЫХ кадрах: вырезки полосы поля (эталон y 1200..1740) из записи
@@ -14,10 +13,12 @@ import javax.imageio.ImageIO
  */
 class BarScannerFramesTest {
     private fun cells(resource: String, fullH: Int, bandTop: Int): Set<HexCell> {
-        val img = ImageIO.read(javaClass.getResourceAsStream("/frames/$resource"))
-        val w = img.width; val h = img.height
+        // javax.imageio в Android нет, поэтому сборка не видит этот класс; сам тест идёт на обычной Java, там он есть
+        val img = Class.forName("javax.imageio.ImageIO").getMethod("read", java.io.InputStream::class.java).invoke(null, javaClass.getResourceAsStream("/frames/$resource"))!!
+        val t = Class.forName("java.awt.image.BufferedImage"); val i = Int::class.javaPrimitiveType
+        val w = t.getMethod("getWidth").invoke(img) as Int; val h = t.getMethod("getHeight").invoke(img) as Int
         val px = IntArray(w * h)
-        for (y in 0 until h) for (x in 0 until w) px[y * w + x] = img.getRGB(x, y)
+        t.getMethod("getRGB", i, i, i, i, IntArray::class.java, i, i).invoke(img, 0, 0, w, h, px, 0, w)
         return BarScanner.scanBand(px, w, h, bandTop, fullH).map { it.cell }.toSet()
     }
 
