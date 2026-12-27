@@ -1,0 +1,10 @@
+import com.mergetacticsai.duel.*
+import java.util.stream.IntStream
+/** Подбор чисел: в каждой паре боёв все числа сдвинуты случайно, у соперника — в обратную сторону. args: раундов, пар в раунде, сеть, r */
+object Tune { @JvmStatic fun main(a: Array<String>) { val nt = java.io.File(a[2]).readText(); val rep = a[3].toInt(); val k = 11; val th = DoubleArray(k); val x0 = floatArrayOf(14f, .85f, 7f, 16f, .6f, .9f, .35f, 1.2f, .35f, .25f, 4f); a.getOrNull(4)?.split(",")?.forEachIndexed { i, v -> x0[i] = v.toFloat() }
+ fun at(t: DoubleArray): Pair<FloatArray, Float> { val w = FloatArray(10) { (x0[it] * Math.exp(t[it])).toFloat() }; w[9] = w[9].coerceAtMost(1f); w[8] = w[8].coerceAtMost(1f); return w to (x0[10] * Math.exp(t[10])).toFloat() }
+ val st = doubleArrayOf(.25, .25, .4, .4, .25, .2, .5, .3, .4, .4, .12); val t0 = System.currentTimeMillis()
+ for (rd in 0 until a[0].toInt()) { val n = a[1].toInt(); val R = IntStream.range(0, n).parallel().mapToObj { i -> val r = java.util.Random(rd * 100003L + i); val s = DoubleArray(k) { if (r.nextBoolean()) st[it] else -st[it] }; val p = at(DoubleArray(k) { th[it] + s[it] }); val m = at(DoubleArray(k) { th[it] - s[it] }); val A = Bot(p.first, Ai.Level(p.second, rep, 4, 0f, .6f), nt); val B = Bot(m.first, Ai.Level(m.second, rep, 4, 0f, .6f), nt); val x = Gen.deck(r); val y = Gen.deck(r); val z = r.nextLong(); s to (match(A, B, x, y, z) - match(B, A, x, y, z)).toDouble() / 2 }.toList()
+  val g = DoubleArray(k) { j -> R.sumOf { it.second * Math.signum(it.first[j]) } / n }; val se = Math.sqrt(R.sumOf { it.second * it.second }) / n
+  for (j in 0 until k) { val z = g[j] / se; th[j] += st[j] * (z / 2.5).coerceIn(-1.2, 1.2) }
+  val w = at(th); println("раунд $rd, ${(System.currentTimeMillis() - t0) / 1000} с: сдвиги " + g.joinToString(" ") { "%+.1f".format(100 * it) } + " (±%.1f) → ".format(196 * se) + w.first.joinToString(",") { "%.3f".format(java.util.Locale.US, it) } + ",%.2f".format(java.util.Locale.US, w.second)); System.out.flush() } } }

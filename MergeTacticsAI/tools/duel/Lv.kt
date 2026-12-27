@@ -1,0 +1,8 @@
+import com.mergetacticsai.duel.*
+import java.util.stream.IntStream
+/** Лестница уровней: каждый следующий против предыдущего, с задержкой реакции, как в приложении. args: боёв, сеть */
+object Lv { fun game(a: Rival, b: Rival, x: IntArray, y: IntArray, seed: Long, nt: String): Float { val d = Duel(BOOK); d.start(x, y, seed); d.shuffle(0); d.shuffle(1); val L = arrayOf(a, b); val ai = Array(2) { Ai(BOOK, seed = seed * 3 + it + 1, net = Net(nt)) }; val m = Array(2) { Memory(BOOK) }; val nx = floatArrayOf(1.5f, 1.5f); val q = ArrayDeque<Duel>()
+  while (!d.over) { d.step(); q.addLast(Duel(BOOK).copyFrom(d)); while (q.size > 20) q.removeFirst()
+   for (s in 0..1) if (d.time >= nx[s]) { val r = L[s]; nx[s] = d.time + r.lv.every * (.7f + .6f * ai[s].rnd()); val v = Duel(BOOK).copyFrom(d); q.getOrNull(q.size - 1 - (r.lag * 10).toInt())?.let { o -> val ids = (0 until o.n).map { o.uid[it] }.toSet(); v.hide(1 - s) { it !in ids } }; ai[s].decide(v, s, r.lv, m[1 - s].hand())?.let { val c = d.deck[s][it.slot]; if (d.play(s, it.slot, it.x, it.y)) m[s].played(c) } } }
+  return if (d.winner == 0) 1f else if (d.winner == 1) 0f else .5f }
+ @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val nt = java.io.File(a[1]).readText(); val t0 = System.currentTimeMillis(); for (k in 1 until Host.RIVALS.size) { val hi = Host.RIVALS[k]; val lo = Host.RIVALS[k - 1]; val r = IntStream.range(0, n / 2).parallel().mapToObj { i -> val q = java.util.Random(i * 77L + k); val x = Gen.deck(q); val y = Gen.deck(q); val s = q.nextLong(); (game(hi, lo, x, y, s, nt) + 1f - game(lo, hi, x, y, s, nt)) / 2f }.toList().toFloatArray(); say("${hi.title} против ${lo.title}", r, t0) } } }

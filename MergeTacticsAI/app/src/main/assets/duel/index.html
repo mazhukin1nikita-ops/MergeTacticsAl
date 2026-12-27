@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Тренировка 1 на 1</title>
+<style>
+:root{--bg:#fef7ff;--card:#f3edf7;--card2:#e9ddff;--ink:#1d1b20;--mute:#5b5563;--line:#d5ccde;--main:#6d3bd6;--on:#fff;--good:#1f7a45;--mid:#9a6200;--bad:#b3261e;--me:#2f6fde;--foe:#d2402f;--el:#c13bc9;color-scheme:light}
+.dark{--bg:#141218;--card:#211f26;--card2:#3b2d63;--ink:#e6e0e9;--mute:#b8b0c0;--line:#45414d;--main:#cfbcff;--on:#381e72;--good:#7fd6a0;--mid:#f0bd62;--bad:#ffb4ab;--me:#7fb0ff;--foe:#ff8d7d;--el:#ee8df4;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Roboto,system-ui,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0}
+.scr{display:none;height:100%;flex-direction:column}.scr.on{display:flex}
+.pad{flex:1;overflow-y:auto;padding:12px 16px 28px}
+.top{display:flex;align-items:center;gap:6px;padding:8px 8px 4px;min-height:52px}
+.top h1{font-size:20px;font-weight:500;margin:0;flex:1}
+.ico{min-width:44px;height:44px;border-radius:22px;font-size:20px;display:inline-grid;place-items:center}
+.ico:active{background:var(--card2)}
+h2{font-size:17px;font-weight:500;margin:22px 0 8px}h2:first-child{margin-top:4px}
+.box{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}
+.box h2{margin-top:0}
+p{margin:0 0 8px}.mute{color:var(--mute);font-size:14px}
+.btn{display:block;width:100%;min-height:50px;border-radius:25px;background:var(--main);color:var(--on);font-weight:500;padding:0 18px;margin-top:10px}
+.btn.alt{background:none;color:var(--main);border:1px solid var(--line)}
+.btn:active{opacity:.8}.btn:disabled{opacity:.4}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.deck{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:8px 0}
+.mini{aspect-ratio:.8;border-radius:8px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:20px;position:relative}
+.mini i,.tile i,.hand i{position:absolute;left:-1px;top:-1px;min-width:18px;height:18px;border-radius:9px;background:var(--el);color:#fff;font:700 12px/18px Roboto,sans-serif;text-align:center}
+.dark .mini i,.dark .tile i,.dark .hand i{color:#2b0030}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);font-size:15px}
+.seg button.on{background:var(--main);color:var(--on);border-color:var(--main)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{overflow-wrap:anywhere;hyphens:auto;position:relative;border-radius:12px;background:var(--card);border:2px solid transparent;padding:8px 2px 6px;text-align:center;font-size:12px;line-height:1.15;min-height:88px}
+.tile b{display:block;font-size:28px;line-height:36px;font-weight:400}.tile.on{border-color:var(--main);background:var(--card2)}
+#game{background:var(--bg)}
+.hud{display:flex;align-items:center;gap:4px;padding:4px 8px;height:44px;font-size:14px}
+.hud .t{font:500 18px/1 Roboto,sans-serif;font-variant-numeric:tabular-nums;min-width:52px;text-align:center}
+.hud .n{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arena{flex:1;min-height:0;overflow:hidden;position:relative;display:grid;place-items:center}
+canvas{position:absolute;inset:0;margin:auto;display:block;border-radius:10px;touch-action:none}
+.say{position:absolute;left:12px;right:12px;top:8px;display:flex;justify-content:center;pointer-events:none}
+.say span{background:var(--ink);color:var(--bg);border-radius:14px;padding:7px 14px;font-size:14px;max-width:100%;opacity:0;transition:opacity .15s}
+.say.on span{opacity:.94}
+.dock{padding:6px 10px 10px}
+.hand{min-height:76px;display:grid;grid-template-columns:44px repeat(4,minmax(0,1fr));gap:6px;align-items:end}
+.hand button,.hand .nx{position:relative;border-radius:12px;background:var(--card);border:2px solid var(--line);height:76px;font-size:11px;line-height:1.1;text-align:center;padding:4px 1px 2px;touch-action:none;overflow:hidden}
+.hand b{display:block;font-size:30px;line-height:38px;font-weight:400}
+.hand .nx{height:52px}.hand .nx b{font-size:20px;line-height:24px}.hand .nx{color:var(--mute);font-size:10px}
+.hand .sel{border-color:var(--main);background:var(--card2);transform:translateY(-5px)}
+.hand .off{opacity:.45}
+.elx{height:22px;border-radius:11px;background:var(--card);margin-top:8px;position:relative;overflow:hidden;border:1px solid var(--line)}
+.elx div{height:100%;background:var(--el);width:100%;transform-origin:left}
+.elx span{position:absolute;left:0;top:0;bottom:0;width:10%;text-align:center;font:700 14px/20px Roboto,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+.elx hr{position:absolute;top:0;bottom:0;width:1px;border:0;margin:0;background:var(--bg);opacity:.6}
+.sheet{position:absolute;inset:0;background:rgba(20,12,30,.55);display:none;align-items:flex-end;z-index:5}.sheet.on{display:flex}
+.sheet>div{background:var(--bg);width:100%;border-radius:24px 24px 0 0;padding:18px 16px 20px;max-height:88%;overflow:auto}
+.big{font-size:26px;font-weight:500;margin:0 0 6px}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.nums div{background:var(--card);border-radius:14px;padding:10px 6px;text-align:center;font-size:13px;color:var(--mute)}
+.nums b{display:block;font-size:22px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+.err{width:100%;text-align:left;background:var(--card);border-radius:16px;padding:12px 14px;margin-bottom:8px;display:block}
+.err .h{display:flex;justify-content:space-between;gap:8px;font-weight:500}.err .h em{font-style:normal;color:var(--bad);white-space:nowrap}
+.err div{font-size:15px}.err .mute{margin-top:2px}
+.pick{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:12px}
+.pick button{height:52px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:20px;font-weight:500}
+.bar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden}.bar div{height:100%;background:var(--main)}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:7px 0;border-top:1px solid var(--line)}tr:first-child td{border-top:0}td+td{text-align:right;font-variant-numeric:tabular-nums}
+</style></head><body>
+
+<section class="scr on" id="home">
+ <div class="top"><button class="ico" onclick="exit()" aria-label="Назад">←</button><h1>Тренировка 1 на 1</h1></div>
+ <div class="pad">
+  <div class="box"><h2>Твоя колода</h2><div class="deck" id="hdeck"></div><div class="mute" id="havg"></div>
+   <button class="btn alt" onclick="go('decks')">Изменить колоду</button></div>
+  <div class="box"><h2>Бой с ИИ</h2><div class="seg" id="riv"></div><p class="mute" id="rnote" style="margin:8px 0 0"></p>
+   <button class="btn" onclick="startGame()">В бой</button></div>
+  <div class="box"><h2>Задачи на защиту</h2><p class="mute">Соперник пошёл в атаку. Время стоит, пока не поставишь первую карту.</p>
+   <button class="btn alt" onclick="startDrill()">Решать</button></div>
+  <div class="box"><h2>Счёт эликсира</h2><p class="mute">Смотри бой и считай эликсир соперника. В конце назови число.</p>
+   <div class="row"><button class="btn alt" onclick="startCount(1)">Коротко</button><button class="btn alt" onclick="startCount(3)">Долго</button></div></div>
+  <div class="box"><h2>Прогресс</h2><div id="prog"></div></div>
+  <p class="mute">Бои идут на симуляторе внутри приложения: цифры карт 11-го уровня настоящие, движение упрощено. Чемпионов, героев и эволюций пока нет. Цифры карт — из проекта RoyaleFish (Apache-2.0).</p>
+ </div></section>
+
+<section class="scr" id="decks">
+ <div class="top"><button class="ico" onclick="back()" aria-label="Назад">←</button><h1>Колода <span class="mute" id="dn"></span></h1><button class="ico" style="padding:0 14px;color:var(--main);font-size:16px" id="dok" onclick="saveDeck()">Готово</button></div>
+ <div style="padding:0 16px"><div class="deck" id="ddeck"></div></div>
+ <div class="pad"><h2>Готовые</h2><div class="seg" id="presets"></div><h2>Все карты</h2><div class="seg" id="costs" style="margin-bottom:10px"></div><div class="grid" id="all"></div></div></section>
+
+<section class="scr" id="game">
+ <div class="hud"><button class="ico" onclick="menu()" aria-label="Меню">☰</button><span class="n" id="gname"></span><span class="t" id="gtime"></span><span id="gcr" style="min-width:62px;text-align:center"></span><button class="ico" id="bh" onclick="cmd('hint')" aria-label="Подсказка">💡</button><button class="ico" id="bp" onclick="pauseTap()" aria-label="Пауза">⏸</button></div>
+ <div class="arena" id="ar"><canvas id="cv"></canvas><div class="say" id="say"><span></span></div></div>
+ <div class="dock" id="dock"><div class="hand" id="hand"></div><div class="elx" id="elx"><div></div><span></span></div></div>
+ <div class="sheet" id="sheet"><div id="sbody"></div></div></section>
+
+<section class="scr" id="rev">
+ <div class="top"><button class="ico" onclick="back()" aria-label="Назад">←</button><h1>Разбор боя</h1></div>
+ <div class="pad" id="rbody"></div></section>
+
+<section class="scr" id="clip">
+ <div class="top"><button class="ico" onclick="back()" aria-label="Назад">←</button><h1 id="ct">Повтор</h1></div>
+ <div style="padding:0 16px 6px"><div class="seg" id="cseg"></div><p id="ctext" style="margin:8px 0 0"></p></div>
+ <div class="arena" id="ar2"><canvas id="cv2"></canvas></div>
+ <div style="padding:8px 16px 14px"><div class="row"><button class="btn alt" onclick="replay()">Ещё раз</button><button class="btn" id="ctrain" onclick="cmd('drill|'+dk()+'|'+C[trainOn].key)"></button></div></div></section>
+
+<script>
+'use strict';
+const $=i=>document.getElementById(i),app=window.Android;
+if((app&&app.dark&&app.dark())||(!app&&matchMedia('(prefers-color-scheme:dark)').matches&&!/light/.test(location.search))||/dark/.test(location.search))document.documentElement.classList.add('dark');
+const cmd=s=>app?app.send(s):fetch('/cmd',{method:'POST',body:s});
+const exit=()=>app?app.exit():0;
+let C=[],U=[],R=[],D=[],deck=[],rival='mid',edit=[],P=null,scr='home',filt=0;
+let cur=null,prev=null,curAt=0,mode='',sel=-1,ghost=null,paused=false,fx=[],hint=null,ended=false,lastErr=null,spd=1;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function go(n){for(const e of document.querySelectorAll('.scr'))e.classList.toggle('on',e.id===n);scr=n;if(n==='decks'){edit=[...deck];paintDecks()}size()}
+function back(){ if(scr==='home'){exit();return}
+ if(scr==='clip'){stopClip();go(clipFrom);return}
+ if(scr==='game'){ if($('sheet').classList.contains('on')&&!ended){closeSheet();return} if(ended||mode!=='game'){cmd('quit');go('home')}else menu();return}
+ go('home')}
+window.back=back;
+const byKey=k=>C.findIndex(c=>c.key===k);
+const mini=(id)=>`<div class="mini"><i>${C[id].cost}</i>${C[id].icon}</div>`;
+const avg=l=>(l.reduce((a,i)=>a+C[i].cost,0)/l.length).toFixed(1).replace('.',',');
+
+// ─── Главная ───
+function paintHome(){ $('hdeck').innerHTML=deck.map(mini).join('');$('havg').textContent='Средняя цена '+avg(deck)+': '+deck.map(i=>C[i].name).join(', ');
+ $('riv').innerHTML=R.map(r=>`<button class="${r.key===rival?'on':''}" onclick="rival='${r.key}';paintHome()">${r.title}</button>`).join('');$('rnote').textContent=R.find(r=>r.key===rival).note;
+ if(P)paintProg()}
+function paintProg(){ const a=P.acc,g=P.rivals.filter(r=>r[1]>0);let h='';
+ if(!a.length&&!g.length&&!P.drill[0]&&!P.count[0]){$('prog').innerHTML='<p class="mute" style="margin:0">Пока пусто. Сыграй бой или реши задачу.</p>';return}
+ if(a.length){const f=a.slice(0,5),l=a.slice(-5),m=x=>Math.round(x.reduce((p,q)=>p+q,0)/x.length);h+=`<p>Точность ходов: <b>${m(l)}</b> из 100${a.length>=8?` (в начале ${m(f)})`:''}${a.length>=3?'. Для сравнения: бот «Новичок» набирает около 44, боты посильнее — от 63 до 77':''}</p>`+spark(a)}
+ h+='<table>'+g.map(r=>`<tr><td>${r[0]}</td><td>побед ${r[2]} из ${r[1]}</td></tr>`).join('');
+ if(P.drill[0])h+=`<tr><td>Защита</td><td>на отлично ${P.drill[2]} из ${P.drill[0]}</td></tr>`;
+ if(P.count[0])h+=`<tr><td>Счёт эликсира</td><td>точно или ±1: ${P.count[1]} из ${P.count[0]}</td></tr>`;
+ h+='</table>';if(P.faults.length)h+='<h2 style="margin-top:14px">Где теряешь больше всего</h2><table>'+P.faults.slice(0,4).map(f=>`<tr><td>${f[0]}</td><td>${f[2]} 💧 за ${f[1]} ${pl(f[1],'ошибку','ошибки','ошибок')}</td></tr>`).join('')+'</table>';
+ $('prog').innerHTML=h}
+const pl=(n,a,b,c)=>{const d=n%10,e=n%100;return d===1&&e!==11?a:d>=2&&d<=4&&(e<12||e>14)?b:c};
+function spark(a){if(a.length<3)return'';const w=300,h=48,x=i=>4+i*(w-8)/(a.length-1),y=v=>h-4-v*(h-8)/100;return`<svg viewBox="0 0 ${w} ${h}" width="100%" style="display:block;margin:4px 0 8px" aria-hidden="true"><polyline fill="none" stroke="var(--main)" stroke-width="2.5" stroke-linejoin="round" points="${a.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ')}"/><circle cx="${x(a.length-1)}" cy="${y(a[a.length-1])}" r="4" fill="var(--main)"/></svg>`}
+
+// ─── Колода ───
+function paintDecks(){ $('ddeck').innerHTML=Array.from({length:8},(_,i)=>edit[i]===undefined?'<div class="mini"></div>':`<button class="mini" onclick="tog(${edit[i]})" aria-label="Убрать ${esc(C[edit[i]].name)}"><i>${C[edit[i]].cost}</i>${C[edit[i]].icon}</button>`).join('');
+ $('dn').textContent=edit.length+'/8';$('dok').style.opacity=edit.length===8?1:.35;
+ $('presets').innerHTML=D.map((d,i)=>`<button onclick="preset(${i})">${d.name}</button>`).join('');
+ $('costs').innerHTML=['Все',1,2,3,4,5,'6+'].map((c,i)=>`<button class="${filt===i?'on':''}" onclick="filt=${i};paintDecks()">${c}</button>`).join('');
+ $('all').innerHTML=C.map((c,i)=>i).filter(i=>!filt||(filt===6?C[i].cost>=6:C[i].cost===filt)).sort((a,b)=>C[a].cost-C[b].cost||C[a].name.localeCompare(C[b].name)).map(i=>`<button class="tile ${edit.includes(i)?'on':''}" onclick="tog(${i})"><i>${C[i].cost}</i><b>${C[i].icon}</b>${C[i].name}</button>`).join('')}
+function tog(i){const k=edit.indexOf(i);if(k>=0)edit.splice(k,1);else if(edit.length<8)edit.push(i);paintDecks()}
+function preset(i){edit=D[i].cards.split(' ').map(byKey);paintDecks()}
+function saveDeck(){if(edit.length!==8)return;deck=[...edit];cmd('deck|'+dk());paintHome();go('home')}
+const dk=()=>deck.map(i=>C[i].key).join(' ');
+
+// ─── Бой ───
+function enter(m,name){mode=m;ended=false;sel=-1;ghost=null;hint=null;cur=prev=null;fx=[];born={};paused=false;spd=1;closeSheet();$('gname').textContent=name;$('dock').style.display=m==='count'?'none':'';$('bh').style.visibility=m==='count'?'hidden':'';$('bp').style.visibility=m==='drill'?'hidden':'';$('bp').textContent='⏸';$('gcr').style.display=m==='drill'?'none':'';$('gtime').style.display=m==='game'?'':'none';$('bp').style.display=m==='drill'?'none':'';go('game')}
+const startGame=()=>cmd('game|'+dk()+'||'+rival),startDrill=()=>cmd('drill|'+dk()),startCount=n=>cmd('count|'+n);
+function pauseTap(){paused=!paused;cmd(paused?'pause':'resume');$('bp').textContent=paused?'▶':'⏸';if(paused)say('Пауза: можно подумать и поставить карту')}
+function menu(){if(ended)return;if(mode==='game'&&!paused){cmd('pause')}
+ sheet(mode==='game'?`<p class="big">Пауза</p><p class="mute">Скорость боя</p><div class="seg">${[1,2,3].map(n=>`<button class="${spd===n?'on':''}" onclick="spd=${n};cmd('speed|${n}');menu()">×${n}</button>`).join('')}</div><button class="btn" onclick="closeSheet()">Продолжить</button><button class="btn alt" onclick="closeSheet();cmd('surrender')">Сдаться</button>`
+ :`<p class="big">Выйти?</p><button class="btn" onclick="closeSheet()">Остаться</button><button class="btn alt" onclick="cmd('quit');go('home')">На главный экран</button>`)}
+function sheet(h){$('sbody').innerHTML=h;$('say').classList.remove('on');$('sheet').classList.add('on')}
+function closeSheet(){const o=$('sheet').classList.contains('on');$('sheet').classList.remove('on');if(o&&!ended&&mode==='game'){paused=false;cmd('resume');$('bp').textContent='⏸'}}
+let sayT=0;function say(t,ms=2600){const e=$('say');e.firstChild.textContent=t;e.classList.add('on');clearTimeout(sayT);sayT=setTimeout(()=>e.classList.remove('on'),ms)}
+let handKey='';
+function paintHand(){if(!cur||mode==='count')return;const h=cur.h,e=cur.e,k=h.join()+sel+h.slice(0,4).map(c=>+(e>=C[c].cost)).join('');
+ if(k!==handKey){handKey=k;$('hand').innerHTML=`<div class="nx"><b>${C[h[4]].icon}</b>дальше</div>`+[0,1,2,3].map(i=>{const c=C[h[i]];return`<button data-i="${i}" class="${sel===i?'sel':''} ${e<c.cost?'off':''}"><i>${c.cost}</i><b>${c.icon}</b>${c.name}</button>`}).join('')}
+ $('elx').firstChild.style.transform=`scaleX(${e/10})`;$('elx').children[1].textContent=Math.floor(e)}
+$('elx').insertAdjacentHTML('beforeend',[1,2,3,4,5,6,7,8,9].map(i=>`<hr style="left:${i*10}%">`).join(''));
+
+// Карту можно тащить на поле или нажать, а потом нажать на поле.
+let drag=null;
+$('hand').addEventListener('pointerdown',ev=>{const b=ev.target.closest('button');if(!b)return;const i=+b.dataset.i;drag={i,x:ev.clientX,y:ev.clientY,was:sel===i,mv:false};sel=i;hint=null;paintHand()});
+addEventListener('pointermove',ev=>{if(!drag)return;if(Math.hypot(ev.clientX-drag.x,ev.clientY-drag.y)>10)drag.mv=true;if(drag.mv)ghost=cell(ev)});
+addEventListener('pointerup',ev=>{if(!drag)return;const g=drag;drag=null;if(g.mv){const p=cell(ev);ghost=null;if(p)put(g.i,p)}else if(g.was){sel=-1;paintHand()}});
+addEventListener('pointercancel',()=>{drag=null;ghost=null});
+$('cv').addEventListener('pointerdown',ev=>{if(sel>=0&&!drag&&mode!=='count')ghost=cell(ev)});
+$('cv').addEventListener('pointermove',ev=>{if(sel>=0&&!drag&&ghost)ghost=cell(ev)});
+$('cv').addEventListener('pointerup',ev=>{if(sel>=0&&!drag&&ghost){const p=cell(ev);ghost=null;if(p)put(sel,p)}});
+function cell(ev){const r=$('cv').getBoundingClientRect(),x=(ev.clientX-r.left)/r.width*18,y=(ev.clientY-r.top)/r.height*32;return x<0||y<0||x>18||y>32?null:{x,y}}
+function put(i,p){hint=null;$('say').classList.remove('on');cmd(`play|${i}|${p.x.toFixed(2)}|${p.y.toFixed(2)}`);sel=-1;paintHand()}
+
+// ─── Рисование ───
+const dpr=Math.min(devicePixelRatio||1,2.5);
+function fit(cv,box){const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;const s=Math.min((w-12)/18,(h-4)/32);cv.style.width=s*18+'px';cv.style.height=s*32+'px';cv.width=Math.round(s*18*dpr);cv.height=Math.round(s*32*dpr);cv.bg=null}
+function size(){fit($('cv'),$('ar'));fit($('cv2'),$('ar2'))}new ResizeObserver(size).observe($('ar'));new ResizeObserver(size).observe($('ar2'));
+const T=()=>document.documentElement.classList.contains('dark');
+function ground(cv){const b=document.createElement('canvas');b.width=cv.width;b.height=cv.height;const g=b.getContext('2d'),s=cv.width/18,d=T();
+ for(let y=0;y<32;y++)for(let x=0;x<18;x++){g.fillStyle=(x+y)&1?(d?'#2c4a38':'#b9d8a8'):(d?'#314f3d':'#c3dfb3');g.fillRect(Math.floor(x*s),Math.floor(y*s),Math.ceil(s)+1,Math.ceil(s)+1)}
+ g.fillStyle=d?'#1f4663':'#7db9de';g.fillRect(0,15*s,cv.width,2*s);
+ for(const x of[3.5,14.5]){g.fillStyle=d?'#6b5a47':'#c7ab86';g.fillRect((x-1.5)*s,14.8*s,3*s,2.4*s);g.strokeStyle=d?'#4d4032':'#a08763';g.lineWidth=s*.08;for(let k=0;k<4;k++){g.beginPath();g.moveTo((x-1.5)*s,(15.1+k*.6)*s);g.lineTo((x+1.5)*s,(15.1+k*.6)*s);g.stroke()}}
+ return b}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let col=null;const colors=()=>col||(col={me:css('--me'),foe:css('--foe'),ink:css('--ink'),bg:css('--bg'),el:css('--el'),main:css('--main'),bad:css('--bad')});
+let born={};
+function draw(cv,a,b,k,fxl){const lab={};if(!b||!cv.width)return;if(!cv.bg)cv.bg=ground(cv);const g=cv.getContext('2d'),s=cv.width/18,c=colors();g.drawImage(cv.bg,0,0);
+ const old={};if(a)for(const u of a.u)old[u[0]]=u;
+ for(const z of b.z){const q=C[z[0]];g.globalAlpha=.28;g.fillStyle=z[1]?c.foe:c.me;g.beginPath();g.arc(z[2]*s,z[3]*s,z[4]*s,0,7);g.fill();g.globalAlpha=.9;g.font=`${s*1.4}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(q.icon,z[2]*s,z[3]*s);g.globalAlpha=1}
+ const l=b.u.slice().sort((p,q)=>(U[p[1]].f-U[q[1]].f)||(p[4]-q[4]));
+ for(const u of l){const o=old[u[0]],x=(o?o[3]+(u[3]-o[3])*k:u[3])*s,y=(o?o[4]+(u[4]-o[4])*k:u[4])*s,d=U[u[1]],f=u[8],r=Math.max(.56,d.r)*s*(d.b?1:1.2),cc=u[2]?c.foe:c.me;
+  if(u[5]<=0){if(d.b&&d.r>=1){g.globalAlpha=.35;g.fillStyle='#000';g.beginPath();g.arc(x,y,r*.8,0,7);g.fill();g.globalAlpha=1}continue}
+  g.globalAlpha=f&32?.4:f&1?.6:1;
+  if(d.f){g.fillStyle='rgba(0,0,0,.22)';g.beginPath();g.ellipse(x+s*.25,y+s*.55,r*.8,r*.4,0,0,7);g.fill()}
+  g.fillStyle='#fbf6ff';g.strokeStyle=cc;g.lineWidth=s*(d.b?.2:.18);g.beginPath();if(d.b)g.roundRect(x-r,y-r,2*r,2*r,s*.3);else g.arc(x,y,r,0,7);g.fill();g.stroke();
+  if(f&4){g.strokeStyle='#6fc3ff';g.lineWidth=s*.1;g.beginPath();g.arc(x,y,r+s*.14,0,7);g.stroke()}
+  if(f&8||f&64){g.strokeStyle=f&8?'#d64ae0':'#ffb020';g.lineWidth=s*.1;g.beginPath();g.arc(x,y,r+s*.14,0,7);g.stroke()}
+  g.fillStyle='#1d1b20';g.font=`${r*(d.b?1.3:1.35)}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(d.i,x,y+r*.08);
+  if(u[2]&&d.c>=0&&!d.b){const n=born[u[0]]||(born[u[0]]=performance.now());if(performance.now()-n<1500&&!lab[d.c])lab[d.c]=[x,y+r]}
+  if(f&2){g.font=`${s*.7}px sans-serif`;g.fillText('💫',x+r*.8,y-r*.8)}
+  g.globalAlpha=1;const big=d.b&&d.r>=1&&u[6]>3000,p=u[5]/u[6],w=big?s*2.9:Math.max(s*.9,r*1.7),hy=y-r-s*(big?.62:.34);
+  if(p<.995||big||u[7]>0){g.fillStyle='rgba(0,0,0,.5)';g.fillRect(x-w/2,hy,w,s*(big?.5:.2));g.fillStyle=cc;g.fillRect(x-w/2,hy,w*p,s*(big?.5:.2));if(u[7]>0){g.fillStyle='#dfe6ee';g.fillRect(x-w/2,hy-s*.16,w,s*.14)}
+   if(big){g.fillStyle=T()?'#17121f':'#fff';g.font=`700 ${s*.5}px Roboto,sans-serif`;g.fillText(u[5],x,hy+s*.27)}}}
+ for(const p of b.p){const q=p[3]>=0?C[p[3]]:null;if(q&&q.log){g.strokeStyle=p[2]?c.foe:c.me;g.lineWidth=s*.7;g.lineCap='round';g.beginPath();g.moveTo((p[0]-q.r)*s,p[1]*s);g.lineTo((p[0]+q.r)*s,p[1]*s);g.stroke();continue}
+  if(q){g.globalAlpha=.3;g.strokeStyle=p[2]?c.foe:c.me;g.lineWidth=s*.1;g.beginPath();g.arc(p[4]*s,p[5]*s,(q.r||1)*s,0,7);g.stroke();g.globalAlpha=1;g.font=`${s*1.3}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=c.ink;g.fillText(q.icon,p[0]*s,p[1]*s)}
+  else if(p[3]===-2){g.font=`${s*1.2}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('💣',p[0]*s,p[1]*s)}
+  else{g.fillStyle=p[2]?c.foe:c.me;g.beginPath();g.arc(p[0]*s,p[1]*s,s*.17,0,7);g.fill()}}
+ for(const i in lab){const[x,y]=lab[i],t=C[i].name;g.font=`600 ${s*.62}px Roboto,sans-serif`;g.textAlign='center';g.textBaseline='middle';const w=g.measureText(t).width+s*.5,X=Math.min(Math.max(x,w/2),18*s-w/2);g.fillStyle='rgba(20,12,30,.82)';g.beginPath();g.roundRect(X-w/2,y+s*.18,w,s*.92,s*.3);g.fill();g.fillStyle='#fff';g.fillText(t,X,y+s*.68)}
+ const now=performance.now();for(const e of fxl){const t=(now-e.at)/420;if(t>1)continue;g.globalAlpha=.55*(1-t);g.strokeStyle=e.k===2?'#ffd84a':'#ff9a3c';g.lineWidth=s*.2;g.beginPath();g.arc(e.x*s,e.y*s,Math.max(.2,e.r*(.5+.5*t))*s,0,7);g.stroke();g.globalAlpha=1}}
+function zone(cv,p,c){const g=cv.getContext('2d'),s=cv.width/18,k=colors();
+ if(!c.any){const e=cur.u.filter(u=>u[2]===1&&U[u[1]].n==='PrincessTower'&&u[5]>0),lo=e.some(u=>u[3]<9),ro=e.some(u=>u[3]>9);g.fillStyle='rgba(180,30,30,.2)';g.fillRect(0,0,9*s,(lo?17:11)*s);g.fillRect(9*s,0,9*s,(ro?17:11)*s)}
+ if(!p)return;const x=c.kind==='spell'?p.x:Math.floor(p.x)+.5,y=c.kind==='spell'?p.y:Math.floor(p.y)+.5;
+ g.lineWidth=s*.1;g.strokeStyle=k.main;g.setLineDash([s*.35,s*.25]);g.beginPath();if(c.log)g.rect((x-c.r)*s,(y-c.log)*s,2*c.r*s,c.log*s);else if(c.kind==='spell')g.arc(x*s,y*s,c.r*s,0,7);else if(c.range>2)g.arc(x*s,y*s,(c.range+.5)*s,0,7);g.stroke();g.setLineDash([]);
+ g.globalAlpha=.85;g.fillStyle=k.bg;g.strokeStyle=k.main;g.beginPath();g.arc(x*s,y*s,s*.75,0,7);g.fill();g.stroke();g.fillStyle=k.ink;g.font=`${s*1.05}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(c.icon,x*s,y*s);g.globalAlpha=1}
+function loop(){requestAnimationFrame(loop);const n=performance.now();
+ if(scr==='game'&&cur){const k=Math.min(1,(n-curAt)/100);draw($('cv'),prev,cur,k,fx);fx=fx.filter(e=>n-e.at<420);const c=sel>=0?C[cur.h[sel]]:null;if(c)zone($('cv'),ghost,c);
+  if(hint&&hint.slot>=0&&cur.h[hint.slot]!==undefined){const o=0.6+.4*Math.sin(n/160);const g=$('cv').getContext('2d');g.globalAlpha=o;zone($('cv'),{x:hint.x,y:hint.y},{...C[cur.h[hint.slot]],any:true});g.globalAlpha=1}}
+ if(scr==='clip'&&K){const i=(n-K.at)/200,f=Math.floor(i),l=K.f;if(f>=l.length-1)draw($('cv2'),null,l[l.length-1],1,[]);else draw($('cv2'),l[f],l[f+1],i-f,[])}}
+requestAnimationFrame(loop);
+const mmss=t=>{const v=Math.max(0,Math.ceil(t<180?180-t:300-t));return(t>=180?'+':'')+Math.floor(v/60)+':'+String(v%60).padStart(2,'0')};
+function frame(s,p){prev=cur;cur=s;curAt=performance.now();for(const e of s.v)if(e[0]!==3||1)fx.push({k:e[0],x:e[1],y:e[2],r:e[3],at:curAt});
+ $('gtime').textContent=mode==='game'?mmss(s.t):'';$('gcr').innerHTML=`<b style="color:var(--me)">${s.c[0]}</b> 👑 <b style="color:var(--foe)">${s.c[1]}</b>`;paintHand();if(sel>=0&&cur.h[sel]===undefined)sel=-1}
+
+// ─── Повторы и разбор ───
+let K=null,clips=null,clipFrom='rev';
+function stopClip(){K=null}
+let trainOn=-1;
+function openClip(t,list,text,from,foe=-1){trainOn=foe;$('ctrain').style.display=foe>=0?'':'none';if(foe>=0)$('ctrain').textContent='Отбить: '+C[foe].name;clipFrom=from;clips=list;$('ct').textContent=t;$('ctext').textContent=text||'';go('clip');pickClip(0)}
+function pickClip(i){$('cseg').innerHTML=clips.length>1?clips.map((c,j)=>`<button class="${i===j?'on':''}" onclick="pickClip(${j})">${c.n}</button>`).join(''):'';if(clips[i].t)$('ctext').textContent=clips[i].t;K={f:clips[i].f,at:performance.now()+350}}
+function replay(){if(K)K.at=performance.now()+200}
+function graph(a,ms){const w=340,h=110,n=Math.max(1,a.length-1),x=i=>i*w/n,y=v=>h-v*h,line=a.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1)).join(' ');
+ return`<svg viewBox="0 -4 ${w} ${h+22}" width="100%" role="img" aria-label="Шанс победы по ходу боя"><rect width="${w}" height="${h/2}" fill="var(--me)" opacity=".12"/><rect y="${h/2}" width="${w}" height="${h/2}" fill="var(--foe)" opacity=".12"/><polyline points="${line}" fill="none" stroke="var(--ink)" stroke-width="2.2"/>${ms.map(m=>`<circle cx="${x(Math.min(n,m.t))}" cy="${y(a[Math.min(n,m.t)]||.5)}" r="5" fill="var(--bad)" stroke="var(--bg)" stroke-width="1.5"/>`).join('')}<text x="0" y="${h+14}" font-size="12" fill="var(--mute)">начало</text><text x="${w}" y="${h+14}" font-size="12" text-anchor="end" fill="var(--mute)">${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}</text></svg>`}
+let RV=null;
+function paintReview(r){RV=r;if(r.empty||r.acc<0){$('rbody').innerHTML='<p>Разбирать нечего: пока бой был равным, ты почти ничего не поставил.</p>';return}
+ const w=r.acc>=80?'Отличная игра':r.acc>=65?'Крепко, есть что поправить':r.acc>=45?'Есть над чем работать':'Много дорогих ошибок';
+ $('rbody').innerHTML=`<p class="big">${w}</p><div class="nums"><div><b>${r.acc}</b>точность из 100</div><div><b>${r.good}</b>без ошибки из ${r.plays}</div><div><b>${r.list.length}</b>${pl(r.list.length,'ошибка','ошибки','ошибок')}</div></div>
+ <div class="box"><h2>Кто вёл бой</h2>${graph(r.graph,r.list)}<p class="mute" style="margin:0">Выше середины — перевес твой. Точки — твои ошибки. Ходы в уже решённом бою не считаются.</p></div>
+ ${r.list.length?'<h2>Ошибки, начиная с самой дорогой</h2>':'<p>Серьёзных ошибок нет.</p>'}${r.list.map(m=>`<button class="err" onclick="cmd('show|${m.i}')"><div class="h"><span>${m.kind}, ${Math.floor(m.t/60)}:${String(m.t%60).padStart(2,'0')}</span><em>−${m.loss.toFixed(1).replace('.',',')} 💧</em></div><div>Ты: ${esc(m.yours)}</div><div>Лучше: ${esc(m.better)}</div><div class="mute">${esc(m.why)}. Нажми, чтобы посмотреть.</div></button>`).join('')}
+ <button class="btn" onclick="startGame()">Ещё бой</button>`}
+
+// ─── Сообщения движка ───
+function on(m){switch(m.k){
+ case'init':C=m.cards;U=m.units;R=m.rivals;D=m.decks;deck=m.deck.split(' ').map(byKey);paintHome();break;
+ case'progress':P=m;if(C.length)paintProg();break;
+ case'start':enter(m.mode,m.mode==='game'?m.rival:m.mode==='drill'?'Отбей: '+m.name:'Считай эликсир');if(m.mode==='drill')say('Время стоит. Ставь карту',4000);if(m.mode==='count')say('На старте у соперника 5 капель. Каждые 2,8 с — ещё одна',4500);break;
+ case'f':if(scr==='game'||!cur)frame(m.s);break;
+ case'foe':if(mode==='count')say(C[m.card].icon+' '+C[m.card].name,1500);break;
+ case'no':say(m.text,1400);break;
+ case'hint':hint=m;if(m.slot>=0)sel=-1;handKey='';say(m.text,4200);setTimeout(()=>{if(hint===m)hint=null},5000);break;
+ case'end':ended=true;sheet(`<p class="big">${m.win>0?'Победа':m.win<0?'Поражение':'Ничья'} ${m.crowns[0]}:${m.crowns[1]}</p><p class="mute">Соперник: ${m.rival}</p><div class="nums"><div><b>${m.spent[0]}</b>эликсира потратил ты</div><div><b>${m.spent[1]}</b>потратил соперник</div><div><b>${m.leaked.toFixed(1).replace('.',',')}</b>пролил зря</div></div><button class="btn" id="brev" onclick="this.disabled=true;this.textContent='Разбираю…';cmd('review')">Разобрать бой</button><div class="row"><button class="btn alt" onclick="startGame()">Ещё бой</button><button class="btn alt" onclick="go('home')">Выйти</button></div>`);break;
+ case'work':{const b=$('brev');if(b)b.textContent='Разбираю… '+m.p+'%';break}
+ case'review':paintReview(m);go('rev');break;
+ case'clips':{const e=RV.list[m.i];openClip('Как лучше',[{n:'Лучше',f:m.b,t:'Лучше: '+e.better},{n:'Как было',f:m.a,t:'Ты: '+e.yours}],'', 'rev',e.foe);break}
+ case'clip':openClip('Как защитился бы тренер',[{n:'',f:m.a}],'','game');break;
+ case'drill':ended=true;sheet(`<p class="big">${'★'.repeat(m.stars)}${'☆'.repeat(3-m.stars)} ${['Не вышло','Можно лучше','Хорошо','Отлично'][m.stars]}</p><p>${m.dmg<=m.best+150?(m.stars===3?'Отбился не хуже тренера.':'Башни целы, но защита обошлась дороже, чем у тренера.'):'Башни потеряли больше, чем у тренера.'}</p><div class="nums"><div><b>${m.dmg}</b>урон по твоим башням</div><div><b>${m.best}</b>у тренера</div><div><b>${m.spent}</b>эликсира потратил</div></div><p class="mute">Тренер потратил ${m.bs}. Нажми «Как у тренера», чтобы увидеть.</p><button class="btn" onclick="startDrill()">Следующая</button><div class="row"><button class="btn alt" onclick="cmd('again')">Ещё раз</button><button class="btn alt" onclick="cmd('coach')">Как у тренера</button></div><button class="btn alt" onclick="cmd('quit');go('home')">Выйти</button>`);break;
+ case'ask':sheet(`<p class="big">Сколько эликсира у соперника?</p><div class="pick">${Array.from({length:11},(_,i)=>`<button onclick="cmd('answer|${i}')">${i}</button>`).join('')}</div>`);break;
+ case'count':ended=true;{const e=Math.abs(m.truth-m.yours);sheet(`<p class="big">${e===0?'Точно!':e===1?'Почти: ошибся на 1':'Ошибся на '+e}</p><p>У соперника ${m.truth}, твой ответ ${m.yours}.</p><p class="mute">Приём: запоминай, на сколько соперник потратил больше тебя. Эликсир у обоих копится одинаково, поэтому разница трат и есть его отставание.</p><button class="btn" onclick="startCount(1)">Ещё раз</button><button class="btn alt" onclick="cmd('quit');go('home')">Выйти</button>`);break}
+ case'error':say('Ошибка: '+m.text,6000);break}}
+window.onHost=s=>on(typeof s==='string'?JSON.parse(s):s);
+if(!app){(async()=>{for(;;){try{const r=await fetch('/poll');for(const l of(await r.text()).split('\n'))if(l)window.onHost(l)}catch(e){await new Promise(r=>setTimeout(r,300))}}})()}
+cmd('init');
+</script></body></html>

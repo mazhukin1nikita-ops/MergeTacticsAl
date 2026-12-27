@@ -1,0 +1,4 @@
+import com.mergetacticsai.duel.*
+/** Кто сильнее: Vs боёв зерно "h=4,r=0,net=f,w7=.5" "h=4,r=0" ... — первый против каждого следующего. */
+object Vs { fun bot(z: String): Bot { var h = 4f; var r = 0; var k = 6; var ev = .5f; var ns = 0f; var nt: String? = null; val w = Weights.DEFAULT.clone(); for (e in z.split(",")) { val (x, y) = e.split("="); when { x == "h" -> h = y.toFloat(); x == "r" -> r = y.toInt(); x == "k" -> k = y.toInt(); x == "ev" -> ev = y.toFloat(); x == "ns" -> ns = y.toFloat(); x == "net" -> nt = java.io.File(y).readText(); else -> w[x.drop(1).toInt()] = y.toFloat() } }; return Bot(w, Ai.Level(h, r, k, ns, ev), nt) }
+ @JvmStatic fun main(a: Array<String>) { val t = System.currentTimeMillis(); val me = bot(a[2]); println("${a[2]} против:"); for (z in a.drop(3)) say("  $z", score(me, bot(z), a[0].toInt(), a[1].toLong()), t) } }

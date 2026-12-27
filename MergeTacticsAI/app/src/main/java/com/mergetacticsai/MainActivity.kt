@@ -435,6 +435,7 @@ class MainActivity : ComponentActivity() {
                                 ruler = rulerSel, modifiers = modSel, buildIds = placeSel,
                                 names = { id -> troopById[id]?.name ?: (rulers + traits + mods).firstOrNull { it.id == id }?.name ?: id },
                             )
+                            "duel" -> com.mergetacticsai.ui.DuelScreen(onBack = { screen = "main" })
                             "odds" -> OddsScreen(oddsCtl, onBack = { screen = "main" })
                             "adapt" -> com.mergetacticsai.ui.AdaptScreen(adaptCtl, onBack = { screen = "main" })
                             "journal" -> com.mergetacticsai.ui.JournalScreen(journalDb, onBack = { screen = "main" })

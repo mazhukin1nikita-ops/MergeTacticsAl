@@ -1,0 +1,11 @@
+import com.mergetacticsai.duel.*
+import java.util.stream.IntStream
+/** Какую потерю за ход тренер видит у игроков разной силы: по ней выставлена шкала точности. args: боёв, сеть */
+object Acc { @JvmStatic fun main(a: Array<String>) { val n = a[0].toInt(); val nt = java.io.File(a[1]).readText(); val t0 = System.currentTimeMillis()
+ for (k in -1 until Host.RIVALS.size) { val R = IntStream.range(0, n).parallel().mapToObj { g -> val r = java.util.Random(g * 17L + 3); val d = Duel(BOOK); d.start(DK[r.nextInt(12)], DK[r.nextInt(12)], r.nextLong()); d.shuffle(0); d.shuffle(1); val ai = Array(2) { Ai(BOOK, seed = r.nextLong() or 1L, net = Net(nt)) }; val opp = Host.RIVALS[maxOf(0, k)]; val nx = floatArrayOf(1f, 1.4f); val ms = ArrayList<Moment>(); val eye = Ai(BOOK, seed = 3, net = Net(nt))
+   while (!d.over) { d.step(); for (s in 0..1) if (d.time >= nx[s] && !d.over) { val lv = if (s == 1) opp.lv else if (k < 0) Host.RIVALS[1].lv else Host.RIVALS[k].lv; nx[s] = d.time + lv.every * (.7f + .6f * r.nextFloat())
+     var p = if (s == 0 && k < 0) (if (d.elixir[0] > 6f) Play(r.nextInt(4), 1f + 16f * r.nextFloat(), 17.5f + 8f * r.nextFloat()) else null) else ai[s].decide(d, s, lv, null)
+     if (p != null) { if (!BOOK.cards[d.deck[s][p.slot]].spell) p = Play(p.slot, Math.floor(p.x.toDouble()).toFloat() + .5f, Math.floor(p.y.toDouble()).toFloat() + .5f); val b = Duel(BOOK).copyFrom(d); if (d.play(s, p.slot, p.x, p.y) && s == 0) ms += Moment(b, p.slot, p.x, p.y, IntArray(0)) } } }
+   val po = Playout(BOOK, { Ai(BOOK, seed = it, net = Net(nt)) }, 1); val c = Coach(BOOK, eye, po); val live = ms.filter { eye.chance(it.state) in .06f.. .94f }; val pick = live.shuffled(kotlin.random.Random(g)).take(14); val v = pick.map { c.judge(it) }; po.close()
+   floatArrayOf(v.map { it.gap }.average().toFloat(), v.count { it.sure }.toFloat() / maxOf(1, v.size), live.size.toFloat() / maxOf(1, ms.size)) }.toList().filter { it[0].isFinite() }
+  val m = R.map { it[0] }.average(); val sd = Math.sqrt(R.sumOf { (it[0] - m) * (it[0] - m) } / R.size); println("%-10s потеря за ход %.2f (разброс по боям %.2f), ошибок %.0f%%, живых положений %.0f%%  %d с".format(if (k < 0) "Наугад" else Host.RIVALS[k].title, m, sd, 100 * R.map { it[1] }.average(), 100 * R.map { it[2] }.average(), (System.currentTimeMillis() - t0) / 1000)); System.out.flush() } } }
