@@ -31,19 +31,19 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
     fun tail(): List<String> = synchronized(lines) { lines.toList() }
 
     private fun text(n: String) = app.assets.open(n).bufferedReader().use { it.readText() }
-    private fun geo(): Geo? = prefs.getString("geo", "")?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 8 }?.let { Geo(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4], it[5], it[6], it[7]) }
-    private fun keep(g: Geo) { prefs.edit().putString("geo", listOf(g.w, g.h, g.tw, g.th, g.ax, g.ay, g.hud, g.clock).joinToString(" ")).apply() }
+    private fun geo(): Geo? = prefs.getString("geo", "")?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 9 }?.let { Geo(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4], it[5], it[6], it[7], it[8]) }
+    private fun keep(g: Geo) { prefs.edit().putString("geo", listOf(g.w, g.h, g.tw, g.th, g.ax, g.ay, g.hud, g.clock, g.nx).joinToString(" ")).apply() }
     fun forgetScreen() { prefs.edit().putString("geo", "").apply(); log("Подгонка экрана сброшена: в следующем бою подгоню заново") }
 
-    fun start(scope: CoroutineScope, deck: List<String>, foe: List<String>?, level: String) {
+    fun start(scope: CoroutineScope, foe: List<String>?, level: String) {
         stop(); state = "load"
         job = scope.launch(Dispatchers.Default) {
             var nets: OrtNets? = null; var rec: BattleRecord? = null
             try {
-                val book = CardBook(text("duel/cards.txt")); val v = text("live/cards_vec.txt").lineSequence().filter { it.isNotBlank() }.map { it.split(' ') }.toList()
+                val book = CardBook(text("duel/cards.txt") + "\n" + text("live/cards_extra.txt")); val v = text("live/cards_vec.txt").lineSequence().filter { it.isNotBlank() }.map { it.split(' ') }.toList()
                 nets = OrtNets({ n -> app.assets.open("live/$n").use { it.readBytes() } })
                 val rival = Host.RIVALS.firstOrNull { it.key == level } ?: Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), deck, foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) })
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) })
                 core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
                 var lag = .5f; var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 while (isActive) {
@@ -51,7 +51,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     val bmp = ScreenCaptureService.captureFrame(); if (bmp == null) { delay(25); if (++quiet == 400) log("Экран не меняется уже 10 секунд"); continue }
                     quiet = 0; val t0 = System.nanoTime(); val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
                     val was = c.playing; val m = c.frame(Frame(bmp.width, bmp.height, px), ((t0 - base) / 1_000_000L) / 1000f, lag)
-                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 1\nКолода бота: ${deck.joinToString(" ")}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${rival.title}\nКадр: ${bmp.width}x${bmp.height}") }
+                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${rival.title}\nКадр: ${bmp.width}x${bmp.height}") }
                     if (m != null) { act(m); soon = System.currentTimeMillis() + 900
                         // От кадра до карты на поле: сколько считали, сколько нажимали и ещё немного сеть игры.
                         val ms = (System.nanoTime() - t0) / 1e9f + .2f; lag += (ms.coerceIn(.25f, 1.2f) - lag) * .3f }
@@ -62,7 +62,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) { log("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
-            } finally { rec?.close(); core?.last?.let { kept = it }; core = null; runCatching { nets?.close() }; state = "off" }
+            } finally { rec?.close(); core?.last?.let { kept = it }; core?.close(); core = null; runCatching { nets?.close() }; state = "off" }
         }
     }
     fun stop() { if (job?.isActive == true) log("Бот остановлен"); job?.cancel(); job = null }

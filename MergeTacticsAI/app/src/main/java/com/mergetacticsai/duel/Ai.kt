@@ -57,11 +57,13 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
     // ───────── Кандидаты ─────────
 
     private val cx = FloatArray(64); private val cy = FloatArray(64); private var cn = 0
-    /** Точка в координатах «я внизу»; [s] = 1 — отразить. */
-    private fun pt(d: Duel, s: Int, card: CardDef, x0: Float, y0: Float) {
+    /** Знать ли точки, куда ставят карты сильные игроки (сняты с видео Mohamed Light, tools/pro): 1 — кладбище, 2 — здания. */
+    @JvmField var pro = 0
+    /** Точка в координатах «я внизу»; [s] = 1 — отразить. [exact] — не сдвигать в середину клетки: здания 2 × 2 стоят на стыке. */
+    private fun pt(d: Duel, s: Int, card: CardDef, x0: Float, y0: Float, exact: Boolean = false) {
         if (cn >= 64) return
-        val fx = if (card.spell) x0.coerceIn(.5f, 17.5f) else (x0.coerceIn(.5f, 17.5f) - .5f).let { Math.round(it) + .5f }
-        val fy = if (card.spell) y0.coerceIn(.5f, 31.5f) else (y0.coerceIn(.5f, 31.5f) - .5f).let { Math.round(it) + .5f }
+        val fx = if (exact) x0 else if (card.spell) x0.coerceIn(.5f, 17.5f) else (x0.coerceIn(.5f, 17.5f) - .5f).let { Math.round(it) + .5f }
+        val fy = if (exact) y0 else if (card.spell) y0.coerceIn(.5f, 31.5f) else (y0.coerceIn(.5f, 31.5f) - .5f).let { Math.round(it) + .5f }
         val x = if (s == 0) fx else Duel.W - fx; val y = if (s == 0) fy else Duel.H - fy
         for (i in 0 until cn) if (abs(cx[i] - x) < .6f && abs(cy[i] - y) < .6f) return
         if (!d.canPlace(s, card, x, y)) return
@@ -87,6 +89,7 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
         }
         if (card.rage) { for (i in 6 until d.n) if (d.side[i] == s && d.u(i).worth > 1.5f) pt(d, s, card, mx(i), my(i) - 1.5f); return }
         val solo = card.squads.firstOrNull()?.let { book.units[it.unit] }
+        if (pro != 0) { proSpots(d, s, card); if (cn > 0 && card.type == "grave") return }
         if (card.anywhere) {
             for (r in 0..1) { val tx = if (r == 0) 3.5f else 14.5f; val out = if (r == 0) -1f else 1f
                 val t = d.princess(1 - s, if (s == 0) r == 1 else r == 0); if (!d.alive(t)) { pt(d, s, card, 9f, 5.5f); continue }
@@ -114,6 +117,18 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
         var big = -1; for (i in 6 until d.n) if (d.side[i] == s && d.alive(i) && !d.u(i).building && d.u(i).worth >= 2f && (big < 0 || d.hp[i] > d.hp[big])) big = i
         if (big >= 0) { pt(d, s, card, mx(big), my(big) + 2.5f); pt(d, s, card, mx(big) + 1f, my(big) + 4.5f); pt(d, s, card, mx(big), my(big) - 1.5f) }
         if (card.cost >= 5) { pt(d, s, card, 8.5f, 31.5f); pt(d, s, card, 9.5f, 31.5f) }
+    }
+    /**
+     * Излюбленные места: кладбище за углом башни, тесла и пушка по центру. Для кладбища других и не пробуем: колода с ним берёт в симуляторе 57 % вместо 28 %.
+     * Бур и дешёвые карты за королём проверены и не взяты: побед не прибавили (tools/pro/Pro.kt).
+     */
+    private fun proSpots(d: Duel, s: Int, card: CardDef) {
+        fun both(x: Float, y: Float) { pt(d, s, card, x, y, true); pt(d, s, card, Duel.W - x, y, true) }
+        when {
+            card.type == "grave" -> if (pro and 1 != 0) { both(1.5f, 5.5f); both(1.5f, 7.5f) }
+            card.anywhere || card.spell -> {}
+            card.kind == CardDef.Kind.BUILDING -> if (pro and 2 != 0) { val u = book.units[card.squads[0].unit]; if (u.dmg > 0f && u.range < 9f) { if (card.key == "tesla") { pt(d, s, card, 9f, 21f, true); pt(d, s, card, 9f, 22f, true) } else both(8.5f, 21.5f) } }
+        }
     }
     private val SPOT = floatArrayOf(-.5f, .5f); private val LANE = floatArrayOf(3.5f, 14.5f)
 

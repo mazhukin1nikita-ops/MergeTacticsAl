@@ -10,8 +10,8 @@ android {
         applicationId = "com.mergetacticsai"
         minSdk = 30
         targetSdk = 35
-        versionCode = 38
-        versionName = "0.33.0"
+        versionCode = 39
+        versionName = "0.34.0"
         // ONNX Runtime весит около 15 МБ на каждый тип процессора: берём только телефонные.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

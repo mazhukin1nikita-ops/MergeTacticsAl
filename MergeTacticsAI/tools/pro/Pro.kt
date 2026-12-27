@@ -1,0 +1,12 @@
+import com.mergetacticsai.duel.*
+import java.io.File
+import java.util.*
+import java.util.stream.IntStream
+/** Помогают ли точки профи: одна и та же колода, те же соперники и тасовки, меняются только точки. args: боёв на колоду */
+object Pro { @JvmStatic fun main(z: Array<String>) { val R = "../MergeTacticsAI/app/src/main/assets/"; val book = CardBook(File(R + "duel/cards.txt").readText() + "\n" + File(R + "live/cards_extra.txt").readText()); val net = File(R + "duel/net.txt").readText(); val n = z[0].toInt(); val foe = Host.DECKS.values.map { x -> x.split(' ').map { book.cardIx.getValue(it) }.toIntArray() }; val lv = Host.RIVALS[3].lv
+ val my = linkedMapOf("Твоя: бур и хижина" to "goblin_drill spear_goblins arrows magic_archer goblin_hut bomber skeletons knight", "Видео 1: бур и Пустота" to "goblin_drill knight snowball void bomber fire_spirit skeletons cannon", "Видео 2: кладбище" to "graveyard poison knight little_prince tesla skeletons ice_spirit barb_barrel", "Хог 2.6" to Host.DECKS["Хог 2.6"]!!, "Мегарыцарь" to Host.DECKS["Мегарыцарь"]!!, "Бочка гоблинов" to Host.DECKS["Бочка гоблинов"]!!)
+ for ((k, v) in my.entries.toList().let { l -> if (z.size > 1) z[1].split(",").map { l[it.toInt()] } else l }.map { it.key to it.value }) { val a = v.split(' ').map { book.cardIx.getValue(it) }.toIntArray(); val w = Array(2) { DoubleArray(n) }
+  IntStream.range(0, 2 * n).parallel().forEach { q -> val g = q / 2; val p = q % 2 == 1; val r = Random(90000L + g * 7); val d = Duel(book); d.start(a, foe[g % 12], r.nextLong()); d.shuffle(0); d.shuffle(1); val x = Ai(book, seed = r.nextLong() or 1L, net = Net(net)); val y = Ai(book, seed = r.nextLong() or 1L, net = Net(net)); x.pro = if (p) z[2].toInt() else 0; y.pro = 0; var t0 = 1.5f; var t1 = 1.4f
+   while (!d.over) { d.step(); if (d.over) break; if (d.time >= t0) { t0 = d.time + .6f * (.7f + .6f * r.nextFloat()); x.decide(d, 0, lv, null)?.let { d.play(0, it.slot, it.x, it.y) } }; if (d.time >= t1) { t1 = d.time + .6f * (.7f + .6f * r.nextFloat()); y.decide(d, 1, lv, null)?.let { d.play(1, it.slot, it.x, it.y) } } }
+   w[q % 2][g] = if (d.winner == 0) 1.0 else if (d.winner < 0) .5 else .0 }
+  val df = DoubleArray(n) { w[1][it] - w[0][it] }; val m = df.average(); val sd = Math.sqrt(df.sumOf { (it - m) * (it - m) } / (n - 1) / n); println("точки ${z[2]} %-24s без точек %.0f%%, с точками %.0f%%, разница %+.1f ±%.1f".format(k, 100 * w[0].average(), 100 * w[1].average(), 100 * m, 196 * sd)); System.out.flush() } } }

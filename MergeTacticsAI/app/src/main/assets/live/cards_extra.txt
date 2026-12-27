@@ -1,0 +1,38 @@
+# Карты, которых нет в тренировке: чемпионы и новинки. Нужны боту в настоящем бою, чтобы он не терялся, если такая карта в руке или у соперника.
+# Здоровье и урон 11-го уровня — из game_data.json проекта Clash Royale Build-A-Bot (MIT). Способности не учтены, поэтому сила приблизительная.
+U ArcherQueen hp=1000 dmg=232 hit=1200 load=900 rng=5000 sight=5500 spd=60 rad=500 mass=6 depl=1000 air=1 psp=600
+U BattleHealer hp=1920 dmg=268 hit=2000 load=1600 rng=1600 sight=5500 spd=60 rad=500 mass=6 depl=1000 aoe=2000 self=1
+U BossBandit hp=2624 dmg=245 hit=1100 load=700 rng=800 sight=6000 spd=90 rad=600 mass=4 depl=1000
+U GoblinMachine hp=2265 dmg=232 hit=1200 load=700 rng=1200 sight=5500 spd=60 rad=750 mass=18 depl=1000
+U Goblinstein hp=2240 dmg=128 hit=1500 load=700 rng=1200 sight=7500 spd=60 rad=750 mass=18 depl=1000 bld=1
+U GoblinsteinDoctor hp=721 dmg=135 hit=1800 load=1300 rng=5500 sight=5500 spd=60 rad=500 mass=4 depl=1000 air=1 psp=600
+U GoldenKnight hp=1799 dmg=184 hit=900 load=700 rng=1200 sight=5500 spd=60 rad=800 mass=10 depl=1000
+U LittlePrince hp=698 dmg=110 hit=800 load=800 rng=5500 sight=5500 spd=60 rad=500 mass=4 depl=1000 air=1 psp=600
+U MightyMiner hp=2250 dmg=43 hit=400 load=700 rng=1600 sight=5500 spd=60 rad=500 mass=6 depl=1000 v2=110 v3=220
+U Monk hp=2214 dmg=140 hit=800 load=600 rng=1200 sight=5500 spd=60 rad=500 mass=6 depl=1000
+U MotherWitch hp=529 dmg=133 hit=1000 load=700 rng=5500 sight=5500 spd=60 rad=500 mass=6 depl=1000 air=1 psp=600
+U Phoenix hp=1052 dmg=217 hit=1000 load=400 rng=1600 sight=5500 spd=60 rad=500 mass=2 depl=1000 air=1 fly=1 aoe=1000 ds=PhoenixSmall dsn=1 dsr=100
+U PhoenixSmall hp=526 dmg=217 hit=1000 load=400 rng=1600 sight=5500 spd=60 rad=500 mass=2 depl=1000 air=1 fly=1 aoe=1000
+U RuneGiant hp=2816 dmg=153 hit=1500 load=1000 rng=1200 sight=7500 spd=60 rad=750 mass=18 depl=1000 bld=1 nopush=1
+U SkeletonKing hp=2298 dmg=204 hit=1600 load=1300 rng=1200 sight=5500 spd=60 rad=1000 mass=10 depl=1000 aoe=1300
+U SpiritEmpress hp=1121 dmg=320 hit=1400 load=900 rng=5000 sight=5500 spd=60 rad=600 mass=5 depl=1000 air=1 fly=1 psp=600 aoe=1000
+U SuspiciousBush hp=81 dmg=1 hit=300 load=300 rng=1600 sight=7500 spd=60 rad=500 mass=2 depl=1000 bld=1 ds=Goblin_Stab dsn=2 dsr=500
+U HealSpirit hp=215 dmg=110 hit=300 load=100 rng=2500 sight=5500 spd=120 rad=400 mass=1 depl=1000 air=1 aoe=1500 psp=600 kam=1
+C archer_queen|Королева лучниц|👸|5|troop|ArcherQueen,1,700|
+C battle_healer|Боевая целительница|💛|4|troop|BattleHealer,1,700|
+C boss_bandit|Босс Бандитка|🥷|6|troop|BossBandit,1,700|
+C goblin_machine|Гоблинская машина|🤖|5|troop|GoblinMachine,1,700|
+C goblinstein|Гоблинштейн|🧟|5|troop|Goblinstein,1,0;GoblinsteinDoctor,1,0|
+C golden_knight|Золотой рыцарь|🥇|4|troop|GoldenKnight,1,700|
+C heal_spirit|Дух исцеления|💗|1|troop|HealSpirit,1,700|
+C little_prince|Маленький принц|🤴|3|troop|LittlePrince,1,700|
+C mighty_miner|Могучий шахтёр|⚒️|4|troop|MightyMiner,1,700|
+C monk|Монах|🧘|5|troop|Monk,1,700|
+C mother_witch|Мать ведьм|🐖|4|troop|MotherWitch,1,700|
+C phoenix|Феникс|🐦‍🔥|4|troop|Phoenix,1,700|
+C rune_giant|Рунический гигант|🗿|4|troop|RuneGiant,1,700|
+C skeleton_king|Король скелетов|☠️|4|troop|SkeletonKing,1,700|
+C spirit_empress|Императрица духов|🐲|6|troop|SpiritEmpress,1,700|
+C suspicious_bush|Подозрительный куст|🌳|2|troop|SuspiciousBush,1,700|
+C void|Пустота|🌀|5|spell||t=void r=2500 life=3400 dmg=696
+C vines|Лозы|🌿|3|spell||t=hit dmg=160 r=2500 ct=10 stun=2000 psp=0

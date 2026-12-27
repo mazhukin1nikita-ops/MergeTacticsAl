@@ -32,7 +32,10 @@ class Tracker(private val still: (Int) -> Boolean) {
     val lost = ArrayList<Track>()
     /** Какие войска вообще могут быть у стороны; null — любые. */
     val allowed = arrayOfNulls<BooleanArray>(2)
-    fun reset() { list.clear(); lost.clear() }
+    /** Кого за бой уже видели у каждой стороны: в колоде всего восемь карт, поэтому виденное вероятнее нового. */
+    private val met = Array(2) { FloatArray(110) }
+    private fun bonus(i: Int, s: Int) = if (met[s][i] <= 0f) 0f else min(2.5f, .8f * Math.log(1.0 + met[s][i]).toFloat())
+    fun reset() { list.clear(); lost.clear(); met.forEach { it.fill(0f) } }
 
     fun update(spots: List<Spot>, t: Float) {
         class Pair3(val c: Float, val i: Int, val k: Int)
@@ -49,28 +52,34 @@ class Tracker(private val still: (Int) -> Boolean) {
         for ((i, s) in spots.withIndex()) if (!us[i] && s.p >= OPEN) { val r = Track(next++, s.side, s.x, s.y, t); r.top = s.p; vote(r, s); list += r }
         // Заметное войско пропало — значит, погибло; плохо заметному даём больше времени показаться снова.
         lost.removeAll { t - it.last > 6f }
+        for (s in spots) { var top = -1e9f; for (i in 0 until 110) if (s.name[i] > top) top = s.name[i]
+            var z = 0f; for (i in 0 until 110) z += Math.exp(((s.name[i] - top) * 2f).toDouble()).toFloat(); for (i in 0 until 110) { val d = s.name[i] - top; if (d > -3f) met[s.side][i] += Math.exp((d * 2f).toDouble()).toFloat() / z * s.p * .25f } }
         list.removeAll { r -> val dim = 1f - (r.hits + 1f) / (r.frames + 1f); val out = t - r.last > (if (!r.firm) .55f else if (r.unit >= 0 && still(r.unit)) .7f + 2.5f * dim else .4f + 2f * dim); if (out && r.firm) lost += r; out }
     }
     private fun vote(r: Track, s: Spot) { for (i in 0 until 110) r.name[i] = r.name[i] * .9f + s.name[i] * s.p; r.unit = best(r.name, r.side)
         var o = -1e9f; for (i in 0 until 110) if (i != r.unit && ok(i, r.side) && r.name[i] > o) o = r.name[i]; r.sure = if (r.unit >= 0) r.name[r.unit] - o else 0f }
     private fun ok(i: Int, s: Int) = allowed[s]?.get(i) ?: true
-    private fun best(n: FloatArray, s: Int): Int { var b = -1; for (i in 0 until 110) if (ok(i, s) && (b < 0 || n[i] > n[b])) b = i; return b }
+    private fun best(n: FloatArray, s: Int): Int { var b = -1; for (i in 0 until 110) if (ok(i, s) && (b < 0 || n[i] + bonus(i, s) > n[b] + bonus(b, s))) b = i; return b }
     private fun dist(a: Float, b: Float, c: Float, d: Float) = sqrt((a - c) * (a - c) + (b - d) * (b - d))
 }
 
 /** Что прочитано с одного кадра. −1 — не видно. */
-class Reading(val spots: List<Spot>, val clock: Float, val elixir: Int, val towers: IntArray, val bars: BooleanArray, /** Номера карт колоды в руке и следующая; −1 — пусто. */ val hand: IntArray, val next: Int, val ready: BooleanArray)
+class Reading(val spots: List<Spot>, val clock: Float, val elixir: Int, val towers: IntArray, val bars: BooleanArray, /** Карты в руке и следующая: номера в [CardBook]. [NONE] — пустое место, [ODD] — карта, которой у нас нет. */ val hand: IntArray, val next: Int) {
+    companion object { const val NONE = -1; const val ODD = -2 }
+}
 
 /** Ход бота: какую карту руки и в какую клетку. */
 class Order(val slot: Int, val card: CardDef, val x: Float, val y: Float, val gain: Float)
 
 /**
  * Играет настоящий бой: копит прочитанное с экрана, складывает из этого положение для [Duel] и спрашивает у [Ai], что делать.
- * [foe] — колода соперника, если она известна: тогда войска узнаются заметно лучше. Время везде в секундах боя.
+ * Свою колоду узнаёт по ходу боя ([learn]). [foe] — колода соперника, если она известна: тогда войска узнаются лучше. Время везде в секундах боя.
  */
-class Brain(private val book: CardBook, net: String?, private val deck: IntArray, private val foe: IntArray?, private val level: Ai.Level, seed: Long = 7) {
+class Brain(private val book: CardBook, net: String?, deck: IntArray, private val foe: IntArray?, private val level: Ai.Level, seed: Long = 7) {
     private val units = Names.UNITS; private val sim = IntArray(110) { i -> Names.sim(units[i])?.let { book.unitIx[it] } ?: -1 }
-    private val ai = Ai(book, seed = seed, net = net?.let { Net(it) })
+    /** Узнанные карты своей колоды. */
+    var mine: IntArray = deck; private set
+    private val ai = Ai(book, seed = seed, net = net?.let { Net(it) }).also { it.pro = 3 }
     val tracks = Tracker({ sim[it] >= 0 && book.units[sim[it]].building })
     private val now = Duel(book); private val tmp = Duel(book)
     /** Здоровье башен: сейчас и полное. */
@@ -89,7 +98,10 @@ class Brain(private val book: CardBook, net: String?, private val deck: IntArray
     private val queue = ArrayList<Int>()
     private var full10 = 0f; private val spell = foe?.map { book.cards[it] }?.filter { it.spell }?.map { it.cost }?.average()?.toFloat()?.takeIf { !it.isNaN() } ?: 3f
 
-    init { hp.fill(1f); full.fill(0f); gone.fill(-1f); tracks.allowed[0] = allow(deck); tracks.allowed[1] = foe?.let { allow(it) } ?: BooleanArray(110) { units[it] !in Names.IGNORE && sim[it] >= 0 } }
+    init { hp.fill(1f); full.fill(0f); gone.fill(-1f); tracks.allowed[0] = allow(mine); tracks.allowed[1] = foe?.let { allow(it) } ?: BooleanArray(110) { units[it] !in Names.IGNORE && sim[it] >= 0 } }
+
+    /** Уточняет свою колоду: чего в ней нет, то своим войском быть не может. */
+    fun learn(cards: IntArray) { if (cards.toSet() == mine.toSet()) return; mine = cards; tracks.allowed[0] = allow(cards) }
 
     /** Какие войска может выставить колода, вместе с теми, кого они порождают. */
     private fun allow(d: IntArray): BooleanArray {
@@ -154,10 +166,10 @@ class Brain(private val book: CardBook, net: String?, private val deck: IntArray
      * прочитать. Глаза его поправляют: двигают войска, добавляют новых и убирают тех, кого на экране уже нет.
      */
     fun world(hand: IntArray, next: Int): Duel {
-        val d = now; if (!begun) { begun = true; d.start(deck, deck, 1); d.time = time; done = tick }
+        val d = now; if (!begun) { begun = true; val z = IntArray(8) { it }; d.start(z, z, 1); d.time = time; done = tick }
         val known = memory.seen.take(8); val all = (foe?.toList() ?: known); val back = memory.order.takeLast(4)
-        val pool = (all.filter { it !in back } + back + all).distinct().toMutableList(); for (c in deck) if (pool.size < 8 && c !in pool) pool += c; var z = 0; while (pool.size < 8) { if (z !in pool) pool += z; z++ }
-        deckOrder(hand, next).copyInto(d.deck[0]); for (i in 0..7) d.deck[1][i] = pool[i]
+        val pool = (all.filter { it !in back } + back + all).distinct().toMutableList(); var z = 0; while (pool.size < 8) { if (z !in pool) pool += z; z++ }
+        deckOrder(hand, next).copyInto(d.deck[0]); d.shut = (0..3).fold(0) { a, i -> if (hand[i] < 0) a or (1 shl i) else a }; for (i in 0..7) d.deck[1][i] = pool[i]
         var k = ((tick - done) / Duel.DT + .5f).toInt().coerceIn(0, 30); d.time = time - k * Duel.DT
         while (k-- > 0) {
             val q = casts.iterator(); while (q.hasNext()) { val c = q.next(); if (done >= c.at) { val m = d.n; d.cast(0, c.card, c.x, c.y); for (i in m until d.n) seenAt[d.uid[i]] = done + 1.1f; q.remove() } }
@@ -192,23 +204,22 @@ class Brain(private val book: CardBook, net: String?, private val deck: IntArray
         for (i in 0 until 6) { val f = book.units[if (i % 3 == 2) book.king else book.princess].hp; d.hp[i] = f * hp[i] }
         for (s in 0..1) { d.crowns[s] = (if (hp[(1 - s) * 3] <= 0f) 1 else 0) + (if (hp[(1 - s) * 3 + 1] <= 0f) 1 else 0); d.awake[s] = hp[s * 3 + 2] < .999f || hp[s * 3] <= 0f || hp[s * 3 + 1] <= 0f }
     }
-    private fun deckOrder(hand: IntArray, next: Int): IntArray { val r = ArrayList<Int>(); val left = deck.toMutableList()
-        for (h in hand) if (h >= 0) left.remove(deck[h]); if (next >= 0) left.remove(deck[next])
-        val old = queue.filter { it in left }; val fresh = left.filter { it !in old }.toMutableList()
-        // Пустое место занимает карта, которую сейчас точно не сыграть: эликсира на неё хватит, но ход отбросим.
-        for (h in hand) r += if (h >= 0) deck[h] else if (fresh.isNotEmpty()) fresh.removeAt(0) else -1
-        r += if (next >= 0) deck[next] else -1; r += fresh; r += old; val o = r.filter { it >= 0 }.distinct().toMutableList(); for (c in deck) if (c !in o) o += c
-        for (i in 0..3) if (hand[i] >= 0) { val k = o.indexOf(deck[hand[i]]); if (k != i) { val q = o[i]; o[i] = o[k]; o[k] = q } }
-        return o.toIntArray() }
+    /** Порядок карт для симулятора: четыре места руки, следующая, потом недавно сыгранные — последними. Неизвестное заполняем чем угодно. */
+    private fun deckOrder(hand: IntArray, next: Int): IntArray {
+        val r = IntArray(8) { -1 }; for (i in 0..3) if (hand[i] >= 0) r[i] = hand[i]; if (next >= 0 && next !in r) r[4] = next
+        val rest = ArrayDeque(mine.filter { it !in r }.sortedBy { queue.indexOf(it) }); var z = 0
+        for (i in intArrayOf(4, 5, 6, 7, 0, 1, 2, 3)) if (r[i] < 0) { r[i] = rest.removeFirstOrNull() ?: run { while (z in r || z in rest) z++; z } }
+        return r
+    }
 
     /** Что делать сейчас. [lag] — сколько пройдёт от кадра до появления карты на поле. */
     fun decide(r: Reading, lag: Float = .5f): Order? {
-        val hand = r.hand; if (hand.count { it >= 0 } < 3) return null
+        val hand = r.hand; if (hand.none { it >= 0 }) return null
         val d = tmp.copyFrom(world(hand, r.next)); for (c in casts) if (c.at > tick) d.cast(0, c.card, c.x, c.y); var k = (lag / Duel.DT).toInt(); while (k-- > 0 && !d.over) d.step(); if (d.over) return null
         d.elixir[0] = min(d.elixir[0], elixir)
         val seen = memory.hand(); val p = ai.decide(d, 0, level, if (seen.isEmpty()) null else seen) ?: return null
         if (hand[p.slot] < 0) return null
-        val c = book.cards[deck[hand[p.slot]]]; if (c.cost > r.elixir.let { if (it < 0) elixir.toInt() else it }) return null
+        val c = book.cards[hand[p.slot]]; if (c.cost > r.elixir.let { if (it < 0) elixir.toInt() else it }) return null
         return Order(p.slot, c, p.x, p.y, p.v)
     }
 

@@ -45,6 +45,8 @@ class Duel(@JvmField val book: CardBook) {
     // Игроки: колода — первые четыре карты в руке, остальные в очереди.
     @JvmField val deck = Array(2) { IntArray(8) }
     @JvmField val elixir = FloatArray(2); @JvmField val crowns = IntArray(2)
+    /** Места руки стороны 0, которыми сейчас ходить нельзя (по биту на место): карта ещё не приехала или боту незнакома. */
+    @JvmField var shut = 0
     /** Сколько эликсира пролилось зря (полная шкала) и сколько всего потрачено. */
     @JvmField val leaked = FloatArray(2); @JvmField val spent = FloatArray(2)
     @JvmField var time = 0f; @JvmField var over = false; @JvmField var winner = -1
@@ -53,7 +55,7 @@ class Duel(@JvmField val book: CardBook) {
     @JvmField var events: ArrayList<FloatArray>? = null
 
     fun copyFrom(o: Duel): Duel {
-        n = o.n; val k = n
+        n = o.n; shut = o.shut; val k = n
         System.arraycopy(o.def, 0, def, 0, k); System.arraycopy(o.ud, 0, ud, 0, k); System.arraycopy(o.rd, 0, rd, 0, k); System.arraycopy(o.air, 0, air, 0, k); System.arraycopy(o.bl, 0, bl, 0, k); System.arraycopy(o.ti, 0, ti, 0, k); System.arraycopy(o.jam, 0, jam, 0, k); System.arraycopy(o.side, 0, side, 0, k); System.arraycopy(o.x, 0, x, 0, k); System.arraycopy(o.y, 0, y, 0, k)
         System.arraycopy(o.hp, 0, hp, 0, k); System.arraycopy(o.shield, 0, shield, 0, k); System.arraycopy(o.uid, 0, uid, 0, k); System.arraycopy(o.target, 0, target, 0, k)
         System.arraycopy(o.deploy, 0, deploy, 0, k); System.arraycopy(o.cd, 0, cd, 0, k); System.arraycopy(o.stun, 0, stun, 0, k); System.arraycopy(o.slowT, 0, slowT, 0, k); System.arraycopy(o.slowV, 0, slowV, 0, k)
@@ -110,7 +112,7 @@ class Duel(@JvmField val book: CardBook) {
 
     // ───────── Розыгрыш карт ─────────
 
-    fun affordable(s: Int, slot: Int) = elixir[s] + 1e-3f >= book.cards[deck[s][slot]].cost
+    fun affordable(s: Int, slot: Int) = (s != 0 || shut == 0 || shut shr slot and 1 == 0) && elixir[s] + 1e-3f >= book.cards[deck[s][slot]].cost
 
     /** Можно ли поставить карту [c] стороне [s] в точку. */
     fun canPlace(s: Int, c: CardDef, xx: Float, yy: Float): Boolean {
@@ -261,6 +263,10 @@ class Duel(@JvmField val book: CardBook) {
                         if (c.pull && !b && d > .15f) { val k = min(d, 3.4f * DT * (if (u(j).mass >= 15f) .55f else 1f)); val dx = (zx[i] - x[j]) / d; val dy = (zy[i] - y[j]) / d; move(j, dx * k, dy * k, true) }
                     }
                 }
+                // Пустота бьёт три раза, и тем больнее, чем меньше целей в круге.
+                "void" -> { if (zk[i] >= (if (zh[i] == 0) .8f else 1.2f)) { zk[i] = 0f; zh[i]++; var k = 0; for (j in 0 until n) if (side[j] != s && alive(j) && !under(j) && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad) k++
+                    val h = if (k == 1) c.dmg else if (k <= 4) c.dmg * .481f else c.dmg * .241f; val t = if (k == 1) 97f else if (k <= 4) 51f else 35f
+                    events?.add(floatArrayOf(1f, zx[i], zy[i], c.r)); for (j in 0 until n) if (side[j] != s && alive(j) && !under(j) && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad) hurt(j, if (isTower(j)) t else h) }; end = zh[i] >= 3 }
                 "light" -> { if (zk[i] >= .5f) { zk[i] = 0f; var b = -1; for (j in 0 until n) if (side[j] != s && alive(j) && zh[i] and (1 shl (uid[j] and 31)) == 0 && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad && (b < 0 || hp[j] + shield[j] > hp[b] + shield[b])) b = j
                     if (b >= 0) { zh[i] = zh[i] or (1 shl (uid[b] and 31)); events?.add(floatArrayOf(2f, x[b], y[b], 1f)); hurt(b, if (isTower(b)) c.dmg * c.towerPct else c.dmg); if (alive(b)) zap(b, c.stun) } }; end = zt[i] >= 1.6f }
                 "grave" -> if (zt[i] >= 2.2f && zk[i] >= .545f) { zk[i] = 0f; val a = GRAVE[zh[i] % GRAVE.size]; zh[i]++; val m = if (zx[i] > W / 2) -1f else 1f; val f = if (s == 0) -1f else 1f; put(c.unit, s, zx[i] + a[0] * m, zy[i] + a[1] * f, .5f); if (zh[i] >= 12) end = true }

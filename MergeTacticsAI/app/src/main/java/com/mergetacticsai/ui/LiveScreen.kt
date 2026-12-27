@@ -36,7 +36,7 @@ class LiveBridge(cards: String, private val dark: Boolean, phone: Phone, private
 fun LiveScreen(phone: Phone, ui: (() -> Unit) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
-    val bridge = remember { runCatching { LiveBridge(context.assets.open("duel/cards.txt").bufferedReader().use { it.readText() }, dark, phone, ui, onBack) }.onFailure { Logger.log("Окно бота не открылось: ${it.message}") }.getOrNull() }
+    val bridge = remember { runCatching { LiveBridge(listOf("duel/cards.txt", "live/cards_extra.txt").joinToString("\n") { n -> context.assets.open(n).bufferedReader().use { it.readText() } }, dark, phone, ui, onBack) }.onFailure { Logger.log("Окно бота не открылось: ${it.message}") }.getOrNull() }
     if (bridge == null) { DisposableEffect(Unit) { onBack(); onDispose { } }; return }
     BackHandler { bridge.back() }
     AndroidView(

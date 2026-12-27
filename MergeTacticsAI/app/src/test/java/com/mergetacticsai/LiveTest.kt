@@ -11,11 +11,12 @@ import kotlin.math.abs
 /** Бот в обычном бою: чтение экрана, слежение, решения. Сами нейросети здесь не запускаются, их ответы подставные. */
 class LiveTest {
     private fun asset(n: String) = listOf("src/main/assets/$n", "app/src/main/assets/$n").map { File(it) }.first { it.exists() }
-    private val book = CardBook(asset("duel/cards.txt").readText())
+    private val book = CardBook(asset("duel/cards.txt").readText() + "\n" + asset("live/cards_extra.txt").readText())
     private fun ids(name: String) = Host.DECKS.getValue(name).split(' ').map { book.cardIx.getValue(it) }.toIntArray()
     private fun spot(side: Int, x: Float, y: Float, unit: String, p: Float = .8f) = Spot(side, x, y, p, FloatArray(110) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f })
-    private fun read(spots: List<Spot>, clock: Float = -1f, el: Int = 5, hp: IntArray = IntArray(6) { -1 }, bars: BooleanArray = BooleanArray(6) { true }) = Reading(spots, clock, el, hp, bars, intArrayOf(0, 1, 2, 3), 4, BooleanArray(4) { true })
-    private fun brain(foe: IntArray? = ids("Хог 2.6")) = Brain(book, asset("duel/net.txt").readText(), ids("Мегарыцарь"), foe, Host.RIVALS[3].lv, 3)
+    private fun read(spots: List<Spot>, clock: Float = -1f, el: Int = 5, hp: IntArray = IntArray(6) { -1 }, bars: BooleanArray = BooleanArray(6) { true }) = Reading(spots, clock, el, hp, bars, me.copyOf(4), me[4])
+    private val me = ids("Мегарыцарь")
+    private fun brain(foe: IntArray? = ids("Хог 2.6")) = Brain(book, asset("duel/net.txt").readText(), me, foe, Host.RIVALS[3].lv, 3)
 
     @Test fun `имена сети и симулятора совпадают`() {
         assertEquals(110, Names.UNITS.size)
@@ -23,6 +24,7 @@ class LiveTest {
         assertEquals(setOf("giant_snowball", "phoenix_egg", "bomb"), Names.UNITS.filter { Names.sim(it) == null }.toSet())
     }
     @Test fun `у каждой карты есть картинка`() { val art = asset("live/cards_vec.txt").readLines().map { it.substringBefore(' ') }.toSet(); val no = book.cards.map { it.key }.filter { Names.art(it) !in art }; assertEquals(emptyList<String>(), no); assertTrue("blank" in art)
+        val odd = art.mapNotNull { Names.card(it) }.toSet() - book.cardIx.keys; assertEquals(setOf("blank", "clone", "mirror", "goblin_curse"), odd)
         for (l in asset("live/cards_vec.txt").readLines().filter { it.isNotBlank() }) assertEquals(129, l.split(' ').size) }
     @Test fun `каждое войско колод бот может узнать`() { for (n in Host.DECKS.keys) { val b = brain(ids(n)); for (c in ids(n)) for (q in book.cards[c].squads) { val name = book.units[q.unit].name; assertTrue("$n: $name", Names.UNITS.indices.any { b.tracks.allowed[1]!![it] && Names.sim(Names.UNITS[it]).let { s -> s == name || (s == "Musketeer" && name == "ThreeMusk") || (s == "Goblin_Stab" && name == "Goblin") } }) } } }
     @Test fun `часы читаются в обе стороны`() { assertEquals(31f, Hud.clock("2:29"), 0f); assertEquals(180f, Hud.clock("0:00"), 0f); assertEquals(181f, Hud.clock("+1:59"), 0f); assertEquals(-1f, Hud.clock("9:59"), 0f); assertEquals(-1f, Hud.clock("12"), 0f) }
@@ -32,24 +34,38 @@ class LiveTest {
     @Test fun `клетки переводятся в точки экрана`() { val g = Geo.guess(540, 1200); assertEquals(270f, g.sx(9f), .5f); assertTrue(g.sx(0f) > 0f && g.sx(18f) < 540f); assertTrue(g.sy(0f) in 100f..180f && g.sy(32f) in 820f..920f)
         val s = g.slot(0); assertTrue(s[0] in 130f..220f && s[1] in 1000f..1190f); val a = Geo.guess(1080, 1920); assertEquals(1080 * 33.5f / 368, a.sx(0f), 12f); assertEquals(1920 * 79.4f / 652, a.sy(0f), 6f) }
     @Test fun `вырезка берёт нужное место и не выходит за край`() { val f = Frame(40, 40, IntArray(1600) { if (it % 40 < 20) 0xFFFF0000.toInt() else 0xFF0000FF.toInt() }); val b = f.grab(-10f, -10f, 50f, 50f, 6, 6); assertEquals(255, b[0].toInt() and 255); assertEquals(255, b[5 * 3 + 2].toInt() and 255) }
-    @Test fun `в руке карты не повторяются`() { val h = Hand("a b c d e f g h".split(' ')); val s = Array(5) { FloatArray(9) { .1f } }; s[1][2] = .9f; s[2][2] = .8f; s[2][3] = .7f; s[3][5] = .9f; s[4][8] = .9f; s[0][1] = .9f
-        h.update(s, BooleanArray(5) { it != 3 }); assertArrayEquals(intArrayOf(2, 3, 5, -1), h.slot); assertEquals(1, h.next); assertArrayEquals(booleanArrayOf(true, true, false, false), h.ready) }
+    /** Подставная сеть карт: каждая «картинка» — цвет, и вектор карты равен этому цвету. */
+    private class Paint(val order: List<String>) : Nets {
+        override fun units(view: ByteArray) = throw IllegalStateException(); override fun digits(kind: Digits, n: Int, img: ByteArray) = throw IllegalStateException()
+        override fun cards(n: Int, img: ByteArray) = Array(n) { i -> val c = img[(i * 72 + 36) * 56 * 3 + 28 * 3].toInt() and 255; FloatArray(order.size) { if (it == c) .95f else .1f } } }
+    private fun hand(vararg looks: List<String>): Hand { val l = asset("live/cards_vec.txt").readLines().filter { it.isNotBlank() }.map { it.substringBefore(' ') }; val hud = Hud(Paint(l), l, Array(l.size) { i -> FloatArray(l.size) { if (it == i) 1f else 0f } }); val h = Hand(hud); val g = Geo.guess(540, 1200)
+        for (look in looks) { val px = IntArray(540 * 1200); for (i in 0..4) { val b = if (i == 4) g.next() else g.card(i); val c = l.indexOf(look[i]); for (y in b[1].toInt() - 2..minOf(1199, b[3].toInt() + 2)) for (x in b[0].toInt() - 2..b[2].toInt() + 2) px[y * 540 + x] = c shl 16 }; repeat(4) { h.look(Frame(540, 1200, px), g) } }; return h }
+    @Test fun `колода читается с экрана сама`() {
+        val h = hand("goblin_drill spear_goblins arrows magic_archer goblin_hut".split(' ')); assertEquals("goblin_drill", h.name(0)); assertEquals("goblin_hut", h.nextName); assertEquals(5, h.deck.size)
+        val g = hand("goblin_drill spear_goblins arrows magic_archer goblin_hut".split(' '), "blank spear_goblins arrows magic_archer bomber".split(' '), "goblin_hut spear_goblins skeletons knight bomber".split(' ')); assertEquals("goblin_hut", g.name(0))
+        assertEquals("goblin_drill spear_goblins arrows magic_archer goblin_hut bomber skeletons knight".split(' ').toSet(), g.deck.toSet()) }
+    @Test fun `пустое место и эволюция`() { val h = hand("skeletons_ev1 the_log minipekka x_bow void".split(' '), "blank the_log minipekka x_bow void".split(' ')); assertNull(h.name(0)); assertEquals(listOf("log", "mini_pekka", "xbow"), (1..3).map { h.name(it) }); assertEquals("void", h.nextName); assertTrue("skeletons" in h.deck) }
+    @Test fun `закрытым местом бот не ходит`() { val b = brain(); val r0 = read(listOf(spot(1, 3.5f, 18f, "hog_rider")), 30f, 10); for (i in 0..14) { val r = Reading(r0.spots, 30f + (i * .3f).toInt(), 10, r0.towers, r0.bars, intArrayOf(Reading.NONE, Reading.ODD, me[2], me[3]), me[4]); b.see(r, i * .3f); b.decide(r)?.let { assertTrue(it.slot >= 2); assertTrue(it.card.id == me[it.slot]) } } }
+    @Test fun `пустота бьёт одну цель сильнее, чем толпу`() { fun hit(n: Int): Float { val d = com.mergetacticsai.duel.Duel(book); d.start(me, me, 1); for (i in 0 until n) d.seen(book.unitIx.getValue("Giant"), 1, 8.6f + i * .4f, 11f, 1f, 9f); val h = d.hp[6]; d.cast(0, book.cards[book.cardIx.getValue("void")], 9f, 11f); repeat(40) { d.step() }; return h - d.hp[6] }
+        assertEquals(696f * 3, hit(1), 5f); assertEquals(696f * .481f * 3, hit(3), 5f) }
+    @Test fun `бур профи ставят вплотную к башне`() { val d = com.mergetacticsai.duel.Duel(book); d.start(me, me, 1); val c = book.cards[book.cardIx.getValue("goblin_drill")]; for ((x, y) in listOf(6f to 7f, 1f to 7f, 3f to 9f, 12f to 7f, 17f to 7f)) assertTrue("$x $y", d.canPlace(0, c, x, y)) }
     @Test fun `одно войско — один след, пропуск кадра не страшен`() { val t = Tracker { false }; for (i in 0..12) t.update(if (i % 4 == 3) emptyList() else listOf(spot(1, 5f, 8f + i * .3f, "knight")), i * .3f)
         assertEquals(1, t.list.size); assertEquals("knight", Names.UNITS[t.list[0].unit]); assertEquals(11.6f, t.list[0].y, .6f); for (i in 13..18) t.update(emptyList(), i * .3f); assertTrue(t.list.isEmpty()) }
     @Test fun `одиночная ошибка имени не переименовывает войско`() { val t = Tracker { false }; for (i in 0..8) t.update(listOf(spot(1, 5f, 9f, if (i == 5) "giant" else "knight")), i * .3f); assertEquals("knight", Names.UNITS[t.list[0].unit]) }
     @Test fun `карта соперника списывает эликсир один раз`() { val b = brain(); for (i in 0..20) b.see(read(if (i < 5) emptyList() else listOf(spot(1, 4f, 12f, "hog_rider")), 10f + (i * .3f).toInt()), i * .3f)
         assertEquals(1, b.memory.order.size); assertEquals("hog", book.cards[b.memory.order[0]].key); assertTrue("эликсир ${b.rival}", b.rival in 2f..6f) }
-    @Test fun `войска попадают в просчёт и исчезают из него`() { val b = brain(); fun go(a: Int, z: Int, l: List<Spot>) { for (i in a..z) { b.see(read(l, 20f + (i * .3f).toInt()), i * .3f); b.world(intArrayOf(0, 1, 2, 3), 4) } }
-        go(0, 6, listOf(spot(1, 14f, 20f, "musketeer"))); val d = b.world(intArrayOf(0, 1, 2, 3), 4); assertEquals(1, (6 until d.n).count { d.side[it] == 1 }); val i = (6 until d.n).first { d.side[it] == 1 }; assertTrue(abs(d.x[i] - 14f) + abs(d.y[i] - 20f) < 2f)
-        go(7, 18, emptyList()); assertEquals(0, b.world(intArrayOf(0, 1, 2, 3), 4).let { e -> (6 until e.n).count { e.side[it] == 1 } }) }
+    @Test fun `войска попадают в просчёт и исчезают из него`() { val b = brain(); fun go(a: Int, z: Int, l: List<Spot>) { for (i in a..z) { b.see(read(l, 20f + (i * .3f).toInt()), i * .3f); b.world(me.copyOf(4), me[4]) } }
+        go(0, 6, listOf(spot(1, 14f, 20f, "musketeer"))); val d = b.world(me.copyOf(4), me[4]); assertEquals(1, (6 until d.n).count { d.side[it] == 1 }); val i = (6 until d.n).first { d.side[it] == 1 }; assertTrue(abs(d.x[i] - 14f) + abs(d.y[i] - 20f) < 2f)
+        go(7, 18, emptyList()); assertEquals(0, b.world(me.copyOf(4), me[4]).let { e -> (6 until e.n).count { e.side[it] == 1 } }) }
     @Test fun `башня падает только когда пропала полоса`() { val b = brain(); val hp = intArrayOf(3052, 3052, -1, 3052, 3052, -1); for (i in 0..5) b.see(read(emptyList(), 5f + i, hp = hp), i.toFloat()); val no = intArrayOf(3052, 3052, -1, -1, 3052, -1)
         for (i in 6..9) b.see(read(emptyList(), 5f + i, hp = no), i.toFloat()); assertEquals(1f, b.hp[3], 0f); for (i in 10..14) b.see(read(emptyList(), 5f + i, hp = no, bars = booleanArrayOf(true, true, true, false, true, true)), i.toFloat()); assertEquals(0f, b.hp[3], 0f) }
     @Test fun `бот защищается от всадника и ставит карту на своей половине`() { val b = brain(); var o: Order? = null; for (i in 0..12) { val r = read(listOf(spot(1, 3.5f, 13f + i * .25f, "hog_rider")), 30f + (i * .3f).toInt(), 9, intArrayOf(3052, 3052, -1, 3052, 3052, -1)); b.see(r, i * .3f); if (o == null) o = b.decide(r) }
         assertNotNull("бот должен ответить", o); assertTrue(o!!.y > 15f || o!!.card.anywhere); assertTrue(o!!.card.cost <= 9) }
     @Test fun `не хватает эликсира — не ходит`() { val b = brain(); for (i in 0..8) { val r = read(listOf(spot(1, 3.5f, 14f, "hog_rider")), 30f + (i * .3f).toInt(), 0); b.see(r, i * .3f); assertNull(b.decide(r)) } }
-    @Test fun `экран бота хранит колоды и не запускается без разрешений`() { val mem = HashMap<String, String>(); var started: List<String>? = null; var ok = false
-        val ph = object : Phone { override val capture get() = ok; override val access get() = true; override val running get() = started != null; override val state get() = "off"; override fun askCapture() {}; override fun askAccess() {}; override fun openGame() {}; override fun share() {}; override fun start(deck: List<String>, foe: List<String>?, level: String) { started = deck }; override fun stop() { started = null }; override fun forgetScreen() {}; override fun log() = listOf("a \"b\""); override fun sight(): Pair<String, String>? = null; override fun score() = IntArray(3); override fun load(k: String) = mem[k] ?: ""; override fun save(k: String, v: String) { mem[k] = v } }
-        val h = LiveHost(asset("duel/cards.txt").readText(), ph); org.json.JSONObject(h.receive("init")); assertEquals(LiveHost.BEST, Host.DECKS.entries.first { it.value == h.deck.joinToString(" ") }.key)
-        h.receive("start|game"); assertNull(started); ok = true; h.receive("deck|" + Host.DECKS["Хог 2.6"]); h.receive("deck|hog hog"); h.receive("foe|" + Host.DECKS["Голем"]); org.json.JSONObject(h.receive("start")); assertEquals(8, started!!.size); assertEquals("hog", started!![0])
-        val g = LiveHost(asset("duel/cards.txt").readText(), ph); assertEquals(h.deck, g.deck); assertEquals("golem", g.foe!![0]); g.receive("foe|"); assertNull(g.foe) }
+    @Test fun `экран бота хранит колоды и не запускается без разрешений`() { val mem = HashMap<String, String>(); var started: List<String>? = null; var ok = false; var on = false
+        val ph = object : Phone { override val capture get() = ok; override val access get() = true; override val running get() = on; override val state get() = "off"; override fun askCapture() {}; override fun askAccess() {}; override fun openGame() {}; override fun share() {}; override fun start(foe: List<String>?, level: String) { on = true; started = foe }; override fun stop() { on = false }; override fun forgetScreen() {}; override fun log() = listOf("a \"b\""); override fun sight(): Pair<String, String>? = null; override fun score() = IntArray(3); override fun load(k: String) = mem[k] ?: ""; override fun save(k: String, v: String) { mem[k] = v } }
+        val all = asset("duel/cards.txt").readText() + "\n" + asset("live/cards_extra.txt").readText(); val h = LiveHost(all, ph); val o = org.json.JSONObject(h.receive("init")); assertNotNull(o)
+        for (t in LiveHost.TIPS) { val k = t.cards.split(' '); assertEquals(8, k.toSet().size); for (c in k) assertTrue(c, c in book.cardIx) }
+        h.receive("start|game"); assertFalse(on); ok = true; h.receive("start"); assertTrue(on); assertNull(started); h.receive("foe|hog hog"); assertNull(h.foe); h.receive("foe|" + Host.DECKS["Голем"]); h.receive("start"); assertEquals("golem", started!![0])
+        val g = LiveHost(all, ph); assertEquals(h.foe, g.foe); g.receive("foe|"); assertNull(g.foe) }
 }
