@@ -1,0 +1,13 @@
+import com.mergetacticsai.live.*
+import com.mergetacticsai.duel.*
+import com.sun.net.httpserver.HttpServer
+import java.io.File
+/** Страница бота в браузере: телефон изображает заглушка, а «что видит бот» — настоящий прогон кадров через сети. */
+object ServeL { @JvmStatic fun main(a: Array<String>) { val R = File("../MergeTacticsAI/app/src/main/assets"); val all = File(R, "duel/cards.txt").readText() + "\n" + File(R, "live/cards_extra.txt").readText(); var cap = false; var acc = false; var run = false; val lg = ArrayList<String>(); val mem = HashMap<String, String>(); var shot: Shot? = null
+ if (a.size > 1) { val (nm, v) = vecs("cards_vec.txt"); val c = LiveCore(CardBook(all), File(R, "duel/net.txt").readText(), PyNets(), nm, v, null, Host.RIVALS[3], null, {}, { lg += "16:02:11  $it" }); var t = 0f; for (i in 0 until a[1].toInt()) { t += 1f; c.frame(raw("/home/claude/w/b1/raw/%04d.raw".format(i + 1)), t, .5f) }; shot = c.last }
+ val ph = object : Phone { override val capture get() = cap; override val access get() = acc; override val running get() = run; override val state get() = if (run) "play" else "off"; override fun askCapture() { cap = true }; override fun askAccess() { acc = true }; override fun openGame() {}; override fun share() {}
+  override fun start(own: List<String>?, foe: List<String>?, level: String) { run = true }; override fun stop() { run = false }; override fun forgetScreen() {}; override fun log() = lg.toList(); override fun score() = intArrayOf(3, 2, 1); override fun load(k: String) = mem[k] ?: ""; override fun save(k: String, v: String) { mem[k] = v }
+  override fun sight(): Pair<String, String>? { val s = shot ?: return null; val im = java.awt.image.BufferedImage(Geo.VW, Geo.VH, 1); for (i in 0 until Geo.VW * Geo.VH) { val o = i * 3; im.setRGB(i % Geo.VW, i / Geo.VW, ((s.view[o].toInt() and 255) shl 16) or ((s.view[o + 1].toInt() and 255) shl 8) or (s.view[o + 2].toInt() and 255)) }; val b = java.io.ByteArrayOutputStream(); javax.imageio.ImageIO.write(im, "jpg", b); return java.util.Base64.getEncoder().encodeToString(b.toByteArray()) to s.json } }
+ val h = LiveHost(all, ph); val s = HttpServer.create(java.net.InetSocketAddress(a[0].toInt()), 0)
+ s.createContext("/live") { x -> val b = (runCatching { h.receive(x.requestBody.readBytes().toString(Charsets.UTF_8)) }.getOrElse { it.printStackTrace(); "{}" }).toByteArray(); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }
+ s.createContext("/") { x -> val b = File(R, "live/index.html").readBytes(); x.responseHeaders.add("Content-Type", "text/html; charset=utf-8"); x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }; s.start(); println("готов"); Thread.sleep(200000); System.exit(0) } }

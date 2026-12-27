@@ -71,7 +71,8 @@ class Tracker(private val still: (Int) -> Boolean) {
 
 /** Что прочитано с одного кадра. −1 — не видно. */
 class Reading(val spots: List<Spot>, val clock: Float, val elixir: Int, val towers: IntArray, val bars: BooleanArray, /** Карты в руке и следующая: номера в [CardBook]. [NONE] — пустое место, [ODD] — карта, которой у нас нет. */ val hand: IntArray, val next: Int,
-    /** На какие башни смотрели в этом кадре; null — на все. */ val looked: BooleanArray? = null) {
+    /** На какие башни смотрели в этом кадре; null — на все. */ val looked: BooleanArray? = null,
+    /** Насколько закрашена полоса здоровья башни; −1 или null — не видно. */ val fill: FloatArray? = null) {
     companion object { const val NONE = -1; const val ODD = -2 }
 }
 
@@ -140,10 +141,15 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         rival = min(10f, rival + dt * rate)
         // Заклинания на поле не видны. Если по расчёту соперник давно сидит с полной шкалой, он, скорее всего, что-то кинул.
         if (rival > 9.7f) { full10 += dt; if (full10 > 1.5f) { full10 = 0f; rival -= spell } } else full10 = 0f
-        for (i in 0 until 6) { val v = r.towers[i]
+        for (i in 0 until 6) { val v0 = r.towers[i]; val part = r.fill?.get(i) ?: -1f
+            // Число, которое спорит с полосой здоровья, прочитано неверно: из «2787» получается «27».
+            val v = if (v0 > 0 && part >= 0f && full[i] > 0f && abs(v0 / full[i] - part) > .13f) -1 else v0
             if (v > 0 && hp[i] > 0f) {
                 if (full[i] == 0f) { full[i] = v.toFloat(); val m = if (i % 3 == 2) -1 else i / 3 * 3 + 1 - i % 3; if (m >= 0 && full[m] > full[i]) full[i] = full[m]; if (i % 3 == 2) full[i] = max(full[i], 4824f * (full[i / 3 * 3].takeIf { it > 0f } ?: 3052f) / 3052f) }
-                health(i, v); gone[i] = -1f
+                health(i, v); gone[i] = -1f; mute[i] = 0
+            } else if (part >= .02f && hp[i] > 0f && full[i] > 0f) { gone[i] = -1f; low[i] = 0
+                // Числа не видно, полосу видно: верим ей, когда она дважды подряд показала одно и то же.
+                if (abs(part - hp[i]) > .035f && mute[i] > 0 && abs(part - bar[i]) < .03f) hp[i] = part; bar[i] = part; mute[i]++
             } else if (i % 3 != 2 && hp[i] > 0f && r.looked?.get(i) != false) { if (r.bars[i]) gone[i] = -1f else { if (gone[i] < 0f) gone[i] = time; if (time - gone[i] > 2.5f && full[i] > 0f) { hp[i] = 0f; log += "упала башня " + (if (i < 3) "бота" else "соперника") } } } }
         tracks.update(r.spots, tick); doubt(); charge()
     }
@@ -161,6 +167,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         if (low[i] == 0 || v > low[i] * 1.1f + 5) { low[i] = v; lowAt[i] = tick; return }
         if (!cut || tick - lowAt[i] >= 3f) { hp[i] = q; low[i] = 0 }
     }
+    private val mute = IntArray(6); private val bar = FloatArray(6)
     private val up = IntArray(6); private val lowAt = FloatArray(6)
 
     /** Сколько разных войск соперника явно не из названной колоды. */

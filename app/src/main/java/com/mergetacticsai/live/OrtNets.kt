@@ -24,10 +24,28 @@ class OrtSmash(model: ByteArray, threads: Int = 2) : SmashNet, AutoCloseable {
     override fun close() { s.close(); opt.close() }
 }
 
-/** Сети на телефоне: ONNX Runtime, обычный процессор. [open] отдаёт файл модели по имени. */
-class OrtNets(open: (String) -> ByteArray, threads: Int = 4) : Nets, AutoCloseable {
+/** Сети на телефоне: ONNX Runtime, обычный процессор. [open] отдаёт файл модели по имени, [setup] — как запускать главную сеть: число потоков, «x» в конце — через XNNPACK. */
+class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoCloseable {
+    companion object {
+        private fun options(setup: String) = OrtSession.SessionOptions().apply { val n = setup.removeSuffix("x").toIntOrNull() ?: 4
+            if (setup.endsWith("x")) { setIntraOpNumThreads(1); addConfigEntry("session.intra_op.allow_spinning", "0"); addXnnpack(mapOf("intra_op_num_threads" to n.toString())) } else setIntraOpNumThreads(n) }
+
+        /**
+         * Подбирает самый быстрый запуск главной сети на этом телефоне: ядра у всех разные, и лишние медленные ядра иногда только мешают.
+         * Каждый вариант прогоняется несколько раз на одной картинке, ответы сверяются с первым. [trying] запоминает вариант до пробы: если приложение на нём упадёт, второй раз его не пробуем.
+         */
+        fun tune(model: ByteArray, cores: Int, skip: Set<String>, trying: (String?) -> Unit, log: (String) -> Unit): String {
+            val env = OrtEnvironment.getEnvironment(); val pic = ByteArray(Geo.VW * Geo.VH * 3) { (it * 31 % 251).toByte() }; var first: FloatArray? = null; val out = ArrayList<Pair<String, Float>>()
+            for (v in Speed.variants(cores)) { if (v in skip) continue; trying(v)
+                runCatching { options(v).use { o -> env.createSession(model, o).use { s -> var ans = FloatArray(0); val ms = FloatArray(5) { val d = ByteBuffer.allocateDirect(pic.size).order(ByteOrder.nativeOrder()); d.put(pic); d.rewind(); val t = System.nanoTime()
+                    OnnxTensor.createTensor(env, d, longArrayOf(1L, Geo.VH.toLong(), Geo.VW.toLong(), 3L), OnnxJavaType.UINT8).use { x -> s.run(mapOf("images" to x)).use { r -> val q = (r.get("pres").get() as OnnxTensor).getFloatBuffer(); ans = FloatArray(q.remaining()); q.get(ans) } }; (System.nanoTime() - t) / 1e6f }
+                    val f = first; if (f == null) first = ans; if (f == null || Speed.same(f, ans)) out += v to Speed.typical(ms) } } }
+                trying(null) }
+            log("Скорость зрения: " + out.joinToString(", ") { "${it.first} — ${it.second.toInt()} мс" }); return Speed.best(out) ?: "4"
+        }
+    }
     private val env = OrtEnvironment.getEnvironment()
-    private val opt = OrtSession.SessionOptions().apply { setIntraOpNumThreads(threads) }
+    private val opt = options(setup)
     private val one = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1) }
     private val unit = env.createSession(open("units.onnx"), opt)
     private val card = env.createSession(open("cards.onnx"), one)

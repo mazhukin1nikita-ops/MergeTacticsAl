@@ -518,7 +518,7 @@ class MainActivity : ComponentActivity() {
         override fun openGame() { runOnUiThread { packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")?.let { startActivity(it) } ?: liveLoop.log("Clash Royale на этом телефоне не установлена") } }
         override fun share() { runOnUiThread { shareBattle() } }
         // Два бота сразу мешали бы друг другу: кадр экрана достаётся только одному.
-        override fun start(foe: List<String>?, level: String) { controller.forceStop(); loop.stop(); localLoop.stop(); liveLoop.start(scope, foe, level) }
+        override fun start(own: List<String>?, foe: List<String>?, level: String) { controller.forceStop(); loop.stop(); localLoop.stop(); liveLoop.start(scope, own, foe, level) }
         override fun stop() { liveLoop.stop() }
         override fun forgetScreen() { liveLoop.forgetScreen() }
         override fun log() = liveLoop.tail()

@@ -7,7 +7,7 @@ import com.mergetacticsai.duel.Host
 interface Phone {
     val capture: Boolean; val access: Boolean; val running: Boolean; val state: String
     fun askCapture(); fun askAccess(); fun openGame(); fun share()
-    fun start(foe: List<String>?, level: String); fun stop(); fun forgetScreen()
+    /** [own] — колода бота, [foe] — колода соперника; null — не вписана. */ fun start(own: List<String>?, foe: List<String>?, level: String); fun stop(); fun forgetScreen()
     fun log(): List<String>; fun sight(): Pair<String, String>?; fun score(): IntArray
     fun load(k: String): String; fun save(k: String, v: String)
 }
@@ -32,15 +32,17 @@ class LiveHost(cards: String, private val phone: Phone) {
     private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\""
     private fun cards(s: String) = s.split(' ').filter { it in book.cardIx }.distinct()
     var foe = cards(phone.load("foe")).takeIf { it.size == 8 }; private set
+    var own = cards(phone.load("own")).takeIf { it.size == 8 }; private set
     var level = phone.load("mind").takeIf { l -> LEVELS.any { it.first == l } } ?: SMASH; private set
 
     fun receive(cmd: String): String { val z = cmd.split('|')
         when (z[0]) {
             "init" -> return init()
             "foe" -> { foe = cards(z[1]).takeIf { it.size == 8 }; phone.save("foe", foe?.joinToString(" ") ?: "") }
+            "own" -> { own = cards(z[1]).takeIf { it.size == 8 }; phone.save("own", own?.joinToString(" ") ?: "") }
             "level" -> if (LEVELS.any { it.first == z[1] }) { level = z[1]; phone.save("mind", level) }
             "capture" -> phone.askCapture(); "access" -> phone.askAccess(); "game" -> phone.openGame(); "share" -> phone.share(); "forget" -> phone.forgetScreen()
-            "start" -> if (phone.capture && phone.access) { phone.start(foe, level); if (z.getOrNull(1) == "game") phone.openGame() }
+            "start" -> if (phone.capture && phone.access) { phone.start(own, foe, level); if (z.getOrNull(1) == "game") phone.openGame() }
             "stop" -> phone.stop()
             "sight" -> { val s = phone.sight() ?: return "{}"; return "{\"img\":${q(s.first)},\"d\":${s.second}}" }
         }
@@ -50,6 +52,6 @@ class LiveHost(cards: String, private val phone: Phone) {
         b.append("],\"tips\":["); TIPS.forEachIndexed { i, e -> if (i > 0) b.append(','); b.append("{\"name\":${q(e.name)},\"cards\":${q(e.cards)},\"win\":${e.win}}") }
         b.append("],\"decks\":["); Host.DECKS.entries.forEachIndexed { i, e -> if (i > 0) b.append(','); b.append("{\"name\":${q(e.key)},\"cards\":${q(e.value)}}") }
         b.append("],\"levels\":["); LEVELS.forEachIndexed { i, r -> if (i > 0) b.append(','); b.append("{\"key\":${q(r.first)},\"title\":${q(r.second)}}") }
-        return b.append("],\"foe\":${q(foe?.joinToString(" ") ?: "")},\"level\":${q(level)},\"s\":${status()}}").toString() }
+        return b.append("],\"foe\":${q(foe?.joinToString(" ") ?: "")},\"own\":${q(own?.joinToString(" ") ?: "")},\"level\":${q(level)},\"s\":${status()}}").toString() }
     private fun status(): String { val s = phone.score(); return "{\"cap\":${phone.capture},\"acc\":${phone.access},\"run\":${phone.running},\"state\":${q(phone.state)},\"score\":[${s.joinToString(",")}],\"log\":[${phone.log().joinToString(",") { q(it) }}]}" }
 }

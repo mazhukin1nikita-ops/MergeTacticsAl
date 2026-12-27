@@ -78,11 +78,15 @@ data class Geo(
     fun panel(l: Int, t: Int, r: Int, b: Int) = floatArrayOf(l * k, h - (BH - t) * k - hud, r * k, h - (BH - b) * k - hud)
     fun top(l: Int, t: Int, r: Int, b: Int) = floatArrayOf(l * k, t * k + clock, r * k, b * k + clock)
     /** Картинка следующей карты. */
-    fun next(): FloatArray { val b = panel(27, 610, 55, 645); return floatArrayOf(b[0] + nx, b[1], b[2] + nx, b[3]) }
+    fun next(): FloatArray { val b = box(27f, 27f, 610f, 608f, 28f, 28f, 35f, 36f); return floatArrayOf(b[0] + nx, b[1], b[2] + nx, b[3]) }
     /** Карта в месте [i] руки. */
-    fun card(i: Int) = panel(Hud.CARD_X + i * 66, Hud.CARD_Y, Hud.CARD_X + i * 66 + 61, Hud.CARD_Y + 76)
+    fun card(i: Int) = box(Hud.CARD_X + i * 66f, 81.1f + i * 69.5f, Hud.CARD_Y.toFloat(), 540.2f, 61f, 64.1f, 76f, 80.8f)
+    /** Вытянутость экрана: 0 — 9:16, 1 — 20:9. На высоких экранах карты чуть крупнее и стоят шире: числа сняты с боя на Redmi Note 13. */
+    private val tall get() = ((h.toFloat() / w - 1.772f) / (2.16f - 1.772f)).coerceIn(0f, 1f)
+    private fun box(x0: Float, x1: Float, y0: Float, y1: Float, w0: Float, w1: Float, h0: Float, h1: Float): FloatArray { val t = tall; val x = x0 + (x1 - x0) * t; val y = y0 + (y1 - y0) * t; val a = w0 + (w1 - w0) * t; val b = h0 + (h1 - h0) * t
+        return floatArrayOf(x * k, h - (BH - y) * k - hud, (x + a) * k, h - (BH - y - b) * k - hud) }
     /** Центр карты в руке. */
-    fun slot(i: Int): FloatArray { val b = panel(Hud.CARD_X + i * 66, Hud.CARD_Y, Hud.CARD_X + i * 66 + 61, Hud.CARD_Y + 76); return floatArrayOf((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) }
+    fun slot(i: Int): FloatArray { val b = card(i); return floatArrayOf((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) }
     fun scaled(s: Float) = Geo((w * s).toInt(), (h * s).toInt(), tw * s, th * s, ax * s, ay * s, hud * s, clock * s, nx * s)
 }
 
@@ -138,6 +142,19 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
         return hp to bar
     }
 
+    /** Насколько закрашена полоса здоровья каждой боковой башни, 0..1; −1 — полосу не видно. Полосу не путает ни шрифт, ни надпись на части числа. */
+    fun fill(f: Frame, g: Geo): FloatArray = FloatArray(6) { i -> if (i % 3 == 2) return@FloatArray -1f
+        val x = if (i % 3 == 0) 77.8f else 262.7f; val y = if (i >= 3) 115.06f else 416.5f; val e = if (i >= 3) 2.32f else 1.74f
+        fun fx(v: Float) = g.sx((v - Geo.GX) / Geo.GW)
+        fun fy(v: Float) = g.sy((v - Geo.GY) / Geo.GH)
+        val n = 66; val b = f.grab(fx(x), fy(y), fx(x + 38.26f), fy(y + e), n, 1); val on = IntArray(n + 1); val off = IntArray(n + 1)
+        for (q in 0 until n) { val r = b[q * 3].toInt() and 255; val v = b[q * 3 + 1].toInt() and 255; val c = b[q * 3 + 2].toInt() and 255
+            on[q + 1] = on[q] + if (if (i >= 3) r - v > 105 && r > 180 else c > 195 && v > 150 && c - r > 50) 1 else 0
+            off[q + 1] = off[q] + if (if (i >= 3) r in 46..134 && v < 75 && c < 130 else c < 140 && r < 75 && c - r > 10) 1 else 0 }
+        // Слева закрашено, справа пусто: ищем границу, где это верно для большинства точек.
+        var m = 0; var s = -1; for (q in 0..n) { val z = on[q] + off[n] - off[q]; if (z > s) { s = z; m = q } }
+        if (s < n * .85f) -1f else m / n.toFloat() }
+
     /** Чьи картинки сеть вообще может назвать: имя карты у нас → номера картинок (обычная и эволюция). Пусто — [Names.BLANK]. */
     private val arts: Map<String, IntArray> = names.indices.groupBy { Names.card(names[it]) }.filterKeys { it != null }.map { it.key!! to it.value.toIntArray() }.toMap()
     val cards: List<String> = arts.keys.toList(); private val rows = cards.map { arts.getValue(it) }.toTypedArray()
@@ -161,13 +178,17 @@ class Hand(private val hud: Hud) {
     /** Карта в каждом месте (номер в [Hud.cards]) или [EMPTY]. */
     val slot = IntArray(4) { EMPTY }; var next = EMPTY; private set
     /** Узнанные карты колоды и сколько раз каждую видели. */
-    private val seen = LinkedHashMap<Int, Int>(); private val doubt = IntArray(5) { -2 }; private val times = IntArray(5); private var turn = 0
-    val deck: List<String> get() = seen.entries.sortedByDescending { it.value }.take(8).map { names[it.key] }
+    private val seen = LinkedHashMap<Int, Int>(); private val doubt = IntArray(5) { -2 }; private val run = IntArray(5); private val dark = IntArray(5); private val times = IntArray(5); private var turn = 0
+    /** Колода, которую вписал игрок: выбираем только из неё. Если на экране уверенно видны две чужие карты, вписали не то, и мы её забываем. */
+    private var own: Set<Int>? = null; private val alien = HashSet<Int>()
+    /** Вписанная колода не совпала с тем, что на экране. */
+    var wrong = false; private set
+    val deck: List<String> get() = (own?.toList() ?: seen.entries.sortedByDescending { it.value }.take(8).map { it.key }).map { names[it] }
     /** Место, откуда только что сыграли карту: его смотрим каждый кадр. */
     var hot = -1
     fun name(i: Int) = if (slot[i] < 0) null else names[slot[i]]
     val nextName get() = if (next < 0) null else names[next]
-    fun reset() { slot.fill(EMPTY); next = EMPTY; seen.clear(); doubt.fill(-2); times.fill(0) }
+    fun reset(deck: List<String>? = null) { slot.fill(EMPTY); next = EMPTY; seen.clear(); alien.clear(); wrong = false; doubt.fill(-2); run.fill(0); dark.fill(0); times.fill(0); own = deck?.map { names.indexOf(it) }?.toSet()?.takeIf { it.size == 8 && -1 !in it } }
 
     /** Смотрит на руку. Чтобы не тратить время, уверенно узнанные карты перепроверяет по одной за кадр. */
     fun look(f: Frame, g: Geo) {
@@ -175,17 +196,20 @@ class Hand(private val hud: Hud) {
         val m = hud.match(f, who.map { if (it == 4) g.next() else g.card(it) })
         for ((q, i) in who.withIndex()) put(i, m[q])
     }
-    private fun put(i: Int, v: FloatArray) {
-        val full = seen.count { it.value >= 3 } >= 8; var b = -1; var c = -1f
-        for (k in v.indices) { val s = v[k] + (if (k in seen) .08f else 0f) - (if (full && k !in seen && k != blank) .25f else 0f); if (b < 0 || s > v[b] + (if (b in seen) .08f else 0f) - (if (full && b !in seen && b != blank) .25f else 0f)) b = k }
-        for (k in v.indices) if (k != b && v[k] > c) c = v[k]
-        val sure = v[b] >= SURE && v[b] - c > .1f || k(b) && v[b] >= .5f && v[b] - c > 0f
-        if (b == blank) { if (v[b] >= .7f) { set(i, EMPTY); times[i] = 0; doubt[i] = -2 }; return }
-        if (!sure) return
-        // Новую карту берём со второго раза подряд, очень уверенную — сразу.
-        if (!k(b) && v[b] < .82f && doubt[i] != b) { doubt[i] = b; return }
-        doubt[i] = -2; if (cur(i) == b) times[i]++ else { set(i, b); times[i] = 1 }; seen.merge(b, 1, Int::plus)
+    /** [v] — сходство вырезки с каждой картой. */
+    fun put(i: Int, v: FloatArray) {
+        var o = own; if (o != null) { val top = v.indices.maxByOrNull { v[it] }!!; if (top != blank && top !in o && v[top] >= .85f && i < 4) { alien += top; if (alien.size >= 2) { own = null; o = null; wrong = true; seen.clear() } } }
+        val full = o == null && seen.count { it.value >= 3 } >= 8; fun w(k: Int) = v[k] + (if (k in seen) .08f else 0f) - (if (full && k !in seen && k != blank) .25f else 0f)
+        var b = -1; var c = -1f; for (k in v.indices) if ((o == null || k in o || k == blank) && (b < 0 || w(k) > w(b))) b = k
+        for (k in v.indices) if (k != b && (o == null || k in o || k == blank) && v[k] > c) c = v[k]
+        val gap = v[b] - c; if (doubt[i] == b) run[i]++ else { doubt[i] = b; run[i] = 1 }
+        if (b == blank && v[b] >= .7f) { set(i, EMPTY); times[i] = 0; dark[i] = 0; return }
+        val sure = b != blank && if (o != null || k(b)) v[b] >= .5f && gap > (if (k(b)) 0f else .1f) else v[b] >= .82f && gap > .1f || v[b] >= SURE && gap > .1f && run[i] >= 2 || v[b] >= .58f && gap > .14f && run[i] >= 4
+        if (sure) { dark[i] = 0; keep(i, b); return }
+        // Незнакомая картинка держится, а из вписанной колоды не показалась ровно одна карта: значит, это она в новом оформлении.
+        dark[i]++; val left = if (i < 4) o?.filter { (seen[it] ?: 0) < 2 } else null; if (left != null && left.size == 1 && dark[i] >= 5 && v[blank] < .6f && slot.none { it == left[0] }) set(i, left[0])
     }
+    private fun keep(i: Int, b: Int) { if (cur(i) == b) times[i]++ else { set(i, b); times[i] = 1 }; seen.merge(b, 1, Int::plus) }
     private fun k(c: Int) = c in seen
     private fun cur(i: Int) = if (i == 4) next else slot[i]
     private fun set(i: Int, c: Int) { if (i == 4) next = c else slot[i] = c }

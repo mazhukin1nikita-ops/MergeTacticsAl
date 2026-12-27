@@ -31,5 +31,5 @@ object Names {
     /** Картинки, которых в обычном бою не бывает: праздничные и служебные. */
     private val ODD = setOf("card_champion_unknown", "card_legendary_unknown", "raging_prince", "terry", "warmth", "heal", "fire_spirits", "barbarian_launcher")
     /** Имя картинки у сети карт → наша карта; null — такой карты в колоде быть не может. */
-    fun card(art: String): String? { val a = art.removeSuffix("_ev1"); return if (a in ODD || a.startsWith("super_") || a.startsWith("santa_") || a.startsWith("party_")) null else BACK[a] ?: a }
+    fun card(art: String): String? { val a = art.removeSuffix("_ev1").removeSuffix("_hero"); return if (a in ODD || a.startsWith("super_") || a.startsWith("santa_") || a.startsWith("party_")) null else BACK[a] ?: a }
 }

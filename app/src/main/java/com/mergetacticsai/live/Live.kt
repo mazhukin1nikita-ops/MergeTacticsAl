@@ -21,6 +21,7 @@ class LiveCore(
     private val foe: List<String>?, private val rival: Rival,
     private var geo: Geo?, private val keep: (Geo) -> Unit, private val log: (String) -> Unit,
     /** Делает модель GolemSmash для нового боя; null — играет наш ИИ. */ private val smash: ((Long) -> Smash)? = null,
+    /** Колода бота, если её вписали: тогда карты в руке узнаются надёжнее. */ private val own: List<String>? = null,
 ) {
     private val hud = Hud(nets, names, vecs); private val fit = Fit(hud); private val hand = Hand(hud)
     private val foeIds = foe?.map { book.cardIx.getValue(it) }?.toIntArray()
@@ -55,10 +56,11 @@ class LiveCore(
         // Часы и башни меняются редко: часы смотрим через кадр, башни — по две.
         ck = -1f; if (turn % 2 == 0) { val (txt, conf) = hud.clockText(f, g); if (conf >= Hud.SURE) ck = Hud.clock(txt) }
         val two = turn % 3; val which = if (b.time < 4f || turn < 6) Hud.ALL else intArrayOf(two, two + 3); val (hp, bars) = hud.towers(f, g, which); hand.hot = wait?.m?.order?.slot ?: -1; hand.look(f, g)
+        if (hand.wrong) say("Вписанная колода бота не совпала с картами на экране: читаю их сам")
         if (hand.deck.size != deck.size || !deck.containsAll(hand.deck)) { deck = hand.deck; b.learn(deck.mapNotNull { book.cardIx[it] }.toIntArray()); if (deck.size == 8) say("Колоду прочитал: " + deck.joinToString(", ") { title(it) }) }
         for (c in deck) if (c !in book.cardIx) say("Карту «$c» я играть не умею, пропускаю её")
         fun id(n: String?) = if (n == null) Reading.NONE else book.cardIx[n] ?: Reading.ODD
-        val s = see.get(); val r = Reading(Look.spots(s, Tracker.KEEP, BooleanArray(6) { b.hp[it] > 0f }), ck, el, hp, bars, IntArray(4) { id(hand.name(it)) }, id(hand.nextName), BooleanArray(6) { it in which })
+        val s = see.get(); val r = Reading(Look.spots(s, Tracker.KEEP, BooleanArray(6) { b.hp[it] > 0f }), ck, el, hp, bars, IntArray(4) { id(hand.name(it)) }, id(hand.nextName), BooleanArray(6) { it in which }, hud.fill(f, g))
         b.see(r, now); eyesMs = ((System.nanoTime() - t0) / 1_000_000).toInt()
         while (said < b.log.size) log(b.log[said++])
         // Подгонку, сделанную в спешке, уточняем в первые секунды боя: тогда целы все башни.
@@ -92,7 +94,7 @@ class LiveCore(
     }
     private var waits = 0
     private fun title(k: String) = book.cardIx[k]?.let { book.cards[it].name } ?: k
-    private fun begin() { deck = emptyList(); turn = 0; waits = 0; brain = Brain(book, net, IntArray(0), foeIds, rival.lv, ++seed, smash?.invoke(System.nanoTime() or 1L)); hand.reset(); wait = null; retry = null; free = 0f; nextMove = 0f; gone = 0f; said = 0; told.clear(); log("Бой начался") }
+    private fun begin() { deck = emptyList(); turn = 0; waits = 0; brain = Brain(book, net, IntArray(0), foeIds, rival.lv, ++seed, smash?.invoke(System.nanoTime() or 1L)); hand.reset(own); wait = null; retry = null; free = 0f; nextMove = 0f; gone = 0f; said = 0; told.clear(); log("Бой начался") }
     private fun finish() { val b = brain ?: return; brain = null; val my = (3..4).count { b.hp[it] <= 0f }; val his = (0..1).count { b.hp[it] <= 0f }; score[0]++
         log("Бой окончен. Боковых башен сбито: бот $my, соперник $his"); if (my > his) score[1]++ else if (his > my) score[2]++; last?.let { last = Shot(it.view, it.json) } }
 

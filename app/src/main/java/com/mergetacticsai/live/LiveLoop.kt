@@ -36,17 +36,23 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
     private fun keep(g: Geo) { prefs.edit().putString("geo", listOf(g.w, g.h, g.tw, g.th, g.ax, g.ay, g.hud, g.clock, g.nx).joinToString(" ")).apply() }
     fun forgetScreen() { prefs.edit().putString("geo", "").apply(); log("Подгонка экрана сброшена: в следующем бою подгоню заново") }
 
-    fun start(scope: CoroutineScope, foe: List<String>?, level: String) {
+    /** Как запускать зрение на этом телефоне: меряем один раз после установки новой версии. */
+    private fun setup(open: (String) -> ByteArray): String { val ver = "36"; val p = prefs.getString("speed", "")?.split('|').orEmpty(); if (p.size == 2 && p[0] == ver) return p[1]
+        val hung = prefs.getString("speedTry", "").orEmpty(); val skip = (prefs.getString("speedSkip", "").orEmpty().split(' ') + hung).filter { it.isNotEmpty() }.toSet(); prefs.edit().putString("speedSkip", skip.joinToString(" ")).commit()
+        log("Меряю, как быстрее считать на этом телефоне: несколько секунд"); val b = OrtNets.tune(open("units.onnx"), Runtime.getRuntime().availableProcessors(), skip, { prefs.edit().putString("speedTry", it ?: "").commit() }, { log(it) })
+        prefs.edit().putString("speed", "$ver|$b").apply(); return b }
+
+    fun start(scope: CoroutineScope, own: List<String>?, foe: List<String>?, level: String) {
         stop(); state = "load"
         job = scope.launch(Dispatchers.Default) {
             var nets: OrtNets? = null; var big: OrtSmash? = null; var rec: BattleRecord? = null
             try {
                 val book = CardBook(text("duel/cards.txt") + "\n" + text("live/cards_extra.txt")); val v = text("live/cards_vec.txt").lineSequence().filter { it.isNotBlank() }.map { it.split(' ') }.toList()
-                nets = OrtNets({ n -> app.assets.open("live/$n").use { it.readBytes() } })
+                val open = { n: String -> app.assets.open("live/$n").use { it.readBytes() } }; nets = OrtNets(open, setup(open))
                 val names = text("live/smash_names.txt")
                 if (level == LiveHost.SMASH) { log("Загружаю GolemSmash"); big = OrtSmash(app.assets.open("live/smash.onnx").use { it.readBytes() }) }
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } })
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own)
                 core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
                 var lag = .5f; var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 while (isActive) {
@@ -54,7 +60,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     val bmp = ScreenCaptureService.captureFrame(); if (bmp == null) { delay(25); if (++quiet == 400) log("Экран не меняется уже 10 секунд"); continue }
                     quiet = 0; val t0 = System.nanoTime(); val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
                     val was = c.playing; val m = c.frame(Frame(bmp.width, bmp.height, px), ((t0 - base) / 1_000_000L) / 1000f, lag)
-                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${if (mind != null) "GolemSmash" else rival.title}\nКадр: ${bmp.width}x${bmp.height}") }
+                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${if (mind != null) "GolemSmash" else rival.title}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
                     if (m != null) { act(m); soon = System.currentTimeMillis() + 900
                         // От кадра до карты на поле: сколько считали, сколько нажимали и ещё немного сеть игры.
                         val ms = (System.nanoTime() - t0) / 1e9f + .2f; lag += (ms.coerceIn(.25f, 1.2f) - lag) * .3f }
