@@ -1,9 +1,0 @@
-Файл cards.txt получен из таблиц проекта RoyaleFish (папка data_16635, лицензия Apache-2.0):
-отобраны 100 карт, значения пересчитаны на 11-й уровень, добавлены русские названия.
-
-RoyaleFish
-Copyright RoyaleFish contributors
-Проект основан на FirstLight CR (https://github.com/Jaasssoooonnnnn/FirstLight_CR), Copyright FirstLight CR contributors, Apache-2.0.
-
-Обученные модели RoyaleFish здесь не используются. Режим работает только без сети, против ИИ внутри приложения.
-Приложение не связано с Supercell и не одобрено Supercell.

@@ -1,9 +1,0 @@
-Модели cards.onnx, elixir.onnx, clock.onnx, tower.onnx и основа units.onnx — из проекта Clash Royale Build-A-Bot
-(https://github.com/Pbatch/ClashRoyaleBuildABot, версия от 26.11.2026, лицензия MIT, текст рядом).
-cards_vec.txt — векторы картинок карт из того же проекта, записанные текстом.
-
-Последние слои units.onnx («есть ли войско», «чьё оно», поправка к имени) обучены заново для этого приложения на размеченных
-кадрах Clash-Royale-Detection-Dataset (https://github.com/wty-yy/Clash-Royale-Detection-Dataset, автор wty-yy).
-Сами кадры в приложение не входят.
-
-Приложение не связано с Supercell и не одобрено Supercell. Правила Supercell запрещают ботов.
