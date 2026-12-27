@@ -101,6 +101,9 @@ class Duel(@JvmField val book: CardBook) {
         return i
     }
 
+    /** Ставит войско, замеченное на экране: [q] — доля здоровья, [dep] — сколько ещё появляется. */
+    fun seen(unit: Int, s: Int, xx: Float, yy: Float, q: Float, dep: Float): Int { val i = put(unit, s, xx, yy, dep); if (i >= 0) hp[i] *= q; return i }
+
     /** Где стоит вода и мосты: наземным войскам через реку можно только по мосту. */
     private fun overRiver(yy: Float) = yy > RIVER_TOP && yy < RIVER_BOT
     private fun onBridge(xx: Float) = abs(xx - BRIDGE_L) <= BRIDGE_W || abs(xx - BRIDGE_R) <= BRIDGE_W

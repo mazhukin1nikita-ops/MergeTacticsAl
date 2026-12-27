@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
         if (useGemini && repo.apiKey().isBlank()) { if (!silent) Logger.log("Введите API-ключ Gemini или выберите локальный режим"); return }
         if (!perms().canControlGame) { if (!silent) Logger.log("Нужны захват экрана и служба доступности"); return }
         if (!controller.beginAnalysis()) { if (!silent) Logger.log("Сейчас нельзя запустить ИИ"); return }
-        loop.stop(); localLoop.stop()
+        loop.stop(); localLoop.stop(); liveLoop.stop()
         journalWriter.newSession()
         journalWriter.log("EVENT", if (useGemini) "Запуск: Gemini" else "Запуск: локальный режим", "Пользователь запустил ИИ.", "", "INFO")
         if (useGemini) loop.start(scope) else localLoop.start(scope)
@@ -436,6 +436,7 @@ class MainActivity : ComponentActivity() {
                                 names = { id -> troopById[id]?.name ?: (rulers + traits + mods).firstOrNull { it.id == id }?.name ?: id },
                             )
                             "duel" -> com.mergetacticsai.ui.DuelScreen(onBack = { screen = "main" })
+                            "live" -> com.mergetacticsai.ui.LiveScreen(livePhone, ui = { f -> runOnUiThread { f() } }, onBack = { screen = "main" })
                             "odds" -> OddsScreen(oddsCtl, onBack = { screen = "main" })
                             "adapt" -> com.mergetacticsai.ui.AdaptScreen(adaptCtl, onBack = { screen = "main" })
                             "journal" -> com.mergetacticsai.ui.JournalScreen(journalDb, onBack = { screen = "main" })
@@ -504,6 +505,38 @@ class MainActivity : ComponentActivity() {
         return mapOf("journal.txt" to journalText, "settings.txt" to settings)
     }
 
+    private val liveLoop by lazy { com.mergetacticsai.live.LiveLoop(this, { screenSize() }, { perms().canControlGame }) }
+
+    /** Связывает окно «Бот играет обычный бой» с телефоном. Страница зовёт это не из главного потока. */
+    private val livePhone = object : com.mergetacticsai.live.Phone {
+        override val capture get() = perms().capture
+        override val access get() = perms().accessibility
+        override val running get() = liveLoop.running
+        override val state get() = liveLoop.state
+        override fun askCapture() { runOnUiThread { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+        override fun askAccess() { runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+        override fun openGame() { runOnUiThread { packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")?.let { startActivity(it) } ?: liveLoop.log("Clash Royale на этом телефоне не установлена") } }
+        override fun share() { runOnUiThread { shareBattle() } }
+        // Два бота сразу мешали бы друг другу: кадр экрана достаётся только одному.
+        override fun start(deck: List<String>, foe: List<String>?, level: String) { controller.forceStop(); loop.stop(); localLoop.stop(); liveLoop.start(scope, deck, foe, level) }
+        override fun stop() { liveLoop.stop() }
+        override fun forgetScreen() { liveLoop.forgetScreen() }
+        override fun log() = liveLoop.tail()
+        override fun sight() = liveLoop.sight()
+        override fun score() = liveLoop.score()
+        override fun load(k: String) = getSharedPreferences("live", Context.MODE_PRIVATE).getString(k, "") ?: ""
+        override fun save(k: String, v: String) { getSharedPreferences("live", Context.MODE_PRIVATE).edit().putString(k, v).apply() }
+    }
+
+    private fun shareBattle() {
+        val zip = com.mergetacticsai.live.BattleRecord.file(this)
+        if (!zip.exists() || liveLoop.state == "play") { liveLoop.log(if (zip.exists()) "Запись будет готова после боя" else "Записанных боёв пока нет"); return }
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".fileprovider", zip)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/zip"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Отправить запись боя"))
+        }.onFailure { liveLoop.log("Не удалось открыть окно отправки: ${it.message}") }
+    }
+
     /** Открывает окно «Отправить» с последней записанной каткой или с пачкой из десяти. */
     private fun shareRecord(pack: Boolean = false) {
         if (recBusy) return
@@ -529,5 +562,5 @@ class MainActivity : ComponentActivity() {
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
 
     override fun onResume() { super.onResume(); tick++ }
-    override fun onDestroy() { loop.stop(); localLoop.stop(); scope.cancel(); voice.destroy(); super.onDestroy() }
+    override fun onDestroy() { loop.stop(); localLoop.stop(); liveLoop.stop(); scope.cancel(); voice.destroy(); super.onDestroy() }
 }

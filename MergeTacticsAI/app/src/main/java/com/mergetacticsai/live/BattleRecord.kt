@@ -1,0 +1,35 @@
+package com.mergetacticsai.live
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
+import com.mergetacticsai.record.ScreenRecorder
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** Запись обычного боя: кадр в секунду и журнал. По ней видно, где бот не разглядел или сходил зря. Готовый архив — в «Загрузки/MergeTacticsBot». */
+class BattleRecord(private val app: Context, private val head: String) {
+    companion object { const val MAX = 22_000_000L; private fun clock(p: String) = SimpleDateFormat(p, Locale.US).format(Date())
+        fun file(app: Context) = File(File(app.cacheDir, "share").apply { mkdirs() }, "battle_last.zip") }
+    private val out = file(app); private var zip: ZipOutputStream? = runCatching { ZipOutputStream(FileOutputStream(out)) }.getOrNull()
+    private val name = "battle_${clock("yyyyMMdd_HHmmss")}.zip"; private val text = StringBuilder("$head\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"); private var n = 0; private var bytes = 0L; private var next = 0L
+
+    @Synchronized fun line(s: String) { text.append('[').append(clock("HH:mm:ss.SSS")).append("] ").append("f$n | ").append(s).append('\n') }
+    /** [soon] — кадр после хода, пишем сразу. */
+    @Synchronized fun frame(b: Bitmap, json: String?, soon: Boolean) { val z = zip ?: return; val now = System.currentTimeMillis(); if (!soon && now < next || bytes > MAX) return; next = now + 1000
+        runCatching { val o = ByteArrayOutputStream(60_000); b.compress(Bitmap.CompressFormat.JPEG, 55, o); val a = o.toByteArray(); z.putNextEntry(ZipEntry("f_%04d.jpg".format(Locale.US, ++n))); z.write(a); z.closeEntry(); bytes += a.size; if (json != null) line("ВИЖУ $json") } }
+    /** Закрывает архив. Короткие обрывки не сохраняем. */
+    @Synchronized fun close(): Boolean { val z = zip ?: return false; zip = null
+        return runCatching { z.putNextEntry(ZipEntry("battle.txt")); z.write(text.toString().toByteArray()); z.closeEntry(); z.close(); if (n < 5) { out.delete(); return false }
+            val v = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, "application/zip"); put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/" + ScreenRecorder.FOLDER) }
+            val u = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return false; app.contentResolver.openOutputStream(u)?.use { o -> FileInputStream(out).use { it.copyTo(o) } }; true }.getOrDefault(false) }
+}

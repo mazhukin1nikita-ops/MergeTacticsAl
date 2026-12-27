@@ -1,0 +1,81 @@
+package com.mergetacticsai.live
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Base64
+import com.mergetacticsai.accessibility.GestureController
+import com.mergetacticsai.automation.Timing
+import com.mergetacticsai.capture.ScreenCaptureService
+import com.mergetacticsai.duel.CardBook
+import com.mergetacticsai.duel.Host
+import com.mergetacticsai.util.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+
+/** Крутит [LiveCore] на телефоне: берёт кадры захвата экрана, нажимает через специальные возможности, пишет бой в архив. */
+class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, private val canPlay: () -> Boolean) {
+    private val app = context.applicationContext; private val prefs = app.getSharedPreferences("live", Context.MODE_PRIVATE)
+    private var job: Job? = null
+    @Volatile private var core: LiveCore? = null
+    @Volatile var state = "off"; private set
+    private val lines = ArrayDeque<String>()
+    val running get() = job?.isActive == true
+
+    fun log(s: String) { synchronized(lines) { lines.addLast(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + "  " + s); while (lines.size > 40) lines.removeFirst() }; Logger.log(s) }
+    fun tail(): List<String> = synchronized(lines) { lines.toList() }
+
+    private fun text(n: String) = app.assets.open(n).bufferedReader().use { it.readText() }
+    private fun geo(): Geo? = prefs.getString("geo", "")?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 8 }?.let { Geo(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4], it[5], it[6], it[7]) }
+    private fun keep(g: Geo) { prefs.edit().putString("geo", listOf(g.w, g.h, g.tw, g.th, g.ax, g.ay, g.hud, g.clock).joinToString(" ")).apply() }
+    fun forgetScreen() { prefs.edit().putString("geo", "").apply(); log("Подгонка экрана сброшена: в следующем бою подгоню заново") }
+
+    fun start(scope: CoroutineScope, deck: List<String>, foe: List<String>?, level: String) {
+        stop(); state = "load"
+        job = scope.launch(Dispatchers.Default) {
+            var nets: OrtNets? = null; var rec: BattleRecord? = null
+            try {
+                val book = CardBook(text("duel/cards.txt")); val v = text("live/cards_vec.txt").lineSequence().filter { it.isNotBlank() }.map { it.split(' ') }.toList()
+                nets = OrtNets({ n -> app.assets.open("live/$n").use { it.readBytes() } })
+                val rival = Host.RIVALS.firstOrNull { it.key == level } ?: Host.RIVALS[3]
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), deck, foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) })
+                core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
+                var lag = .5f; var soon = 0L; var quiet = 0; val base = System.nanoTime()
+                while (isActive) {
+                    if (!canPlay()) { log("Пропал захват экрана или специальные возможности. Включи их и нажми «Запустить» ещё раз"); break }
+                    val bmp = ScreenCaptureService.captureFrame(); if (bmp == null) { delay(25); if (++quiet == 400) log("Экран не меняется уже 10 секунд"); continue }
+                    quiet = 0; val t0 = System.nanoTime(); val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                    val was = c.playing; val m = c.frame(Frame(bmp.width, bmp.height, px), ((t0 - base) / 1_000_000L) / 1000f, lag)
+                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 1\nКолода бота: ${deck.joinToString(" ")}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${rival.title}\nКадр: ${bmp.width}x${bmp.height}") }
+                    if (m != null) { act(m); soon = System.currentTimeMillis() + 900
+                        // От кадра до карты на поле: сколько считали, сколько нажимали и ещё немного сеть игры.
+                        val ms = (System.nanoTime() - t0) / 1e9f + .2f; lag += (ms.coerceIn(.25f, 1.2f) - lag) * .3f }
+                    val now = System.currentTimeMillis(); val s = soon in 1..now; if (s) soon = 0L
+                    if (c.playing || was) rec?.frame(bmp, c.last?.json, s)
+                    if (was && !c.playing) { state = "wait"; if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }
+                    bmp.recycle(); val spent = (System.nanoTime() - t0) / 1_000_000; delay(maxOf(15L, 160L - spent))
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Throwable) { log("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
+            } finally { rec?.close(); core?.last?.let { kept = it }; core = null; runCatching { nets?.close() }; state = "off" }
+        }
+    }
+    fun stop() { if (job?.isActive == true) log("Бот остановлен"); job?.cancel(); job = null }
+
+    private suspend fun act(m: Move) { val (w, h) = screen()
+        if (m.drag) { GestureController.drag(m.cx * w, m.cy * h, m.x * w, m.y * h, 180L); delay(240) }
+        else { GestureController.tap(m.cx * w, m.cy * h); delay(Timing.TAP_MS + 70); GestureController.tap(m.x * w, m.y * h); delay(Timing.TAP_MS + 30) } }
+
+    /** Что бот видел последним: картинка поля (JPEG в base64) и данные. */
+    private var shown: Shot? = null; private var pic = ""; @Volatile private var kept: Shot? = null
+    @Synchronized fun sight(): Pair<String, String>? { val s = core?.last ?: kept ?: return null
+        if (s !== shown) { shown = s; val w = Geo.VW; val h = Geo.VH; val p = IntArray(w * h) { val o = it * 3; (255 shl 24) or ((s.view[o].toInt() and 255) shl 16) or ((s.view[o + 1].toInt() and 255) shl 8) or (s.view[o + 2].toInt() and 255) }
+            val b = Bitmap.createBitmap(p, w, h, Bitmap.Config.ARGB_8888); val o = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 80, o); b.recycle(); pic = Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP) }
+        return pic to s.json }
+    fun score(): IntArray = core?.score ?: IntArray(3)
+}
