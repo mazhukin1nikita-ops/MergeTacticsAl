@@ -1,0 +1,57 @@
+package com.mergetacticsai.live
+
+import com.mergetacticsai.duel.CardBook
+import com.mergetacticsai.duel.Host
+
+/** Всё, что экрану «Бот играет обычный бой» нужно от телефона. */
+interface Phone {
+    val capture: Boolean; val access: Boolean; val running: Boolean; val state: String
+    fun askCapture(); fun askAccess(); fun openGame(); fun share()
+    /** [own] — колода бота, [foe] — колода соперника; null — не вписана. */ fun start(own: List<String>?, foe: List<String>?, level: String); fun stop(); fun forgetScreen()
+    fun log(): List<String>; fun sight(): Pair<String, String>?; fun score(): IntArray
+    fun load(k: String): String; fun save(k: String, v: String)
+}
+
+/** Мост страницы assets/live/index.html: на вход «команда|аргументы», на выход JSON. Android не нужен. */
+class LiveHost(cards: String, private val phone: Phone) {
+    companion object {
+        /** Уровень, на котором ходы выбирает модель GolemSmash. */
+        const val SMASH = "smash"
+        val LEVELS = Host.RIVALS.map { it.key to it.title } + (SMASH to "GolemSmash")
+        /** Колоды, которые можно поставить боту в игре, и сколько боёв из 100 с ними берёт GolemSmash у «Сильного» с ошибками зрения (FinS в tools/live/Blind.kt: первые три — 144 боя, ±8, остальные — 48, ±14; симулятор 0.37.0). */
+        val TIPS = listOf(
+            Tip("Голем GolemSmash", "golem mini_pekka phoenix bomber fireball zap elite_barbarians night_witch", 65),
+            Tip("Голем", Host.DECKS.getValue("Голем"), 55),
+            Tip("Мегарыцарь", Host.DECKS.getValue("Мегарыцарь"), 47),
+            Tip("Гигант и Ночная ведьма", Host.DECKS.getValue("Гигант и Ночная ведьма"), 40),
+            Tip("П.Е.К.К.А. у моста", Host.DECKS.getValue("П.Е.К.К.А. у моста"), 40),
+        )
+    }
+    class Tip(val name: String, val cards: String, val win: Int)
+    private val book = CardBook(cards)
+    private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ") + "\""
+    private fun cards(s: String) = s.split(' ').filter { it in book.cardIx }.distinct()
+    var foe = cards(phone.load("foe")).takeIf { it.size == 8 }; private set
+    var own = cards(phone.load("own")).takeIf { it.size == 8 }; private set
+    var level = phone.load("mind").takeIf { l -> LEVELS.any { it.first == l } } ?: SMASH; private set
+
+    fun receive(cmd: String): String { val z = cmd.split('|')
+        when (z[0]) {
+            "init" -> return init()
+            "foe" -> { foe = cards(z[1]).takeIf { it.size == 8 }; phone.save("foe", foe?.joinToString(" ") ?: "") }
+            "own" -> { own = cards(z[1]).takeIf { it.size == 8 }; phone.save("own", own?.joinToString(" ") ?: "") }
+            "level" -> if (LEVELS.any { it.first == z[1] }) { level = z[1]; phone.save("mind", level) }
+            "capture" -> phone.askCapture(); "access" -> phone.askAccess(); "game" -> phone.openGame(); "share" -> phone.share(); "forget" -> phone.forgetScreen()
+            "start" -> if (phone.capture && phone.access) { phone.start(own, foe, level); if (z.getOrNull(1) == "game") phone.openGame() }
+            "stop" -> phone.stop()
+            "sight" -> { val s = phone.sight() ?: return "{}"; return "{\"img\":${q(s.first)},\"d\":${s.second}}" }
+        }
+        return status()
+    }
+    private fun init(): String { val b = StringBuilder("{\"cards\":["); book.cards.forEachIndexed { i, c -> if (i > 0) b.append(','); b.append("{\"key\":${q(c.key)},\"name\":${q(c.name)},\"icon\":${q(c.icon)},\"cost\":${c.cost}}") }
+        b.append("],\"tips\":["); TIPS.forEachIndexed { i, e -> if (i > 0) b.append(','); b.append("{\"name\":${q(e.name)},\"cards\":${q(e.cards)},\"win\":${e.win}}") }
+        b.append("],\"decks\":["); Host.DECKS.entries.forEachIndexed { i, e -> if (i > 0) b.append(','); b.append("{\"name\":${q(e.key)},\"cards\":${q(e.value)}}") }
+        b.append("],\"levels\":["); LEVELS.forEachIndexed { i, r -> if (i > 0) b.append(','); b.append("{\"key\":${q(r.first)},\"title\":${q(r.second)}}") }
+        return b.append("],\"foe\":${q(foe?.joinToString(" ") ?: "")},\"own\":${q(own?.joinToString(" ") ?: "")},\"level\":${q(level)},\"s\":${status()}}").toString() }
+    private fun status(): String { val s = phone.score(); return "{\"cap\":${phone.capture},\"acc\":${phone.access},\"run\":${phone.running},\"state\":${q(phone.state)},\"score\":[${s.joinToString(",")}],\"log\":[${phone.log().joinToString(",") { q(it) }}]}" }
+}

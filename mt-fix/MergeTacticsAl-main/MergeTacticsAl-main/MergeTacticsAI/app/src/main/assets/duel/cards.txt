@@ -1,0 +1,193 @@
+# Цифры карт 11-го уровня. Источник: RoyaleFish, data_16635 (Apache-2.0), см. NOTICE рядом. Время в мс, расстояние в тысячных клетки.
+U Knight hp=1766 dmg=202 hit=1200 load=700 rng=1200 sight=5500 spd=60 rad=500 mass=6 depl=1000
+U Archer hp=304 dmg=112 hit=900 load=400 rng=5000 sight=5500 spd=60 rad=500 mass=3 depl=1000 air=1 psp=600
+U Goblin_Stab hp=202 dmg=125 hit=1100 load=500 rng=500 sight=5500 spd=120 rad=500 mass=2 depl=1000
+U Giant hp=3968 dmg=253 hit=1500 load=1000 rng=1200 sight=7500 spd=45 rad=750 mass=18 depl=1000 bld=1 nopush=1
+U Pekka hp=3760 dmg=842 hit=1800 load=1300 rng=1200 sight=5000 spd=45 rad=750 mass=18 depl=1000 nopush=1
+U Minion hp=230 dmg=107 hit=1200 load=700 rng=2500 sight=5500 spd=90 rad=500 mass=2 depl=1000 fly=1 air=1 psp=1000
+U Balloon hp=1676 dmg=640 hit=2000 load=1800 rng=100 sight=7700 spd=60 rad=500 mass=6 depl=1000 fly=1 bld=1 dd=240 ddr=3000 ddt=3000
+U Skeleton hp=81 dmg=81 hit=1100 load=600 rng=500 sight=5500 spd=90 rad=500 mass=1 depl=1000
+U Witch hp=839 dmg=135 hit=1100 load=400 rng=5500 sight=5500 spd=60 rad=500 mass=8 depl=1000 air=1 aoe=1500 psp=600 sp=Skeleton spn=4 spt=7000 sps=1000
+U Barbarian hp=716 dmg=192 hit=1400 load=1000 rng=700 sight=5500 spd=60 rad=500 mass=4 depl=1000
+U Golemite hp=1039 dmg=84 hit=2500 load=1500 rng=250 sight=7000 spd=45 rad=500 mass=6 depl=1000 air=1 bld=1 dd=99 ddr=2000 dpush=900
+U Golem hp=5120 dmg=312 hit=2500 load=1500 rng=750 sight=7500 spd=45 rad=750 mass=20 depl=3000 air=1 bld=1 nopush=1 ds=Golemite dsn=2 dsr=1500 dd=225 ddr=2000 dpush=1800
+U Valkyrie hp=1907 dmg=266 hit=1500 load=1400 rng=1200 sight=5500 spd=60 rad=500 mass=5 depl=1000 aoe=2000 self=1
+U Bomber hp=304 dmg=212 hit=1800 load=1600 rng=4500 sight=5500 spd=60 rad=500 mass=4 depl=1000 aoe=1500 aoeg=1 psp=400
+U Musketeer hp=721 dmg=217 hit=1000 load=300 rng=6000 sight=6000 spd=60 rad=500 mass=5 depl=1000 air=1 psp=1000
+U BabyDragon hp=1152 dmg=168 hit=1500 load=1200 rng=3500 sight=5500 spd=90 rad=500 mass=5 depl=1000 fly=1 air=1 aoe=1500 psp=500
+U Prince hp=1920 dmg=391 hit=1400 load=900 rng=1600 sight=5500 spd=60 rad=600 mass=6 depl=1000 jump=1 nopush=1 dsp=783 chg=2500
+U Wizard hp=755 dmg=304 hit=1400 load=900 rng=5500 sight=5500 spd=60 rad=500 mass=5 depl=1000 air=1 aoe=1500 psp=600
+U MiniPekka hp=1390 dmg=755 hit=1600 load=1100 rng=800 sight=5500 spd=90 rad=450 mass=4 depl=1000
+U SpearGoblin hp=133 dmg=81 hit=1600 load=1100 rng=5000 sight=5500 spd=120 rad=500 mass=1 depl=1000 air=1 psp=500
+U GiantSkeleton hp=3361 dmg=276 hit=1300 load=1000 rng=800 sight=5000 spd=60 rad=750 mass=18 depl=1000 nopush=1 dd=688 ddr=3000 ddt=3000 dpush=1800
+U HogRider hp=1697 dmg=317 hit=1600 load=1000 rng=800 sight=9500 spd=120 rad=600 mass=4 depl=1000 bld=1 jump=1
+U IceWizard hp=688 dmg=89 hit=1700 load=1200 rng=5500 sight=5500 spd=60 rad=500 mass=5 depl=1000 air=1 aoe=1500 psp=700 slow=2500
+U RoyalGiant hp=3164 dmg=307 hit=1800 load=900 rng=5000 sight=7500 spd=45 rad=750 mass=18 depl=1000 bld=1 nopush=1 psp=1000
+U SkeletonWarrior hp=81 sh=256 dmg=117 hit=1000 load=500 rng=1600 sight=5500 spd=90 rad=500 mass=1 depl=1000
+U Princess hp=261 dmg=168 hit=3000 load=2700 rng=9000 sight=9500 spd=60 rad=500 mass=3 depl=1200 air=1 aoe=2000 psp=600
+U DarkPrince hp=1200 sh=240 dmg=266 hit=1400 load=1000 rng=1200 sight=5500 spd=60 rad=600 mass=6 depl=1000 jump=1 nopush=1 aoe=1100 dsp=532 chg=3000
+U ThreeMusk hp=906 dmg=204 hit=1300 load=700 rng=6000 sight=6000 spd=60 rad=500 mass=5 depl=1000 air=1 psp=1000
+U LavaPups hp=215 dmg=81 hit=1700 load=700 rng=1600 sight=5500 spd=60 rad=450 mass=5 depl=1000 fly=1 air=1 psp=500
+U LavaHound hp=3581 dmg=71 hit=1500 load=500 rng=3500 sight=5500 spd=45 rad=750 mass=5 depl=1000 fly=1 air=1 bld=1 nopush=1 psp=400 ds=LavaPups dsn=6 dsr=2500
+U IceSpirits hp=215 dmg=110 hit=300 load=100 rng=2500 sight=5500 spd=120 rad=400 mass=1 depl=1000 air=1 kam=1 aoe=1500 psp=400 stun=1100
+U FireSpirits hp=215 dmg=215 hit=300 load=100 rng=2500 sight=5500 spd=120 rad=400 mass=1 depl=1000 air=1 kam=1 aoe=2300 psp=400
+U Miner hp=1210 dmg=194 hit=1300 load=800 rng=1200 sight=5500 spd=90 rad=500 mass=6 depl=1000 ct=20
+U ZapMachine hp=1451 dmg=1331 hit=4000 load=3000 rng=5000 sight=5000 spd=45 rad=1000 mass=18 depl=1000 nopush=1 aoe=1800 aoeg=1 psp=1400 recoil=750
+U Bowler hp=2081 dmg=289 hit=2500 load=2000 rng=4000 sight=5500 spd=45 rad=750 mass=18 depl=1000 nopush=1 psp=170 line=7000 lw=1000 push=1000
+U RageBarbarian hp=1282 dmg=256 hit=800 load=400 rng=700 sight=5500 spd=120 rad=500 mass=4 depl=1000 drage=5500 dd=179 ddr=3000
+U BattleRam hp=967 dmg=286 hit=400 load=350 rng=500 sight=6500 spd=60 rad=750 mass=6 depl=1000 bld=1 kam=1 dsp=573 chg=3000 ds=Barbarian dsn=2 dsr=600
+U InfernoDragon hp=1295 dmg=35 hit=400 load=1200 rng=3500 sight=5500 spd=60 rad=500 mass=5 depl=1000 fly=1 air=1 v2=120 v3=422
+U IceGolemite hp=1228 dmg=84 hit=2500 load=1500 rng=750 sight=7000 spd=45 rad=700 mass=6 depl=1000 air=1 bld=1 dd=84 ddr=2000 dslow=2000
+U MegaMinion hp=837 dmg=312 hit=1500 load=1100 rng=1600 sight=5500 spd=60 rad=600 mass=6 depl=1000 fly=1 air=1 psp=1000
+U BlowdartGoblin hp=261 dmg=143 hit=800 load=450 rng=6500 sight=7000 spd=120 rad=500 mass=3 depl=1000 air=1 psp=800
+U ElectroWizard hp=714 dmg=117 hit=1800 load=1200 rng=5000 sight=5500 spd=90 rad=500 mass=5 depl=1000 air=1 stun=500 multi=2
+U AngryBarbarian hp=1341 dmg=384 hit=1400 load=900 rng=1200 sight=6000 spd=90 rad=500 mass=4 depl=1000
+U Hunter hp=885 dmg=84 hit=2200 load=1500 rng=4000 sight=5500 spd=60 rad=600 mass=5 depl=1000 air=1 psp=550 line=6500 lw=300 cone=10
+U AxeMan hp=1280 dmg=179 hit=900 load=400 rng=4500 sight=5500 spd=60 rad=600 mass=4 depl=1000 air=1 psp=550 line=7000 lw=1000 boom=1
+U Assassin hp=906 dmg=194 hit=1000 load=600 rng=750 sight=6000 spd=90 rad=600 mass=3 depl=1000 dash=389 dmin=3500 dmax=6000 dcd=800 dspd=2000
+U Recruit hp=547 sh=240 dmg=133 hit=1300 load=800 rng=1600 sight=5500 spd=60 rad=500 mass=5 depl=1000
+U Bat hp=81 dmg=81 hit=1200 load=600 rng=1200 sight=5500 spd=120 rad=500 mass=1 depl=1000 fly=1 air=1
+U DarkWitch hp=906 dmg=314 hit=1300 load=550 rng=1600 sight=5500 spd=60 rad=500 mass=4 depl=1000 sp=Bat spn=2 spt=5000 sps=1000 ds=Bat dsn=1 dsr=500
+U Ghost hp=1152 dmg=263 hit=1800 load=1200 rng=1200 sight=5500 spd=90 rad=600 mass=3 depl=1000 jump=1 aoe=1000 invis=2000
+U Ram hp=1766 dmg=271 hit=1700 load=1100 rng=800 sight=7500 spd=60 rad=600 mass=4 depl=1000 bld=1 jump=1 dsp=542 chg=2500 bola=104
+U MiniZapMachine hp=529 dmg=117 hit=2300 load=1500 rng=4500 sight=5000 spd=60 rad=600 mass=4 depl=1000 air=1 stun=500
+U RascalGirl hp=261 dmg=125 hit=1000 load=500 rng=5000 sight=5500 spd=60 rad=500 mass=2 depl=1000 air=1 psp=800
+U RascalBoy hp=1832 dmg=217 hit=1500 load=1100 rng=800 sight=5500 spd=60 rad=750 mass=10 depl=1000
+U MovingCannon hp=1809 dmg=202 hit=900 load=400 rng=5500 sight=6000 spd=60 rad=500 mass=6 depl=1000 nopush=1 psp=1000
+U MegaKnight hp=3993 dmg=268 hit=1700 load=1200 rng=1200 sight=5500 spd=60 rad=750 mass=18 depl=1000 nopush=1 aoe=1300 dash=537 dmin=3500 dmax=5000 dcd=900 dspd=1000 drad=2200
+U SkeletonBalloon hp=532 hit=300 load=200 rng=350 sight=7700 spd=90 rad=500 mass=7 depl=1000 fly=1 bld=1 kam=1 ds=Skeleton dsn=7 dsr=1480 dd=163 ddr=2000 dpush=1000
+U DartBarrell hp=614 dmg=179 hit=1100 load=600 rng=6000 sight=6000 spd=90 rad=500 mass=3 depl=1000 fly=1 air=1 psp=800
+U Wallbreaker hp=330 dmg=302 hit=1200 load=1000 rng=500 sight=7000 spd=120 rad=400 mass=4 depl=1000 bld=1 kam=1 aoe=1500 psp=1000
+U RoyalHog hp=837 dmg=74 hit=1200 load=800 rng=750 sight=9500 spd=120 rad=600 mass=2 depl=1000 bld=1 jump=1
+U GoblinGiant hp=3110 dmg=176 hit=1500 load=700 rng=1200 sight=7500 spd=60 rad=750 mass=18 depl=1000 bld=1 nopush=1 ds=SpearGoblin dsn=2 dsr=500 rider=81
+U Fisherman hp=870 dmg=194 hit=1300 load=1200 rng=1200 sight=7500 spd=60 rad=500 mass=10 depl=1000 hook=7000
+U EliteArcher hp=529 dmg=135 hit=1100 load=400 rng=7000 sight=7500 spd=60 rad=600 mass=3 depl=1000 air=1 psp=1000 line=11000 lw=250
+U ElectroDragon hp=1049 dmg=192 hit=2100 load=1600 rng=3500 sight=5500 spd=60 rad=600 mass=7 depl=1000 fly=1 air=1 psp=2000 chain=3 chr=4000 stun=500
+U Firecracker hp=304 dmg=64 hit=3000 load=2350 rng=6000 sight=8000 spd=90 rad=500 mass=6 depl=1000 air=1 psp=500 recoil=1000 shrap=5000
+U ElixirGolem4 hp=360 dmg=64 hit=1100 load=300 rng=800 sight=7500 spd=90 rad=400 mass=5 depl=1000 bld=1 gift=500
+U ElixirGolem2 hp=762 dmg=128 hit=1100 load=300 rng=800 sight=7500 spd=60 rad=500 mass=10 depl=1000 bld=1 ds=ElixirGolem4 dsn=2 dsr=750 gift=500
+U ElixirGolem1 hp=1569 dmg=253 hit=1100 load=300 rng=800 sight=7500 spd=45 rad=600 mass=15 depl=1000 bld=1 nopush=1 ds=ElixirGolem2 dsn=2 dsr=750 gift=1000
+U SkeletonDragon hp=560 dmg=151 hit=2000 load=1600 rng=3500 sight=5500 spd=90 rad=900 mass=4 depl=1000 fly=1 air=1 aoe=1500 psp=500
+U ElectroSpirit hp=215 dmg=99 hit=300 load=100 rng=2500 sight=5500 spd=120 rad=400 mass=1 depl=1000 air=1 kam=1 psp=1000 chain=9 chr=3000 stun=500
+U ElectroGiant hp=3952 dmg=184 hit=1800 load=800 rng=1200 sight=7500 spd=45 rad=750 mass=18 depl=1000 bld=1 nopush=1 refl=192
+U GoblinDemolisher hp=1300 dmg=186 hit=1100 load=600 rng=5000 sight=5500 spd=60 rad=600 mass=6 depl=1000 aoe=1500 aoeg=1 psp=400 dd=404 ddr=2500 dpush=2000
+U Berserker hp=896 dmg=102 hit=600 load=400 rng=800 sight=5500 spd=90 rad=450 mass=2 depl=1000
+U Cannon hp=824 dmg=202 hit=1000 load=100 rng=5500 sight=5500 rad=600 mass=5 depl=1000 isb=1 psp=1000 life=30000
+U GoblinHut_Rework hp=1180 hit=10000 rng=6000 sight=5500 rad=1000 mass=5 depl=1000 air=1 isb=1 life=30000 ds=SpearGoblin dsn=1 dsr=500 sp=SpearGoblin spn=1 spt=2200 sps=1000 near=6000
+U Mortar hp=1369 dmg=266 hit=4700 load=3700 rng=11500 sight=11500 rad=600 mass=5 depl=3500 isb=1 aoe=2000 aoeg=1 psp=300 life=30000 minr=3500
+U InfernoTower hp=1748 dmg=43 hit=400 load=1200 rng=6000 sight=6000 rad=600 mass=5 depl=1000 air=1 isb=1 life=30000 v2=158 v3=847
+U BombTower hp=1356 dmg=222 hit=1800 load=1300 rng=6000 sight=6000 rad=600 mass=5 depl=1000 isb=1 aoe=1500 aoeg=1 psp=500 life=30000 dd=222 ddr=3000 ddt=3000
+U BarbarianHut hp=1164 hit=10000 rng=500 sight=5500 rad=1000 mass=5 depl=1000 isb=1 life=30000 sp=Barbarian spn=3 spt=14000 sps=1000 ds=Barbarian dsn=1 dsr=500
+U Tesla hp=1182 dmg=220 hit=1100 load=700 rng=5500 sight=5500 rad=500 mass=5 depl=1000 air=1 isb=1 life=25000 hide=1
+U ElixirCollector hp=1070 hit=1000 rng=500 sight=5500 rad=1000 mass=5 depl=1000 isb=1 life=110000 mana=15000
+U Xbow hp=1600 dmg=61 hit=400 rng=11500 sight=11500 rad=600 mass=5 depl=3500 isb=1 psp=1600 life=30000
+U Tombstone hp=529 hit=10000 rng=500 sight=5500 rad=1000 mass=5 depl=1000 isb=1 life=30000 sp=Skeleton spn=2 spt=3500 sps=1000 ds=Skeleton dsn=4 dsr=500
+U GoblinBrawler hp=1121 dmg=337 hit=1100 load=900 rng=800 sight=5500 spd=90 rad=500 mass=2 depl=1000
+U GoblinCage hp=780 hit=10000 rng=5000 sight=20000 rad=1000 mass=5 depl=1000 isb=1 life=20000 ds=GoblinBrawler dsn=1 dsr=500
+U Goblin hp=202 dmg=125 hit=1100 load=700 rng=500 sight=5500 spd=120 rad=500 mass=2 depl=1000
+U GoblinDrill hp=1313 hit=1100 load=200 rng=2000 sight=2000 rad=500 mass=5 depl=1000 isb=1 life=10000 sp=Goblin spn=1 spt=3000 sps=1000 ds=Goblin dsn=2 dsr=500
+U Furnace_rework hp=727 dmg=179 hit=1700 load=1200 rng=5500 sight=6000 spd=60 rad=600 mass=6 depl=1000 air=1 psp=600 sp=FireSpirits spn=1 spt=5000 sps=3050
+U BarrelGoblin hp=202 dmg=125 hit=1100 load=800 rng=500 sight=5500 spd=120 rad=500 mass=2 depl=1000
+U DeliveryRecruit hp=547 sh=240 dmg=133 hit=1300 load=800 rng=1600 sight=5500 spd=60 rad=500 mass=5 depl=1000
+U PrincessTower hp=3052 dmg=109 hit=800 load=100 rng=7500 sight=7500 rad=1000 mass=99 depl=0 air=1 isb=1 psp=600
+U KingTower hp=4824 dmg=109 hit=1000 load=500 rng=7000 sight=7000 rad=1400 mass=99 depl=0 air=1 isb=1 psp=1000
+C knight|Рыцарь|🗡️|3|troop|Knight,1,700|
+C archers|Лучницы|🏹|3|troop|Archer,2,600|
+C goblins|Гоблины|👺|2|troop|Goblin_Stab,4,700|
+C giant|Гигант|🧔|5|troop|Giant,1,700|
+C pekka|П.Е.К.К.А.|🤖|7|troop|Pekka,1,700|
+C minions|Миньоны|👿|3|troop|Minion,3,700|
+C balloon|Воздушный шар|🎈|5|troop|Balloon,1,700|
+C witch|Ведьма|🧙‍♀️|5|troop|Witch,1,700|
+C barbarians|Варвары|👱|5|troop|Barbarian,5,700|
+C golem|Голем|🗿|8|troop|Golem,1,700|
+C skeletons|Скелеты|💀|1|troop|Skeleton,3,700|
+C valkyrie|Валькирия|🪓|4|troop|Valkyrie,1,700|
+C skeleton_army|Армия скелетов|☠️|3|troop|Skeleton,15,1700|
+C bomber|Подрывник|🧨|2|troop|Bomber,1,700|
+C musketeer|Мушкетёр|🔫|4|troop|Musketeer,1,700|
+C baby_dragon|Дракончик|🐲|4|troop|BabyDragon,1,700|
+C prince|Принц|🏇|5|troop|Prince,1,700|
+C wizard|Колдун|🧙|5|troop|Wizard,1,700|
+C mini_pekka|Мини П.Е.К.К.А.|⚔️|4|troop|MiniPekka,1,700|
+C spear_goblins|Гоблины-копейщики|🎯|2|troop|SpearGoblin,3,800|
+C giant_skeleton|Гигантский скелет|💣|6|troop|GiantSkeleton,1,700|
+C hog|Всадник на кабане|🐗|4|troop|HogRider,1,700|
+C minion_horde|Орда миньонов|😈|5|troop|Minion,6,1000|
+C ice_wizard|Ледяной колдун|🧊|3|troop|IceWizard,1,0|ed=84 er=3000 eslow=2500
+C royal_giant|Королевский гигант|🏰|6|troop|RoyalGiant,1,700|
+C guards|Стражи|🛡️|3|troop|SkeletonWarrior,3,800|
+C princess|Принцесса|👸|3|troop|Princess,1,700|
+C dark_prince|Тёмный принц|🐎|4|troop|DarkPrince,1,700|
+C three_musketeers|Три мушкетёра|💂|9|troop|ThreeMusk,3,1200|
+C lava_hound|Адская гончая|🌋|7|troop|LavaHound,1,700|
+C ice_spirit|Ледяной дух|❄️|1|troop|IceSpirits,1,700|
+C fire_spirit|Огненный дух|🔥|1|troop|FireSpirits,1,700|
+C miner|Шахтёр|⛏️|3|troop|Miner,1,700|any=1
+C sparky|Спарки|⚡|6|troop|ZapMachine,1,700|
+C bowler|Вышибала|🎳|5|troop|Bowler,1,700|
+C lumberjack|Дровосек|🌲|4|troop|RageBarbarian,1,700|
+C battle_ram|Таран|🪵|4|troop|BattleRam,1,700|
+C inferno_dragon|Пламенный дракон|🐉|4|troop|InfernoDragon,1,700|
+C ice_golem|Ледяной голем|⛄|2|troop|IceGolemite,1,700|
+C mega_minion|Мегаминьон|👾|3|troop|MegaMinion,1,700|
+C dart_goblin|Гоблин с дротиками|🪃|3|troop|BlowdartGoblin,1,700|
+C goblin_gang|Банда гоблинов|👹|3|troop|Goblin_Stab,3,900;SpearGoblin,3,1400|
+C electro_wizard|Электроколдун|🌩️|4|troop|ElectroWizard,1,0|ed=192 er=3000 estun=500
+C elite_barbarians|Элитные варвары|💪|6|troop|AngryBarbarian,2,700|
+C hunter|Охотник|🧢|4|troop|Hunter,1,700|
+C executioner|Палач|🪚|5|troop|AxeMan,1,700|
+C bandit|Бандитка|🥷|3|troop|Assassin,1,700|
+C royal_recruits|Королевские рекруты|🎖️|7|troop|Recruit,6,-7000|
+C night_witch|Ночная ведьма|🌙|4|troop|DarkWitch,1,700|
+C bats|Летучие мыши|🦇|2|troop|Bat,5,900|
+C royal_ghost|Королевский призрак|👻|3|troop|Ghost,1,700|
+C ram_rider|Наездница на баране|🐏|5|troop|Ram,1,700|
+C zappies|Разрядники|🔋|4|troop|MiniZapMachine,3,1000|
+C rascals|Хулиганы|🧒|5|troop|RascalBoy,1,700;RascalGirl,2,-1500|
+C cannon_cart|Пушка на колёсах|🛒|5|troop|MovingCannon,1,700|
+C mega_knight|Мегарыцарь|🦾|7|troop|MegaKnight,1,700|ed=430 er=2200 epush=1000
+C skeleton_barrel|Бочка со скелетами|🛢️|3|troop|SkeletonBalloon,1,700|
+C flying_machine|Летучая машина|🚁|4|troop|DartBarrell,1,700|
+C wall_breakers|Стенобои|💥|2|troop|Wallbreaker,2,750|
+C royal_hogs|Королевские кабаны|🐖|5|troop|RoyalHog,4,-1750|
+C goblin_giant|Гоблин-гигант|🎒|6|troop|GoblinGiant,1,700|
+C fisherman|Рыбак|🎣|3|troop|Fisherman,1,700|
+C magic_archer|Маг-лучник|✨|4|troop|EliteArcher,1,700|
+C electro_dragon|Электродракон|🐍|5|troop|ElectroDragon,1,700|
+C firecracker|Огненная лучница|🎆|3|troop|Firecracker,1,700|
+C elixir_golem|Эликсирный голем|🧪|3|troop|ElixirGolem1,1,700|
+C skeleton_dragons|Скелеты-драконы|🦴|4|troop|SkeletonDragon,2,1500|
+C electro_spirit|Электрический дух|💡|1|troop|ElectroSpirit,1,700|
+C electro_giant|Электрогигант|🗼|7|troop|ElectroGiant,1,700|
+C goblin_demolisher|Гоблин-подрывник|🧰|4|troop|GoblinDemolisher,1,700|
+C berserker|Берсерк|😡|2|troop|Berserker,1,700|
+C cannon|Пушка|🔘|3|building|Cannon,1,0|
+C goblin_hut|Хижина гоблинов|🛖|4|building|GoblinHut_Rework,1,0|
+C mortar|Мортира|🎇|4|building|Mortar,1,0|
+C inferno_tower|Адская башня|♨️|5|building|InfernoTower,1,0|
+C bomb_tower|Башня-бомбежка|🧱|4|building|BombTower,1,0|
+C barbarian_hut|Хижина варваров|🏚️|6|building|BarbarianHut,1,0|
+C tesla|Тесла|🔌|4|building|Tesla,1,0|
+C collector|Сборщик эликсира|💧|6|building|ElixirCollector,1,0|
+C xbow|Арбалет|🎪|6|building|Xbow,1,0|
+C tombstone|Надгробие|🪦|3|building|Tombstone,1,0|
+C goblin_cage|Клетка с гоблином|🗄️|4|building|GoblinCage,1,0|
+C goblin_drill|Гоблинский бур|🔩|4|building|GoblinDrill,1,0|any=1 ed=84 er=2000
+C furnace|Печь|🏮|4|troop|Furnace_rework,1,700|
+C fireball|Огненный шар|☄️|4|spell||t=hit dmg=688 r=2500 ct=23 push=1000 psp=600
+C arrows|Стрелы|➶|3|spell||t=hit dmg=122 r=3500 ct=20 waves=3 psp=1100
+C rage|Ярость|🍷|2|spell||t=zone r=3000 life=4500 rage=1 dmg=179 ct=26
+C rocket|Ракета|🚀|6|spell||t=hit dmg=1484 r=2000 ct=23 push=1800 psp=350
+C goblin_barrel|Бочка с гоблинами|🪣|3|spell||t=barrel u=BarrelGoblin n=3 psp=400 dt=1100
+C freeze|Заморозка|🥶|4|spell||t=hit dmg=148 r=3000 ct=26 stun=3500 psp=0
+C lightning|Молния|🌩|6|spell||t=light dmg=1057 r=3500 ct=25 n=3 stun=500
+C zap|Разряд|⚡️|2|spell||t=hit dmg=192 r=2500 ct=25 stun=500 psp=0
+C poison|Яд|☣️|4|spell||t=zone r=3500 life=8000 dps=92 ct=22 slow=15
+C graveyard|Кладбище|⚰️|5|spell||t=grave u=Skeleton r=3500 life=9000
+C log|Бревно|🪵|2|spell||t=log dmg=268 lw=1950 len=10100 ct=13 push=700 psp=200 own=1
+C tornado|Торнадо|🌪️|3|spell||t=zone r=5500 life=1050 dps=153 ct=30 pull=1
+C earthquake|Землетрясение|🌍|3|spell||t=zone r=3500 life=3000 dps=81 bldp=350 ct=60 slow=50
+C barb_barrel|Бочка с варваром|🍺|2|spell||t=log dmg=215 lw=1300 len=4500 ct=100 psp=200 u=Barbarian own=1
+C snowball|Гигантский снежок|⚪|2|spell||t=hit dmg=179 r=2500 ct=25 push=1800 slow3=3000 psp=800
+C royal_delivery|Королевская посылка|📦|3|spell||t=deliv dmg=384 r=3000 ct=100 u=DeliveryRecruit n=1 own=1

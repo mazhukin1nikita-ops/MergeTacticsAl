@@ -26,6 +26,8 @@ import com.mergetacticsai.data.Catalog
 import com.mergetacticsai.data.SettingsRepository
 import com.mergetacticsai.ui.PickScreen
 import com.mergetacticsai.ui.BuildPickScreen
+import com.mergetacticsai.ui.DiagnosticsScreen
+import com.mergetacticsai.ui.TimingScreen
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.result.PickVisualMediaRequest
@@ -65,7 +67,6 @@ import com.mergetacticsai.ui.AppBottomBar
 import com.mergetacticsai.ui.AppTheme
 import com.mergetacticsai.ui.BuildsScreen
 import com.mergetacticsai.ui.HomeScreen
-import com.mergetacticsai.ui.DiagnosticsScreen
 import com.mergetacticsai.ui.SettingsScreen
 import com.mergetacticsai.ui.TABS
 import com.mergetacticsai.util.Logger
@@ -87,12 +88,24 @@ class MainActivity : ComponentActivity() {
     private lateinit var localLoop: LocalLoop
     private var useGemini by mutableStateOf(false)
     private var screen by mutableStateOf("main")
+    private var recBusy by mutableStateOf(false)
+    private var crashBusy by mutableStateOf(false)
+    private var recNote by mutableStateOf("")
+    private var recOn by mutableStateOf(true)
     private var rulerSel by mutableStateOf("")
     private var traitSel by mutableStateOf(emptySet<String>())
     private var modSel by mutableStateOf(emptySet<String>())
     private var strictTraits by mutableStateOf(false)
     private var enabledSel by mutableStateOf(emptySet<String>())
     private var placeSel by mutableStateOf(emptySet<String>())
+    private val metaTeams by lazy {
+        runCatching { com.mergetacticsai.strategy.MetaAdvisor.parse(assets.open("meta_s12.json").bufferedReader().use { it.readText() }) }
+            .getOrElse { Logger.log("Составы сезона не прочитаны: ${it.message}"); emptyList() }
+    }
+    private val eyes by lazy { runCatching { com.mergetacticsai.vision.UnitEyes.parse(assets.open("unit_eyes.json").bufferedReader().use { it.readText() }) }
+        .onFailure { Logger.log("Глаза не загрузились: ${it.message}. Войска узнаю по памяти и окнам") }.getOrNull() }
+    private val foeEyes by lazy { runCatching { com.mergetacticsai.vision.UnitEyes.parse(assets.open("foe_eyes.json").bufferedReader().use { it.readText() }) }
+        .onFailure { Logger.log("Глаза для соперника не загрузились: ${it.message}. Смотрю на него обычными") }.getOrNull() }
     private val matcher by lazy { runCatching { CardMatcher.parse(assets.open("card_refs.json").bufferedReader().use { it.readText() }) }.getOrNull() }
     private var known by mutableStateOf(KnownCards())
     private var pendingList by mutableStateOf(emptyList<Pair<Long, Bitmap>>())
@@ -200,11 +213,65 @@ class MainActivity : ComponentActivity() {
         scope.launch { delay(6000); withContext(Dispatchers.Main) { startAi(silent = true) } }
     }
 
+    /**
+     * Безопасная проверка аварии: резко останавливаем цикл бота, запускаем заново и сверяем настройки до и после.
+     * Игру и приложение не закрываем. Итог попадает в журнал сбоев.
+     */
+    private fun runCrashTest() {
+        if (crashBusy) return
+        crashBusy = true
+        scope.launch {
+            val running = setOf(
+                AgentState.DETECTING_MODE, AgentState.ANALYZING, AgentState.PLANNING, AgentState.EXECUTING,
+                AgentState.WAITING_FOR_BATTLE, AgentState.OBSERVING_BATTLE, AgentState.ROUND_FINISHED,
+            )
+            val before = controller.state.value
+            val wasRunning = before in running
+            val snapBefore = repo.snapshot()
+            val id = com.mergetacticsai.util.FaultLog.add(
+                "Имитация аварии бота", before.name, "выполняется…",
+                "Цикл бота будет остановлен и запущен заново, настройки сверяются до и после.",
+            )
+            val t0 = System.currentTimeMillis()
+            loop.stop(); localLoop.stop()
+            controller.transition(AgentState.ERROR)
+            Logger.log("Тест аварии: цикл бота остановлен")
+            delay(700)
+            val flushed = repo.flush()
+            val diff = com.mergetacticsai.util.SettingsSnapshot.diff(snapBefore, repo.snapshot())
+            val memory = ArrayList<String>()
+            if (repo.placeSel() != placeSel) memory.add("сборка")
+            if (repo.ruler() != rulerSel) memory.add("правитель")
+            if (repo.traits() != traitSel) memory.add("свойства")
+            if (repo.modifiers() != modSel) memory.add("модификаторы")
+            withContext(Dispatchers.Main) {
+                controller.transition(AgentState.IDLE)
+                if (wasRunning) startAi(silent = true)
+            }
+            var restarted = !wasRunning
+            if (wasRunning) {
+                val until = System.currentTimeMillis() + 4000
+                while (System.currentTimeMillis() < until && controller.state.value !in running) delay(200)
+                restarted = controller.state.value in running
+            }
+            val ms = System.currentTimeMillis() - t0
+            val settingsOk = flushed && diff.isEmpty() && memory.isEmpty()
+            val changed = (diff + memory).joinToString(", ")
+            val result = (if (restarted) {
+                if (wasRunning) "бот перезапущен за $ms мс" else "бот не работал, перезапуск не требовался"
+            } else "бот не перезапустился (проверьте разрешения и режим ИИ)") +
+                "; " + (if (settingsOk) "настройки сохранились" else "настройки изменились: " + changed.ifEmpty { "не удалось записать на диск" })
+            com.mergetacticsai.util.FaultLog.update(id, result)
+            Logger.log("Тест аварии: $result")
+            withContext(Dispatchers.Main) { crashBusy = false }
+        }
+    }
+
     private fun startAi(silent: Boolean = false) {
         if (useGemini && repo.apiKey().isBlank()) { if (!silent) Logger.log("Введите API-ключ Gemini или выберите локальный режим"); return }
         if (!perms().canControlGame) { if (!silent) Logger.log("Нужны захват экрана и служба доступности"); return }
         if (!controller.beginAnalysis()) { if (!silent) Logger.log("Сейчас нельзя запустить ИИ"); return }
-        loop.stop(); localLoop.stop()
+        loop.stop(); localLoop.stop(); liveLoop.stop()
         journalWriter.newSession()
         journalWriter.log("EVENT", if (useGemini) "Запуск: Gemini" else "Запуск: локальный режим", "Пользователь запустил ИИ.", "", "INFO")
         if (useGemini) loop.start(scope) else localLoop.start(scope)
@@ -221,20 +288,26 @@ class MainActivity : ComponentActivity() {
         plan = mapCtl.buildLayout.filterValues { placeSel.isEmpty() || it.troopId in placeSel },
     )
 
-    private fun knowledge() = LoopKnowledge(troopById, TroopPolicy(enabledSel, traitSel, strictTraits), known, traits, matcher, placeSel)
+    private fun knowledge() = LoopKnowledge(troopById, TroopPolicy(enabledSel, traitSel, strictTraits), known, traits, matcher, placeSel, metaTeams, eyes, foeEyes)
 
     private fun refreshPending() {
         pendingList = pendingCards.list().mapNotNull { (sig, f) -> BitmapFactory.decodeFile(f.path)?.let { sig to it } }
     }
 
     private fun troopItems() = troops.sortedWith(compareBy({ it.cost }, { it.name })).map {
-        val trait = traits.firstOrNull { tr -> tr.id == it.trait }?.name ?: "без свойства"
+        val trait = listOf(it.trait, it.trait2).mapNotNull { id -> traits.firstOrNull { tr -> tr.id == id }?.name }.joinToString(" / ").ifEmpty { "без свойства" }
         CatalogItem(it.id, "${it.cost} · ${it.name} — $trait" + if (it.legacy) " (Legacy)" else "", it.desc, true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.mergetacticsai.record.ScreenRecorder.init(this)
+        com.mergetacticsai.record.ScreenRecorder.extra = { recordExtra() }
+        com.mergetacticsai.util.FaultLog.init(this)
+        com.mergetacticsai.util.FaultSim.reset()
+        recOn = com.mergetacticsai.record.ScreenRecorder.enabled
         repo = SettingsRepository(this)
+        com.mergetacticsai.automation.Timing.configure(repo.timingBuy(), repo.timingPlace(), repo.timingSell(), repo.timingMerge(), repo.timingVerify(), repo.timingLoop())
         controller.setConfig(repo.load())
         keySet = repo.apiKey().isNotBlank()
         maxPerHour = repo.maxPerHour()
@@ -256,6 +329,10 @@ class MainActivity : ComponentActivity() {
             adaptBias = { adaptCtl.bias() },
             onRound = { adaptCtl.onRound(it) },
             journal = journalWriter,
+            sellStore = com.mergetacticsai.sell.SqliteSellStore(this),
+            onTrainingFrame = com.mergetacticsai.data.DatasetCollector(this)::onFrame,
+            playOn = { repo.playOn() },
+            newBrain = { repo.newBrain() },
             onUnknownCard = { sig, bmp ->
                 if (pendingCards.save(sig, bmp)) Logger.log("Новая карточка сохранена — назовите её в разделе «Обучение»")
                 bmp.recycle()
@@ -358,10 +435,36 @@ class MainActivity : ComponentActivity() {
                                 ruler = rulerSel, modifiers = modSel, buildIds = placeSel,
                                 names = { id -> troopById[id]?.name ?: (rulers + traits + mods).firstOrNull { it.id == id }?.name ?: id },
                             )
+                            "duel" -> com.mergetacticsai.ui.DuelScreen(onBack = { screen = "main" })
+                            "lab" -> { com.mergetacticsai.ui.Lab.busy = { liveLoop.running }; com.mergetacticsai.ui.LabScreen(onBack = { screen = "main" }) }
+                            "live" -> com.mergetacticsai.ui.LiveScreen(livePhone, ui = { f -> runOnUiThread { f() } }, onBack = { screen = "main" })
                             "odds" -> OddsScreen(oddsCtl, onBack = { screen = "main" })
                             "adapt" -> com.mergetacticsai.ui.AdaptScreen(adaptCtl, onBack = { screen = "main" })
                             "journal" -> com.mergetacticsai.ui.JournalScreen(journalDb, onBack = { screen = "main" })
-                            "diagnostics" -> DiagnosticsScreen(onBack = { screen = "settings" })
+                            "record" -> com.mergetacticsai.ui.RecordScreen(
+                                enabled = recOn,
+                                onToggle = { recOn = it; com.mergetacticsai.record.ScreenRecorder.setEnabled(it) },
+                                stats = { com.mergetacticsai.record.ScreenRecorder.stats() },
+                                onShare = { shareRecord() }, onPack = { shareRecord(pack = true) },
+                                onClear = { com.mergetacticsai.record.ScreenRecorder.clear(); recNote = "Запись очищена" },
+                                onBack = { screen = "main" }, busy = recBusy, note = recNote,
+                                playOn = repo.playOn(), onPlayOn = { repo.setPlayOn(it) },
+                                brain = repo.newBrain(), onBrain = { repo.setNewBrain(it) },
+                            )
+                            "diagnostics" -> DiagnosticsScreen(
+                                onBack = { screen = "settings" },
+                                botState = { controller.state.value.name },
+                                onCrashTest = { runCrashTest() },
+                                crashBusy = crashBusy,
+                            )
+                            "timing" -> TimingScreen(
+                                initial = listOf(repo.timingBuy(), repo.timingPlace(), repo.timingSell(), repo.timingMerge(), repo.timingVerify(), repo.timingLoop()),
+                                onSave = { v ->
+                                    repo.saveTimings(v[0], v[1], v[2], v[3], v[4], v[5])
+                                    com.mergetacticsai.automation.Timing.configure(v[0], v[1], v[2], v[3], v[4], v[5])
+                                },
+                                onBack = { screen = "main" },
+                            )
                             else -> HomeScreen(
                                 state = state, log = log, config = config, useGemini = useGemini,
                                 captureOn = ScreenCaptureService.running, accessibilityOn = GameAccessibilityService.instance != null,
@@ -389,9 +492,76 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Журнал решений и настройки: кладутся в архив каждой катки. */
+    private fun recordExtra(): Map<String, String> {
+        val fmt = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+        val journalText = runCatching {
+            journalDb.recent(400).asReversed().joinToString("\n\n") { e ->
+                fmt.format(java.util.Date(e.at)) + " [" + e.kind + "/" + e.status + "] " + (e.round?.let { "раунд $it " } ?: "") + e.title +
+                    "\nПричина: " + e.reason + (if (e.outcome.isNotEmpty()) "\nИтог: " + e.outcome else "") + (if (e.details.isNotEmpty()) "\n" + e.details else "")
+            }
+        }.getOrDefault("")
+        val (w, h) = screenSize()
+        val settings = "Версия: ${versionName()}\nЭкран: ${w}x$h\nПравитель: $rulerSel\nСвойства: $traitSel\nСвои карты: $placeSel\nМодификаторы: $modSel\nСтрого: $strictTraits"
+        return mapOf("journal.txt" to journalText, "settings.txt" to settings)
+    }
+
+    private val liveLoop by lazy { com.mergetacticsai.live.LiveLoop(this, { screenSize() }, { perms().canControlGame }) }
+
+    /** Связывает окно «Бот играет обычный бой» с телефоном. Страница зовёт это не из главного потока. */
+    private val livePhone = object : com.mergetacticsai.live.Phone {
+        override val capture get() = perms().capture
+        override val access get() = perms().accessibility
+        override val running get() = liveLoop.running
+        override val state get() = liveLoop.state
+        override fun askCapture() { runOnUiThread { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+        override fun askAccess() { runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+        override fun openGame() { runOnUiThread { packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")?.let { startActivity(it) } ?: liveLoop.log("Clash Royale на этом телефоне не установлена") } }
+        override fun share() { runOnUiThread { shareBattle() } }
+        // Два бота сразу мешали бы друг другу: кадр экрана достаётся только одному.
+        override fun start(own: List<String>?, foe: List<String>?, level: String) { controller.forceStop(); loop.stop(); localLoop.stop(); liveLoop.start(scope, own, foe, level) }
+        override fun stop() { liveLoop.stop() }
+        override fun forgetScreen() { liveLoop.forgetScreen() }
+        override fun log() = liveLoop.tail()
+        override fun sight() = liveLoop.sight()
+        override fun score() = liveLoop.score()
+        override fun load(k: String) = getSharedPreferences("live", Context.MODE_PRIVATE).getString(k, "") ?: ""
+        override fun save(k: String, v: String) { getSharedPreferences("live", Context.MODE_PRIVATE).edit().putString(k, v).apply() }
+    }
+
+    private fun shareBattle() {
+        val zip = com.mergetacticsai.live.BattleRecord.file(this)
+        if (!zip.exists() || liveLoop.state == "play") { liveLoop.log(if (zip.exists()) "Запись будет готова после боя" else "Записанных боёв пока нет"); return }
+        runCatching {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, packageName + ".fileprovider", zip)
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/zip"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Отправить запись боя"))
+        }.onFailure { liveLoop.log("Не удалось открыть окно отправки: ${it.message}") }
+    }
+
+    /** Открывает окно «Отправить» с последней записанной каткой или с пачкой из десяти. */
+    private fun shareRecord(pack: Boolean = false) {
+        if (recBusy) return
+        recBusy = true; recNote = ""
+        scope.launch {
+            val zip = if (pack) com.mergetacticsai.record.ScreenRecorder.bundle() else com.mergetacticsai.record.ScreenRecorder.latest()
+            withContext(Dispatchers.Main) {
+                recBusy = false
+                if (zip == null) { recNote = "Записанных каток пока нет. Запустите бота и сыграйте матч."; return@withContext }
+                try {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MainActivity, packageName + ".fileprovider", zip)
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(send, "Отправить запись"))
+                    recNote = (if (pack) "Пачка лежит в «Загрузки/MergeTacticsBot»: " else "Архив готов: ") + zip.name
+                } catch (e: Exception) { recNote = "Не удалось открыть окно отправки: " + e.message }
+            }
+        }
+    }
+
     private fun versionName(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }.getOrDefault("")
 
     override fun onResume() { super.onResume(); tick++ }
-    override fun onDestroy() { loop.stop(); localLoop.stop(); scope.cancel(); voice.destroy(); super.onDestroy() }
+    override fun onDestroy() { loop.stop(); localLoop.stop(); liveLoop.stop(); scope.cancel(); voice.destroy(); super.onDestroy() }
 }

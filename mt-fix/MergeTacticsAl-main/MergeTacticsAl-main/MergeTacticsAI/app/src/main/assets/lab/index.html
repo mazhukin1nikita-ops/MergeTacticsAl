@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Лаборатория</title>
+<style>
+:root{--bg:#fef7ff;--card:#f3edf7;--card2:#e9ddff;--ink:#1d1b20;--mute:#5b5563;--line:#d5ccde;--main:#6d3bd6;--on:#fff;--good:#1f7a45;--bad:#b3261e;--me:#2f6fde;--foe:#d2402f;--el:#c13bc9;color-scheme:light}
+.dark{--bg:#141218;--card:#211f26;--card2:#3b2d63;--ink:#e6e0e9;--mute:#b8b0c0;--line:#45414d;--main:#cfbcff;--on:#381e72;--good:#7fd6a0;--bad:#ffb4ab;--me:#7fb0ff;--foe:#ff8d7d;--el:#ee8df4;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 Roboto,system-ui,sans-serif;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0}
+.scr{display:none;height:100%;flex-direction:column}.scr.on{display:flex}
+.pad{flex:1;overflow-y:auto;padding:12px 16px 28px}
+.top{display:flex;align-items:center;gap:6px;padding:8px 8px 4px;min-height:52px}
+.top h1{font-size:20px;font-weight:500;margin:0;flex:1}
+.ico{min-width:44px;height:44px;border-radius:22px;font-size:20px;display:inline-grid;place-items:center}.ico:active{background:var(--card2)}
+h2{font-size:17px;font-weight:500;margin:22px 0 8px}h2:first-child{margin-top:4px}
+.box{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px}.box h2{margin-top:0}
+p{margin:0 0 8px}.mute{color:var(--mute);font-size:14px}
+.btn{display:block;width:100%;min-height:50px;border-radius:25px;background:var(--main);color:var(--on);font-weight:500;padding:0 18px;margin-top:10px}
+.btn.alt{background:none;color:var(--main);border:1px solid var(--line)}.btn:active{opacity:.8}.btn:disabled{opacity:.4}
+.row{display:flex;gap:8px}.row .btn{flex:1}
+.deck{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:8px 0}
+.mini{aspect-ratio:.8;border-radius:8px;background:var(--bg);border:1px solid var(--line);display:grid;place-items:center;font-size:20px;position:relative}
+.mini i,.tile i{position:absolute;left:-1px;top:-1px;min-width:18px;height:18px;border-radius:9px;background:var(--el);color:#fff;font:700 12px/18px Roboto,sans-serif;text-align:center}.dark .mini i,.dark .tile i{color:#2b0030}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);font-size:15px}.seg button.on{background:var(--main);color:var(--on);border-color:var(--main)}
+.seg small{color:var(--mute);margin-left:4px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tile{overflow-wrap:anywhere;hyphens:auto;position:relative;border-radius:12px;background:var(--card);border:2px solid transparent;padding:8px 2px 6px;text-align:center;font-size:12px;line-height:1.15;min-height:88px}.tile b{display:block;font-size:28px;line-height:36px;font-weight:400}.tile.on{border-color:var(--main);background:var(--card2)}
+.tip{border-top:1px solid var(--line);padding:10px 0 2px}.tip .h{display:flex;justify-content:space-between;font-weight:500}.tip .h b{color:var(--main)}
+.need{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.need:first-of-type{border-top:0}.need span{flex:1}.need em{font-style:normal;color:var(--good);font-weight:500}
+.need button{min-height:40px;padding:0 16px;border-radius:20px;background:var(--main);color:var(--on);font-weight:500}
+ol{margin:0;padding-left:22px}li{margin-bottom:6px}
+#state{font-size:20px;font-weight:500;margin:0 0 4px}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 'Roboto Mono',monospace;user-select:text;-webkit-user-select:text}
+#cv{display:block;width:100%;border-radius:12px;background:var(--card)}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.facts div{background:var(--card);border-radius:14px;padding:10px 6px;text-align:center;font-size:13px;color:var(--mute)}.facts b{display:block;font-size:22px;font-weight:500;color:var(--ink)}
+
+select{width:100%;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;padding:0 12px;margin-bottom:8px}
+label{display:block;font-size:14px;color:var(--mute);margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:7px 0;border-top:1px solid var(--line);text-align:left;font-weight:400}tr:first-child td,tr:first-child th{border-top:0}td+td,th+th{text-align:right;padding-left:10px;white-space:nowrap}th{color:var(--mute);font-size:14px}
+.bar{height:8px;border-radius:4px;background:var(--card2);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--main);width:0}
+.res{font-size:28px;font-weight:500;margin:0}.good{color:var(--good)}.bad{color:var(--bad)}
+.ver{border-top:1px solid var(--line);padding:12px 0}.ver:first-child{border-top:0;padding-top:0}.ver .h{display:flex;justify-content:space-between;gap:8px;font-weight:500}.ver .h span:last-child{white-space:nowrap}
+.tag{display:inline-block;font-size:13px;font-weight:400;border-radius:10px;padding:1px 8px;background:var(--card2);margin-left:6px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.acts button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);color:var(--main);font-weight:500}
+.fight{display:flex;width:100%;align-items:center;gap:10px;text-align:left;padding:10px 0;border-top:1px solid var(--line);min-height:56px}.fight:first-child{border-top:0}.fight span{flex:1;min-width:0}.fight small{display:block;color:var(--mute);font-size:14px}.fight b{font-weight:500;white-space:nowrap}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}.check input{width:22px;height:22px;accent-color:var(--main)}
+#toast{position:fixed;left:16px;right:16px;bottom:24px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;opacity:0;transition:opacity .2s;pointer-events:none}#toast.on{opacity:1}
+#ar{flex:1;display:grid;place-items:center;min-height:0}#rv{display:block;border-radius:8px}
+.ctl{padding:8px 16px 16px}.ctl input{width:100%;accent-color:var(--main);height:32px}.ctl .p{display:flex;align-items:center;gap:8px;justify-content:space-between}
+details{margin-top:10px}summary{min-height:40px;display:flex;align-items:center;color:var(--main);font-weight:500}
+</style></head><body>
+<section class="scr on" id="home">
+ <div class="top"><button class="ico" onclick="exit()" aria-label="Назад">←</button><h1>Лаборатория</h1></div>
+ <div class="pad">
+  <div class="facts" id="facts"></div>
+  <div class="box" id="work" style="display:none"><h2 id="wt"></h2><p class="mute" id="ws" style="margin:0"></p><div class="bar"><i id="wb"></i></div><p class="mute" id="wn" style="margin:0"></p><button class="btn alt" onclick="cmd('stop')">Остановить</button></div>
+  <p class="mute" id="note"></p>
+  <div id="idle">
+  <h2>Эволюция</h2>
+  <div class="box"><p>ИИ играет сам с собой, учится на этих боях и пробует новую версию. Главной она становится, только если дважды обыграла прежнюю на новых раскладах больше погрешности.</p>
+   <div class="row"><button class="btn" onclick="cmd('evo|1')">1 круг</button><button class="btn alt" onclick="cmd('evo|5')">5 кругов</button><button class="btn alt" onclick="cmd('evo|0')">Долго</button></div>
+   <label style="margin-top:12px">Ядер процессора</label><div class="seg" id="thr"></div></div>
+  <h2>Турнир</h2>
+  <div class="box"><label for="fa">Первый</label><select id="fa"></select><label for="fb">Второй</label><select id="fb"></select><label for="fd">Колоды</label><select id="fd"></select>
+   <label>Боёв</label><div class="seg" id="cnt"></div><label class="check"><input type="checkbox" id="mix">Разное начало: двойной эликсир, добавочное время, побитые башни</label>
+   <p class="mute" id="eta" style="margin:0"></p><button class="btn" onclick="fight()">Начать</button></div>
+  </div>
+  <div id="rep"></div><div id="graph"></div>
+  <h2>Последние бои</h2><div class="box" id="tapes"></div>
+  <h2>Версии ИИ</h2><div class="box" id="vers"></div>
+  <div class="acts" style="margin:0 0 12px"><button onclick="cmd('back')">Вернуть прошлую главную</button><button onclick="app&&app.pick()">Загрузить из файла</button></div>
+  <h2>История эволюции</h2><div class="box" id="hist"></div>
+  <p class="mute">Бои виртуальные. Симулятор сверен с открытым RoyaleSim, но это не точная копия игры, и победа здесь не гарантирует победу в настоящем бою.</p>
+ </div>
+</section>
+<section class="scr" id="clip"><div class="top"><button class="ico" onclick="back()" aria-label="Назад">←</button><h1 id="ct"></h1></div>
+ <div id="ar"><canvas id="rv"></canvas></div>
+ <div class="ctl"><input type="range" id="pos" min="0" max="1" value="0" aria-label="Время боя"><div class="p"><button class="ico" id="pp" onclick="play=!play;paintPlay()" aria-label="Пауза">⏸</button><span id="pt"></span><div class="seg" id="ps"></div></div><p class="mute" id="pn" style="margin:8px 0 0"></p></div></section>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const $=i=>document.getElementById(i),app=window.Android;
+if((app&&app.dark())||(!app&&/dark/.test(location.search)))document.documentElement.classList.add('dark');
+const cmd=s=>app?app.send(s):fetch('/cmd',{method:'POST',body:s}),exit=()=>app?app.exit():0,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=null,L=null,C=[],U=[],games=100,scr='home',K=null,at=0,play=true,spd=2,lastT=0;
+const ru=(v,d=1)=>Number(v).toFixed(d).replace('.',','),big=n=>Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g,' ');
+const pl=(n,a,b,c)=>{const d=n%10,e=n%100;return d===1&&e!==11?a:d>=2&&d<=4&&(e<12||e>14)?b:c};
+const dur=s=>s<90?Math.max(1,Math.round(s))+' с':s<5400?Math.round(s/60)+' мин':ru(s/3600)+' ч',mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function go(n){for(const e of document.querySelectorAll('.scr'))e.classList.toggle('on',e.id===n);scr=n;if(n==='clip')fit()}
+function back(){if(scr==='home')exit();else{K=null;go('home')}}window.back=back;
+let tt=0;function toast(t){$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),4000)}
+const best=()=>S.versions.find(v=>v.id===S.champion),rate=()=>S.secs>5?S.total/S.secs:0;
+function fill(e,l,v){const o=e.value||v;e.innerHTML=l.map(x=>`<option value="${esc(x[0])}">${esc(x[1])}</option>`).join('');e.value=l.some(x=>x[0]===o)?o:v}
+function paint(){const b=best();$('facts').innerHTML=`<div><b>${big(S.total)}</b>${pl(S.total,'бой','боя','боёв')} всего</div><div><b>${rate()?ru(rate()):'—'}</b>боёв в секунду</div><div><b>${b.id?'№ '+b.id:'Завод'}</b>главная версия</div>`;
+ $('note').textContent=S.note;$('note').style.display=S.note?'':'none';$('idle').style.display=S.run?'none':'';$('work').style.display=S.run?'':'none';
+ $('thr').innerHTML=[1,2,3,4,6,8].filter(n=>n<=S.cores).map(n=>`<button class="${n===S.threads?'on':''}" onclick="S.threads=${n};cmd('threads|${n}');paint()">${n}</button>`).join('');
+ fill($('fa'),S.fighters,'v'+S.champion);fill($('fb'),S.fighters,S.champion?'v0':'mid');fill($('fd'),[['','Все колоды']].concat(S.decks.map(d=>[d[0],d[0]+' — '+d[1].toLowerCase()])),'');count();rep();graph();
+ $('tapes').innerHTML=S.tapes.length?S.tapes.map((t,i)=>`<button class="fight" onclick="cmd('show|${i}')"><span>${esc(t.names[0])} — ${esc(t.names[1])}<small>${esc(t.decks[0])} — ${esc(t.decks[1])}, ${mmss(t.time)}</small></span><b>${t.c[0]}:${t.c[1]}</b></button>`).join(''):'<p class="mute" style="margin:0">Здесь будут последние 10 боёв. Каждый можно посмотреть целиком.</p>';
+ $('vers').innerHTML=S.versions.map(v=>`<div class="ver"><div class="h"><span>${esc(v.name)}${v.id===S.champion?'<i class="tag" style="font-style:normal">главная</i>':''}${v.id===S.applied?'<i class="tag" style="font-style:normal">в тренировке</i>':''}</span><span>${v.id===0?'':v.score<0?'не мерили':ru(v.score)+' ±'+ru(v.error)}</span></div><p class="mute" style="margin:2px 0 0">${esc(v.note)}${v.bouts?`. Очки из 100 против заводской, ${v.bouts} боёв`:''}</p><div class="acts">${v.id!==S.applied?`<button onclick="cmd('apply|${v.id}')">В тренировку</button>`:''}${v.id!==S.champion&&!S.run?`<button onclick="cmd('test|${v.id}')">Проверить на главную</button>`:''}<button onclick="cmd('export|${v.id}')">Отправить</button></div></div>`).join('');
+ const h=S.history.slice().reverse();$('hist').innerHTML=h.length?'<table>'+h.slice(0,30).map(r=>`<tr><td>Круг ${r.no}: ${esc(r.why[0].toLowerCase()+r.why.slice(1))}<br><small class="mute">${esc(r.note)}</small></td><td class="${r.ok?'good':''}">${(r.check||r.gate||r.pick)?ru((r.check||r.gate||r.pick)[0])+'<br><small class="mute">±'+ru((r.check||r.gate||r.pick)[1])+'</small>':''}</td></tr>`).join('')+'</table>':'<p class="mute" style="margin:0">Кругов ещё не было.</p>'}
+function count(){$('cnt').innerHTML=[100,1000,10000].map(n=>`<button class="${n===games?'on':''}" onclick="games=${n};count()">${big(n)}</button>`).join('');$('eta').textContent=rate()?'Примерно '+dur(games/rate())+' при прежней скорости.':'Время станет известно после первых боёв.'}
+function fight(){if($('fa').value===$('fb').value)return toast('Выбери двух разных');cmd(`series|${$('fa').value}|${$('fb').value}|${games}|${+$('mix').checked}|${$('fd').value}`)}
+function rep(){const r=S.report;if(!r){$('rep').innerHTML='';return}const d=r.score-50,sure=Math.abs(d)>r.error;
+ $('rep').innerHTML=`<h2>Последний турнир</h2><div class="box"><p class="mute" style="margin:0">${esc(r.a)} против: ${esc(r.b)}</p><p class="res">${ru(r.score)} из 100 <span class="mute">±${ru(r.error)}</span></p><p class="${sure?(d>0?'good':'bad'):''}">${sure?(d>0?'Первый сильнее, это не случайность':'Первый слабее, это не случайность'):'Разница не доказана: она меньше погрешности'}</p>
+ <p class="mute">Побед ${r.win}, ничьих ${r.draw}, поражений ${r.loss}. Бой длится в среднем ${mmss(r.time)}.</p><table><tr><th></th><th>Первый</th><th>Второй</th></tr>${r.rows.map(q=>{const f=q[1]>=100||q[2]>=100?0:Math.max(q[1],q[2])<10?2:1;return`<tr><td>${q[0]}</td><td>${f?ru(q[1],f):big(q[1])}</td><td>${f?ru(q[2],f):big(q[2])}</td></tr>`}).join('')}</table>
+ ${r.faults.length?`<details open><summary>Повторяющиеся ошибки в поражениях</summary><table>${r.faults.map(f=>`<tr><td>${f[0]}</td><td>${f[1]} из ${r.loss}</td></tr>`).join('')}</table></details>`:''}
+ <details><summary>По своим колодам</summary>${tab(r.deck)}</details><details><summary>По стилю соперника</summary>${tab(r.style)}</details></div>`}
+const tab=l=>`<table>${l.map(q=>`<tr><td>${esc(q[0])}</td><td>${Math.round(q[1])} из 100</td><td class="mute">${q[2]} ${pl(q[2],'бой','боя','боёв')}</td></tr>`).join('')}</table>`;
+function graph(){const a=S.history.filter(r=>r.score>=0);if(a.length<2){$('graph').innerHTML='';return}const w=340,h=130,lo=Math.min(45,...a.map(r=>r.score-r.error)),hi=Math.max(60,...a.map(r=>r.score+r.error)),x=i=>30+i*(w-38)/(a.length-1),y=v=>8+(hi-v)*(h-16)/(hi-lo);
+ $('graph').innerHTML=`<h2>Сила главной версии</h2><div class="box"><svg viewBox="0 0 ${w} ${h+16}" width="100%" role="img" aria-label="Очки против заводской версии по кругам"><path d="M30 ${y(50)}H${w-8}" stroke="var(--mute)" stroke-dasharray="4 4"/><text x="0" y="${y(50)+4}" font-size="12" fill="var(--mute)">50</text><text x="0" y="16" font-size="12" fill="var(--mute)">${Math.round(hi)}</text><path d="M${a.map((r,i)=>x(i)+' '+y(r.score+r.error)).join('L')}L${a.map((r,i)=>[i,r]).reverse().map(([i,r])=>x(i)+' '+y(r.score-r.error)).join('L')}Z" fill="var(--main)" opacity=".16"/><path d="M${a.map((r,i)=>x(i)+' '+y(r.score)).join('L')}" fill="none" stroke="var(--main)" stroke-width="2"/>${a.map((r,i)=>r.ok?`<circle cx="${x(i)}" cy="${y(r.score)}" r="4" fill="var(--main)"/>`:'').join('')}<text x="30" y="${h+14}" font-size="12" fill="var(--mute)">круг ${a[0].no}</text><text x="${w-8}" y="${h+14}" font-size="12" text-anchor="end" fill="var(--mute)">круг ${a[a.length-1].no}</text></svg><p class="mute" style="margin:6px 0 0">Очки из 100 против заводской версии. Точка — смена главной, полоса — погрешность.</p></div>`}
+function live(m){if(!S)return;if(m.run&&!S.run){S.run=true;S.note='';paint()}$('wt').textContent=m.title;$('ws').textContent=m.stage;$('wb').style.width=(m.total?100*m.done/m.total:0)+'%';const left=m.speed&&m.total?(m.total-m.done)/m.speed:0;$('wn').textContent=(m.total?`${big(m.done)} из ${big(m.total)}, `:'')+`${ru(m.speed)} боя в секунду`+(left>1?`, осталось ${dur(left)}`:'')}
+window.onHost=s=>{const m=typeof s==='string'?JSON.parse(s):s;if(m.k==='init'){S=m;C=m.cards;U=m.units;paint()}else if(m.k==='live')live(m);else if(m.k==='say')toast(m.text);else if(m.k==='clip')open_(m)};
+if(!app)(async()=>{for(;;){try{const r=await fetch('/poll');for(const l of(await r.text()).split('\n'))if(l)window.onHost(l)}catch(e){await new Promise(r=>setTimeout(r,300))}}})();
+
+// ─── Повтор ───
+const dpr=Math.min(devicePixelRatio||1,2.5),T=()=>document.documentElement.classList.contains('dark');
+function fit(){const b=$('ar'),cv=$('rv'),w=b.clientWidth,h=b.clientHeight;if(!w||!h)return;const s=Math.min((w-12)/18,(h-4)/32);cv.style.width=s*18+'px';cv.style.height=s*32+'px';cv.width=Math.round(s*18*dpr);cv.height=Math.round(s*32*dpr);cv.bg=null}new ResizeObserver(fit).observe($('ar'));
+function open_(m){K=m;at=0;play=true;born={};const t=S.tapes[m.i];$('ct').textContent=t.c[0]+':'+t.c[1];$('pos').max=m.f.length-1;$('pn').textContent=`Синие: ${t.names[0]}, ${t.decks[0]}. Красные: ${t.names[1]}, ${t.decks[1]}. `+(m.same?'Повтор совпал с боем точно.':'Повтор разошёлся с боем: он сыгран на прежней версии симулятора.');go('clip');paintPlay()}
+function paintPlay(){$('pp').textContent=play?'⏸':'▶';$('ps').innerHTML=[1,2,4,8].map(n=>`<button class="${n===spd?'on':''}" onclick="spd=${n};paintPlay()">×${n}</button>`).join('')}
+$('pos').addEventListener('input',e=>{at=+e.target.value;play=false;paintPlay()});
+function loop(n){requestAnimationFrame(loop);const dt=Math.min(100,n-lastT);lastT=n;if(!K||scr!=='clip')return;if(play){at=Math.min(K.f.length-1,at+dt/400*spd);$('pos').value=at;if(at>=K.f.length-1){play=false;paintPlay()}}const i=Math.floor(at),a=K.f[i],b=K.f[Math.min(i+1,K.f.length-1)];$('pt').textContent=mmss(a.t)+' '+a.c[0]+':'+a.c[1];draw($('rv'),a,b,at-i,[])}
+requestAnimationFrame(loop);
+function ground(cv){const b=document.createElement('canvas');b.width=cv.width;b.height=cv.height;const g=b.getContext('2d'),s=cv.width/18,d=T();
+ for(let y=0;y<32;y++)for(let x=0;x<18;x++){g.fillStyle=(x+y)&1?(d?'#2c4a38':'#b9d8a8'):(d?'#314f3d':'#c3dfb3');g.fillRect(Math.floor(x*s),Math.floor(y*s),Math.ceil(s)+1,Math.ceil(s)+1)}
+ g.fillStyle=d?'#1f4663':'#7db9de';g.fillRect(0,15*s,cv.width,2*s);
+ for(const x of[3.5,14.5]){g.fillStyle=d?'#6b5a47':'#c7ab86';g.fillRect((x-1.5)*s,14.8*s,3*s,2.4*s);g.strokeStyle=d?'#4d4032':'#a08763';g.lineWidth=s*.08;for(let k=0;k<4;k++){g.beginPath();g.moveTo((x-1.5)*s,(15.1+k*.6)*s);g.lineTo((x+1.5)*s,(15.1+k*.6)*s);g.stroke()}}
+ return b}
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let col=null;const colors=()=>col||(col={me:css('--me'),foe:css('--foe'),ink:css('--ink'),bg:css('--bg'),el:css('--el'),main:css('--main'),bad:css('--bad')});
+let born={};
+function draw(cv,a,b,k,fxl){const lab={};if(!b||!cv.width)return;if(!cv.bg)cv.bg=ground(cv);const g=cv.getContext('2d'),s=cv.width/18,c=colors();g.drawImage(cv.bg,0,0);
+ const old={};if(a)for(const u of a.u)old[u[0]]=u;
+ for(const z of b.z){const q=C[z[0]];g.globalAlpha=.28;g.fillStyle=z[1]?c.foe:c.me;g.beginPath();g.arc(z[2]*s,z[3]*s,z[4]*s,0,7);g.fill();g.globalAlpha=.9;g.font=`${s*1.4}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(q.icon,z[2]*s,z[3]*s);g.globalAlpha=1}
+ const l=b.u.slice().sort((p,q)=>(U[p[1]].f-U[q[1]].f)||(p[4]-q[4]));
+ for(const u of l){const o=old[u[0]],x=(o?o[3]+(u[3]-o[3])*k:u[3])*s,y=(o?o[4]+(u[4]-o[4])*k:u[4])*s,d=U[u[1]],f=u[8],r=Math.max(.56,d.r)*s*(d.b?1:1.2),cc=u[2]?c.foe:c.me;
+  if(u[5]<=0){if(d.b&&d.r>=1){g.globalAlpha=.35;g.fillStyle='#000';g.beginPath();g.arc(x,y,r*.8,0,7);g.fill();g.globalAlpha=1}continue}
+  g.globalAlpha=f&32?.4:f&1?.6:1;
+  if(d.f){g.fillStyle='rgba(0,0,0,.22)';g.beginPath();g.ellipse(x+s*.25,y+s*.55,r*.8,r*.4,0,0,7);g.fill()}
+  g.fillStyle='#fbf6ff';g.strokeStyle=cc;g.lineWidth=s*(d.b?.2:.18);g.beginPath();if(d.b)g.roundRect(x-r,y-r,2*r,2*r,s*.3);else g.arc(x,y,r,0,7);g.fill();g.stroke();
+  if(f&4){g.strokeStyle='#6fc3ff';g.lineWidth=s*.1;g.beginPath();g.arc(x,y,r+s*.14,0,7);g.stroke()}
+  if(f&8||f&64){g.strokeStyle=f&8?'#d64ae0':'#ffb020';g.lineWidth=s*.1;g.beginPath();g.arc(x,y,r+s*.14,0,7);g.stroke()}
+  g.fillStyle='#1d1b20';g.font=`${r*(d.b?1.3:1.35)}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(d.i,x,y+r*.08);
+  if(u[2]&&d.c>=0&&!d.b){const n=born[u[0]]||(born[u[0]]=performance.now());if(performance.now()-n<1500&&!lab[d.c])lab[d.c]=[x,y+r]}
+  if(f&2){g.font=`${s*.7}px sans-serif`;g.fillText('💫',x+r*.8,y-r*.8)}
+  g.globalAlpha=1;const big=d.b&&d.r>=1&&u[6]>3000,p=u[5]/u[6],w=big?s*2.9:Math.max(s*.9,r*1.7),hy=y-r-s*(big?.62:.34);
+  if(p<.995||big||u[7]>0){g.fillStyle='rgba(0,0,0,.5)';g.fillRect(x-w/2,hy,w,s*(big?.5:.2));g.fillStyle=cc;g.fillRect(x-w/2,hy,w*p,s*(big?.5:.2));if(u[7]>0){g.fillStyle='#dfe6ee';g.fillRect(x-w/2,hy-s*.16,w,s*.14)}
+   if(big){g.fillStyle=T()?'#17121f':'#fff';g.font=`700 ${s*.5}px Roboto,sans-serif`;g.fillText(u[5],x,hy+s*.27)}}}
+ for(const p of b.p){const q=p[3]>=0?C[p[3]]:null;if(q&&q.log){g.strokeStyle=p[2]?c.foe:c.me;g.lineWidth=s*.7;g.lineCap='round';g.beginPath();g.moveTo((p[0]-q.r)*s,p[1]*s);g.lineTo((p[0]+q.r)*s,p[1]*s);g.stroke();continue}
+  if(q){g.globalAlpha=.3;g.strokeStyle=p[2]?c.foe:c.me;g.lineWidth=s*.1;g.beginPath();g.arc(p[4]*s,p[5]*s,(q.r||1)*s,0,7);g.stroke();g.globalAlpha=1;g.font=`${s*1.3}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=c.ink;g.fillText(q.icon,p[0]*s,p[1]*s)}
+  else if(p[3]===-2){g.font=`${s*1.2}px sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('💣',p[0]*s,p[1]*s)}
+  else{g.fillStyle=p[2]?c.foe:c.me;g.beginPath();g.arc(p[0]*s,p[1]*s,s*.17,0,7);g.fill()}}
+ for(const i in lab){const[x,y]=lab[i],t=C[i].name;g.font=`600 ${s*.62}px Roboto,sans-serif`;g.textAlign='center';g.textBaseline='middle';const w=g.measureText(t).width+s*.5,X=Math.min(Math.max(x,w/2),18*s-w/2);g.fillStyle='rgba(20,12,30,.82)';g.beginPath();g.roundRect(X-w/2,y+s*.18,w,s*.92,s*.3);g.fill();g.fillStyle='#fff';g.fillText(t,X,y+s*.68)}
+ const now=performance.now();for(const e of fxl){const t=(now-e.at)/420;if(t>1)continue;g.globalAlpha=.55*(1-t);g.strokeStyle=e.k===2?'#ffd84a':'#ff9a3c';g.lineWidth=s*.2;g.beginPath();g.arc(e.x*s,e.y*s,Math.max(.2,e.r*(.5+.5*t))*s,0,7);g.stroke();g.globalAlpha=1}}
+cmd('init');
+</script></body></html>
