@@ -1,0 +1,7 @@
+use royalesim::state::{BattleConfig,BattleState,CardTable}; use royalesim::card::CardDb; use royalesim::Team; use royalesim::fixed::Vec2;
+fn main(){ let db=CardDb::load_table(CardTable::Client160635007Nov03).unwrap(); let base=BattleConfig::with_cards(db);
+ for a in std::env::args().skip(1){ let l=std::fs::read_to_string("/tmp/map.txt").unwrap(); let l=l.lines().find(|l|l.starts_with(&format!("{} ",a))).unwrap().to_string(); let f:Vec<&str>=l.split(' ').collect(); let card=f[1].replace("_"," "); let card=if card.contains(' ')&&card!="Elixir Collector"{f[1].to_string()}else{card};
+  let mut fill:Vec<String>=["Knight","Archer","Giant","Zap","Arrows","Fireball","Musketeer","Valkyrie","Bomber"].iter().map(|s|s.to_string()).filter(|c|*c!=card).collect(); fill.truncate(7); let mut d=vec![card.clone()]; d.extend(fill.clone()); let mut e=fill; e.push("Prince".into());
+  let mut c=base.clone(); c.decks=[d,e]; c.shuffle_decks=false; c.card_level=[11,11]; c.tower_level=[11,11]; let mut s=BattleState::try_new(1,c).unwrap();
+  let p=Vec2::new(63000,15*18000-9000-18000); while s.deploy_slot(Team::Blue,0,p).is_err(){s.tick();}
+  let t0=s.tick_count(); print!("{}:",a); let mut l=-1; while s.tick_count()<t0+400 && !s.is_done(){ s.tick(); let e=s.entities().filter(|e|e.team==Team::Blue&&!e.kind.is_building()).map(|e|(e.pos.y,e.hp)).next(); if let Some((y,hp))=e { if hp!=l { print!(" {:.2}/{:.1}:{}",(s.tick_count()-t0) as f32/20.0,y as f32/18000.0,hp); l=hp; } } } println!(); } }

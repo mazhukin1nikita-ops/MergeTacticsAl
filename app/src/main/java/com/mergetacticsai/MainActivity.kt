@@ -436,6 +436,7 @@ class MainActivity : ComponentActivity() {
                                 names = { id -> troopById[id]?.name ?: (rulers + traits + mods).firstOrNull { it.id == id }?.name ?: id },
                             )
                             "duel" -> com.mergetacticsai.ui.DuelScreen(onBack = { screen = "main" })
+                            "lab" -> { com.mergetacticsai.ui.Lab.busy = { liveLoop.running }; com.mergetacticsai.ui.LabScreen(onBack = { screen = "main" }) }
                             "live" -> com.mergetacticsai.ui.LiveScreen(livePhone, ui = { f -> runOnUiThread { f() } }, onBack = { screen = "main" })
                             "odds" -> OddsScreen(oddsCtl, onBack = { screen = "main" })
                             "adapt" -> com.mergetacticsai.ui.AdaptScreen(adaptCtl, onBack = { screen = "main" })

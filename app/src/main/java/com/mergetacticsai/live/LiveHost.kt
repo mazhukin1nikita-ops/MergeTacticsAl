@@ -18,13 +18,13 @@ class LiveHost(cards: String, private val phone: Phone) {
         /** Уровень, на котором ходы выбирает модель GolemSmash. */
         const val SMASH = "smash"
         val LEVELS = Host.RIVALS.map { it.key to it.title } + (SMASH to "GolemSmash")
-        /** Колоды, которые можно поставить боту в игре, и сколько боёв из 100 с ними берёт GolemSmash у «Сильного» с ошибками зрения (FinS в tools/live/Blind.kt, 48 боёв, ±8–14). */
+        /** Колоды, которые можно поставить боту в игре, и сколько боёв из 100 с ними берёт GolemSmash у «Сильного» с ошибками зрения (FinS в tools/live/Blind.kt: первые три — 144 боя, ±8, остальные — 48, ±14; симулятор 0.37.0). */
         val TIPS = listOf(
-            Tip("Мегарыцарь", Host.DECKS.getValue("Мегарыцарь"), 92),
-            Tip("Бочка гоблинов", Host.DECKS.getValue("Бочка гоблинов"), 54),
-            Tip("П.Е.К.К.А. у моста", Host.DECKS.getValue("П.Е.К.К.А. у моста"), 38),
-            Tip("Голем", "golem mini_pekka phoenix bomber fireball zap elite_barbarians night_witch", 33),
-            Tip("Королевские кабаны", Host.DECKS.getValue("Королевские кабаны"), 27),
+            Tip("Голем GolemSmash", "golem mini_pekka phoenix bomber fireball zap elite_barbarians night_witch", 65),
+            Tip("Голем", Host.DECKS.getValue("Голем"), 55),
+            Tip("Мегарыцарь", Host.DECKS.getValue("Мегарыцарь"), 47),
+            Tip("Гигант и Ночная ведьма", Host.DECKS.getValue("Гигант и Ночная ведьма"), 40),
+            Tip("П.Е.К.К.А. у моста", Host.DECKS.getValue("П.Е.К.К.А. у моста"), 40),
         )
     }
     class Tip(val name: String, val cards: String, val win: Int)

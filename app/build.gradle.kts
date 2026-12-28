@@ -10,10 +10,19 @@ android {
         applicationId = "com.mergetacticsai"
         minSdk = 30
         targetSdk = 35
-        versionCode = 41
-        versionName = "0.36.0"
+        versionCode = 43
+        versionName = "0.37.1"
         // ONNX Runtime весит около 15 МБ на каждый тип процессора: берём только телефонные.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    // Одна подпись на все сборки: иначе каждая сборка GitHub подписана новым ключом и новая версия не ставится поверх старой.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

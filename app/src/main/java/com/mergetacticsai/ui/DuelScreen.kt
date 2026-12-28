@@ -28,13 +28,15 @@ class DuelBridge(context: Context, private val dark: Boolean, private val onExit
     private val ui = Handler(Looper.getMainLooper())
     private val prefs = context.getSharedPreferences("duel", Context.MODE_PRIVATE)
     private var view: WebView? = null
-    private val net = runCatching { context.assets.open("duel/net.txt").bufferedReader().use { it.readText() } }.getOrNull()
+    /** Версия, которую игрок поставил из лаборатории. */ private val lab = Lab.applied(context)
+    private val net = if (lab != null) lab.net else runCatching { context.assets.open("duel/net.txt").bufferedReader().use { it.readText() } }.getOrNull()
     private val host = Host(
         context.assets.open("duel/cards.txt").bufferedReader().use { it.readText() }, net,
         load = { prefs.getString(it, "") ?: "" },
         save = { k, v -> prefs.edit().putString(k, v).apply() },
         send = { json -> ui.post { view?.evaluateJavascript("window.onHost(" + JSONObject.quote(json) + ")", null) } },
         smash = { OrtSmash(context.assets.open("live/smash.onnx").use { it.readBytes() }) to context.assets.open("live/smash_names.txt").bufferedReader().use { it.readText() } },
+        weights = lab?.weights,
     )
 
     fun attach(v: WebView) { view = v }

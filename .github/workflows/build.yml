@@ -15,6 +15,13 @@ jobs:
       - if: failure()
         run: |
           grep -E "^e: |^Execution failed|^ *> [^T]|There were|FAILED|Caused by|OutOfMemory" build.log | cut -c1-300 | sort -u | tail -40
+      - name: Версия в имени файла
+        if: ${{ !cancelled() }}
+        run: |
+          V=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          echo "V=$V" >> "$GITHUB_ENV"
+          F=app/build/outputs/apk/debug/app-debug.apk
+          if [ -f "$F" ]; then mv "$F" "app/build/outputs/apk/debug/MergeTacticsAI-$V.apk"; fi
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
-        with: { name: merge-tactics-ai-debug, path: app/build/outputs/apk/debug/*.apk }
+        with: { name: "MergeTacticsAI-${{ env.V }}", path: app/build/outputs/apk/debug/*.apk }

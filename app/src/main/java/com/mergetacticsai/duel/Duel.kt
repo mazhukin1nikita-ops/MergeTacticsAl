@@ -22,6 +22,8 @@ class Duel(@JvmField val book: CardBook) {
         const val START_ELIXIR = 5f
         /** Вместо номера карты у снаряда: бомба, оставшаяся после смерти войска. */
         const val BOMB = -2
+        /** Палач ждёт, пока вернётся топор: бросок раз в 2,45 с, а не в 0,9 с из таблицы. */
+        const val AXE = 2.45f
     }
     // Войска, здания и башни.
     @JvmField var n = 0
@@ -31,6 +33,8 @@ class Duel(@JvmField val book: CardBook) {
     @JvmField val deploy = FloatArray(MAX); @JvmField val cd = FloatArray(MAX); @JvmField val stun = FloatArray(MAX); @JvmField val slowT = FloatArray(MAX); @JvmField val slowV = FloatArray(MAX)
     @JvmField val rage = FloatArray(MAX); @JvmField val run = FloatArray(MAX); @JvmField val focus = FloatArray(MAX); @JvmField val spawnT = FloatArray(MAX); @JvmField val quiet = FloatArray(MAX)
     @JvmField val dashT = FloatArray(MAX); @JvmField val fuse = FloatArray(MAX); @JvmField val card = IntArray(MAX); @JvmField val busy = BooleanArray(MAX)
+    /** Счёт ударов Монаха: каждый третий сильнее. */
+    private val hits = IntArray(MAX)
     /** Башни: 0–1 — левая и правая стороны 0, 2 — король стороны 0; 3–5 — то же у стороны 1. Номера не меняются, упавшая башня остаётся с нулём здоровья. */
     @JvmField val awake = BooleanArray(2)
     /** Сколько войско упирается в здание. Больше полусекунды — обходит с другой стороны. */
@@ -60,7 +64,7 @@ class Duel(@JvmField val book: CardBook) {
         System.arraycopy(o.hp, 0, hp, 0, k); System.arraycopy(o.shield, 0, shield, 0, k); System.arraycopy(o.uid, 0, uid, 0, k); System.arraycopy(o.target, 0, target, 0, k)
         System.arraycopy(o.deploy, 0, deploy, 0, k); System.arraycopy(o.cd, 0, cd, 0, k); System.arraycopy(o.stun, 0, stun, 0, k); System.arraycopy(o.slowT, 0, slowT, 0, k); System.arraycopy(o.slowV, 0, slowV, 0, k)
         System.arraycopy(o.rage, 0, rage, 0, k); System.arraycopy(o.run, 0, run, 0, k); System.arraycopy(o.focus, 0, focus, 0, k); System.arraycopy(o.spawnT, 0, spawnT, 0, k); System.arraycopy(o.quiet, 0, quiet, 0, k)
-        System.arraycopy(o.dashT, 0, dashT, 0, k); System.arraycopy(o.fuse, 0, fuse, 0, k); System.arraycopy(o.card, 0, card, 0, k); System.arraycopy(o.busy, 0, busy, 0, k)
+        System.arraycopy(o.dashT, 0, dashT, 0, k); System.arraycopy(o.fuse, 0, fuse, 0, k); System.arraycopy(o.card, 0, card, 0, k); System.arraycopy(o.busy, 0, busy, 0, k); System.arraycopy(o.hits, 0, hits, 0, k)
         awake[0] = o.awake[0]; awake[1] = o.awake[1]
         pn = o.pn; val q = pn
         System.arraycopy(o.px, 0, px, 0, q); System.arraycopy(o.py, 0, py, 0, q); System.arraycopy(o.pt, 0, pt, 0, q); System.arraycopy(o.tx, 0, tx, 0, q); System.arraycopy(o.ty, 0, ty, 0, q)
@@ -99,7 +103,7 @@ class Duel(@JvmField val book: CardBook) {
         val u = book.units[d]; val i = n++
         def[i] = d; ud[i] = u; rd[i] = u.rad; air[i] = u.fly; bl[i] = u.building; ti[i] = -1; jam[i] = 0f; side[i] = s; x[i] = xx.coerceIn(u.rad, W - u.rad); y[i] = yy.coerceIn(u.rad, H - u.rad); hp[i] = u.hp; shield[i] = u.shield; uid[i] = nextUid++; target[i] = -1
         deploy[i] = dep; cd[i] = u.hit - u.load; stun[i] = 0f; slowT[i] = 0f; slowV[i] = 0f; rage[i] = 0f; run[i] = 0f; focus[i] = 0f; spawnT[i] = u.spawnFirst; quiet[i] = 0f
-        dashT[i] = 0f; fuse[i] = if (u.mana > 0f) u.mana else 0f; card[i] = -1; busy[i] = false
+        dashT[i] = 0f; fuse[i] = if (u.mana > 0f) u.mana else 0f; card[i] = -1; busy[i] = false; hits[i] = 0
         return i
     }
 
@@ -186,7 +190,7 @@ class Duel(@JvmField val book: CardBook) {
         if (hp[j] <= 0f) hp[j] = 0f
     }
     private fun quietReset(j: Int) { if (u(j).invis <= 0f) quiet[j] = 0f }
-    private fun zap(j: Int, t: Float) { if (t <= 0f) return; if (stun[j] < t) stun[j] = t; cd[j] = max(cd[j], if (u(j).hit > 3f) u(j).hit else u(j).hit - u(j).load); focus[j] = 0f; run[j] = 0f }
+    private fun zap(j: Int, t: Float) { if (t <= 0f) return; if (stun[j] < t) stun[j] = t; if (isTower(j)) return; cd[j] = max(cd[j], if (u(j).hit > 3f) u(j).hit else u(j).hit - u(j).load); focus[j] = 0f; run[j] = 0f }
     private fun chill(j: Int, t: Float, v: Float) { if (t <= 0f) return; if (slowT[j] <= 0f || v >= slowV[j]) { slowV[j] = v; slowT[j] = max(slowT[j], t) } }
     private fun shove(j: Int, fx: Float, fy: Float, d: Float) {
         if (d <= 0f || u(j).noPush || u(j).building || isTower(j)) return
@@ -269,7 +273,7 @@ class Duel(@JvmField val book: CardBook) {
                     events?.add(floatArrayOf(1f, zx[i], zy[i], c.r)); for (j in 0 until n) if (side[j] != s && alive(j) && !under(j) && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad) hurt(j, if (isTower(j)) t else h) }; end = zh[i] >= 3 }
                 "light" -> { if (zk[i] >= .5f) { zk[i] = 0f; var b = -1; for (j in 0 until n) if (side[j] != s && alive(j) && zh[i] and (1 shl (uid[j] and 31)) == 0 && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad && (b < 0 || hp[j] + shield[j] > hp[b] + shield[b])) b = j
                     if (b >= 0) { zh[i] = zh[i] or (1 shl (uid[b] and 31)); events?.add(floatArrayOf(2f, x[b], y[b], 1f)); hurt(b, if (isTower(b)) c.dmg * c.towerPct else c.dmg); if (alive(b)) zap(b, c.stun) } }; end = zt[i] >= 1.6f }
-                "grave" -> if (zt[i] >= 2.2f && zk[i] >= .545f) { zk[i] = 0f; val a = GRAVE[zh[i] % GRAVE.size]; zh[i]++; val m = if (zx[i] > W / 2) -1f else 1f; val f = if (s == 0) -1f else 1f; put(c.unit, s, zx[i] + a[0] * m, zy[i] + a[1] * f, .5f); if (zh[i] >= 12) end = true }
+                "grave" -> if (zt[i] >= 2.2f && zk[i] >= .545f) { zk[i] = if (zh[i] == 0) 0f else zk[i] - .545f; val a = GRAVE[zh[i] % GRAVE.size]; zh[i]++; val m = if (zx[i] > W / 2) -1f else 1f; val f = if (s == 0) -1f else 1f; put(c.unit, s, zx[i] + a[0] * m, zy[i] + a[1] * f, .5f); if (zh[i] >= 12) end = true }
             }
             if (end) { zn--; val z = zn; zc[i] = zc[z]; zs[i] = zs[z]; zx[i] = zx[z]; zy[i] = zy[z]; zt[i] = zt[z]; zk[i] = zk[z]; zh[i] = zh[z] } else i++
         }
@@ -282,7 +286,7 @@ class Duel(@JvmField val book: CardBook) {
 
     // ───────── Войска ─────────
 
-    private fun can(i: Int, j: Int): Boolean { val a = u(i); val b = u(j); return side[i] != side[j] && alive(j) && (deploy[j] <= 0f || b.building) && (!b.fly || a.air) && (!a.bldOnly || b.building) && !unseen(j) }
+    private fun can(i: Int, j: Int): Boolean { val a = u(i); val b = u(j); return side[i] != side[j] && alive(j) && (!b.fly || a.air) && (!a.bldOnly || b.building) && !unseen(j) }
     private fun gap(i: Int, j: Int) = dist(x[i], y[i], x[j], y[j]) - u(i).rad - u(j).rad
 
     private fun look(i: Int): Int {
@@ -349,7 +353,7 @@ class Duel(@JvmField val book: CardBook) {
                     if (t < 0f || t > a.line + u(k).rad) continue
                     var h = a.dmg
                     if (a.cone > 0) { // Дробь охотника: чем ближе и шире цель, тем больше дробин в неё попадает.
-                        val half = max(.3f, t * .32f); if (w > half + u(k).rad) continue; h = a.dmg * (a.cone * min(1f, (u(k).rad + .25f) / half)).coerceIn(1f, a.cone.toFloat()); if (k != j) h *= .5f
+                        val half = max(.3f, t * .45f); if (w > half + u(k).rad) continue; h = a.dmg * (a.cone * min(1f, (u(k).rad + .25f) / half)).coerceIn(1f, a.cone.toFloat()); if (k != j) h *= .5f
                     } else if (w > a.lineW + u(k).rad) continue
                     if (isTower(k)) h *= a.towerPct
                     shot(side[i], def[i], -1, x[i], y[i], x[k], y[k], a.proj, k, h, 0f); if (a.boom) shot(side[i], def[i], -1, x[i], y[i], x[k], y[k], a.proj, k, h, max(.1f, (2f * a.line - 2f * t) / a.proj))
@@ -408,8 +412,8 @@ class Duel(@JvmField val book: CardBook) {
             // Прыжок Мегарыцаря и рывок Бандитки: пока летит, урона не получает.
             if (dashT[i] < 0f) {
                 val j = aim(i)
-                if (j < 0) dashT[i] = a.dashCd else { val dx = x[j] - x[i]; val dy = y[j] - y[i]; val l = sqrt(dx * dx + dy * dy); val st = a.dashSpeed * DT
-                    if (l - a.rad - u(j).rad <= st + .1f) { dashT[i] = a.dashCd; if (a.dashR > 0f) blast(side[i], x[j], y[j], a.dashR, a.dash, 1f, true, 1f, 0f, 0f, i) else hurt(j, a.dash, i); cd[i] = a.hit } else { x[i] += dx / l * st; y[i] += dy / l * st } }
+                if (j < 0) dashT[i] = 0f else { val dx = x[j] - x[i]; val dy = y[j] - y[i]; val l = sqrt(dx * dx + dy * dy); val st = a.dashSpeed * DT
+                    if (l - a.rad - u(j).rad <= st + .1f) { dashT[i] = 0f; run[i] = 0f; if (a.dashR > 0f) blast(side[i], x[j], y[j], a.dashR, a.dash, 1f, true, 1f, 0f, 0f, i) else hurt(j, a.dash, i); cd[i] = a.hit } else { x[i] += dx / l * st; y[i] += dy / l * st } }
                 continue
             }
             if (dashT[i] > 0f) dashT[i] -= DT
@@ -423,13 +427,15 @@ class Duel(@JvmField val book: CardBook) {
                     if (!busy[i]) { busy[i] = true }
                     quiet[i] = 0f; focus[i] += dt; cd[i] -= dt
                     if (a.bola > 0f || a.rider > 0f) rider(i, a, dt)
-                    if (cd[i] <= 1e-4f) { cd[i] += a.hit; val d = if (a.chargeDmg > 0f && run[i] >= a.charge) a.chargeDmg else a.dmg; run[i] = 0f; strike(i, t, d) }
+                    if (cd[i] <= 1e-4f) { cd[i] += if (a.boom) AXE else a.hit; val d = if (a.chargeDmg > 0f && run[i] >= a.charge) a.chargeDmg else if (a.combo > 0f && ++hits[i] % 3 == 0) a.combo else a.dmg; run[i] = 0f; strike(i, t, d) }
                     continue
                 }
-                if (a.dash > 0f && dashT[i] <= 0f && g >= a.dashMin - .3f && g <= a.dashMax && !a.fly) { dashT[i] = -1f; busy[i] = false; continue }
-                if (a.hook > 0f && g > 3.5f && g <= a.hook && dashT[i] <= 0f) { // Крюк рыбака: подтягивает войско к себе, а к зданию — себя.
+                // Перед рывком войско стоит и замахивается; оглушили — замах начинается заново.
+                if (a.dash > 0f && g >= a.dashMin && g <= a.dashMax) { busy[i] = false; quiet[i] += DT; run[i] += dt; if (run[i] >= a.dashCd - 1e-4f) { run[i] = 0f; dashT[i] = -1f }; continue }
+                if (a.hook > 0f && g > 3.5f && g <= a.hook && dashT[i] <= 0f) { run[i] += dt; if (run[i] < 1.3f) { busy[i] = false; continue }; run[i] = 0f // Крюк рыбака: подтягивает войско к себе, а к зданию — себя.
                     dashT[i] = 2.5f; if (u(t).building) { val l = dist(x[i], y[i], x[t], y[t]); val k = l - a.rad - u(t).rad - .2f; x[i] += (x[t] - x[i]) / l * k; y[i] += (y[t] - y[i]) / l * k } else { val l = dist(x[i], y[i], x[t], y[t]); val k = l - a.rad - u(t).rad - .2f; x[t] += (x[i] - x[t]) / l * k; y[t] += (y[i] - y[t]) / l * k; zap(t, .3f); chill(t, 1.5f, .3f) }; continue }
             }
+            if (a.dash > 0f || a.hook > 0f) run[i] = 0f
             busy[i] = false; quiet[i] += DT; cd[i] = max(cd[i] - dt, a.hit - a.load); if (cd[i] < 0f) cd[i] = 0f
             if (a.bola > 0f || a.rider > 0f) rider(i, a, dt)
             if (a.speed <= 0f) continue
@@ -472,7 +478,7 @@ class Duel(@JvmField val book: CardBook) {
 
     private fun compact() {
         var w = 6
-        for (i in 6 until n) if (hp[i] > 0f) { if (w != i) { def[w] = def[i]; ud[w] = ud[i]; rd[w] = rd[i]; air[w] = air[i]; bl[w] = bl[i]; ti[w] = -1; jam[w] = jam[i]; side[w] = side[i]; x[w] = x[i]; y[w] = y[i]; hp[w] = hp[i]; shield[w] = shield[i]; uid[w] = uid[i]; target[w] = target[i]; deploy[w] = deploy[i]; cd[w] = cd[i]; stun[w] = stun[i]; slowT[w] = slowT[i]; slowV[w] = slowV[i]; rage[w] = rage[i]; run[w] = run[i]; focus[w] = focus[i]; spawnT[w] = spawnT[i]; quiet[w] = quiet[i]; dashT[w] = dashT[i]; fuse[w] = fuse[i]; card[w] = card[i]; busy[w] = busy[i] }; w++ }
+        for (i in 6 until n) if (hp[i] > 0f) { if (w != i) { def[w] = def[i]; ud[w] = ud[i]; rd[w] = rd[i]; air[w] = air[i]; bl[w] = bl[i]; ti[w] = -1; jam[w] = jam[i]; side[w] = side[i]; x[w] = x[i]; y[w] = y[i]; hp[w] = hp[i]; shield[w] = shield[i]; uid[w] = uid[i]; target[w] = target[i]; deploy[w] = deploy[i]; cd[w] = cd[i]; stun[w] = stun[i]; slowT[w] = slowT[i]; slowV[w] = slowV[i]; rage[w] = rage[i]; run[w] = run[i]; focus[w] = focus[i]; spawnT[w] = spawnT[i]; quiet[w] = quiet[i]; dashT[w] = dashT[i]; fuse[w] = fuse[i]; card[w] = card[i]; busy[w] = busy[i]; hits[w] = hits[i] }; w++ }
         n = w
     }
 }

@@ -89,7 +89,7 @@ U GoblinDrill hp=1313 hit=1100 load=200 rng=2000 sight=2000 rad=500 mass=5 depl=
 U Furnace_rework hp=727 dmg=179 hit=1700 load=1200 rng=5500 sight=6000 spd=60 rad=600 mass=6 depl=1000 air=1 psp=600 sp=FireSpirits spn=1 spt=5000 sps=3050
 U BarrelGoblin hp=202 dmg=125 hit=1100 load=800 rng=500 sight=5500 spd=120 rad=500 mass=2 depl=1000
 U DeliveryRecruit hp=547 sh=240 dmg=133 hit=1300 load=800 rng=1600 sight=5500 spd=60 rad=500 mass=5 depl=1000
-U PrincessTower hp=3052 dmg=109 hit=800 load=800 rng=7500 sight=7500 rad=1000 mass=99 depl=0 air=1 isb=1 psp=600
+U PrincessTower hp=3052 dmg=109 hit=800 load=100 rng=7500 sight=7500 rad=1000 mass=99 depl=0 air=1 isb=1 psp=600
 U KingTower hp=4824 dmg=109 hit=1000 load=500 rng=7000 sight=7000 rad=1400 mass=99 depl=0 air=1 isb=1 psp=1000
 C knight|Рыцарь|🗡️|3|troop|Knight,1,700|
 C archers|Лучницы|🏹|3|troop|Archer,2,600|

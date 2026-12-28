@@ -16,7 +16,8 @@ class Rival(val key: String, val title: String, val note: String, val lv: Ai.Lev
  * [load] и [save] — хранилище прогресса, [send] — отправка на экран.
  */
 class Host(text: String, net: String?, private val load: (String) -> String, private val save: (String, String) -> Unit, private val send: (String) -> Unit, private val seed: () -> Long = { System.nanoTime() },
-    /** Модель GolemSmash и номера её карт: грузится, только когда игрок её выбрал. */ private val smash: (() -> Pair<SmashNet, String>)? = null) {
+    /** Модель GolemSmash и номера её карт: грузится, только когда игрок её выбрал. */ private val smash: (() -> Pair<SmashNet, String>)? = null,
+    /** Веса из лаборатории; null — заводские. */ private val weights: FloatArray? = null) {
     companion object {
         val RIVALS = listOf(
             Rival("easy", "Новичок", "Ходит редко и часто мимо", Ai.Level(3.5f, 0, 1, 5f, 2.4f), 1.6f),
@@ -52,7 +53,7 @@ class Host(text: String, net: String?, private val load: (String) -> String, pri
     private val casts = ArrayList<Cast>(); private val yours = ArrayList<Shown>(); private var guess = 5f
     private val nets = net
     /** Сеть хранит рабочие массивы, поэтому у каждого потока своя. */
-    private fun mind(seed: Long) = Ai(book, seed = if (seed == 0L) 1L else seed, net = nets?.let { Net(it) })
+    private fun mind(seed: Long) = Ai(book, Weights(weights?.clone() ?: Weights.DEFAULT.clone()), if (seed == 0L) 1L else seed, net = nets?.let { Net(it) })
     private val loop = Executors.newSingleThreadScheduledExecutor { Thread(it, "duel").apply { isDaemon = true } }
     private val brain = Executors.newSingleThreadExecutor { Thread(it, "duel-ai").apply { isDaemon = true } }
     private var timer: ScheduledFuture<*>? = null
@@ -293,19 +294,23 @@ class Host(text: String, net: String?, private val load: (String) -> String, pri
     private fun frame() = send("{\"k\":\"f\",\"s\":${state(d)},\"pause\":$paused}")
 
     /** Снимок поля. Эликсир соперника не отдаём: в настоящей игре его не видно. */
-    private fun state(e: Duel): String {
-        val b = StringBuilder(1200); b.append("{\"t\":").append(f1(e.time)).append(",\"e\":").append(f1(e.elixir[0])).append(",\"h\":[")
-        for (i in 0..4) { if (i > 0) b.append(','); b.append(e.deck[0][i]) }
-        b.append("],\"c\":[${e.crowns[0]},${e.crowns[1]}],\"w\":[${if (e.awake[0]) 1 else 0},${if (e.awake[1]) 1 else 0}],\"u\":[")
-        for (i in 0 until e.n) { if (i > 0) b.append(','); val u = e.u(i); val fl = (if (e.deploy[i] > 0f) 1 else 0) or (if (e.stun[i] > 0f) 2 else 0) or (if (e.slowT[i] > 0f) 4 else 0) or (if (e.rage[i] > 0f) 8 else 0) or (if (e.busy[i]) 16 else 0) or (if (u.invis > 0f && e.quiet[i] >= u.invis) 32 else 0) or (if (u.charge > 0f && e.run[i] >= u.charge) 64 else 0)
-            b.append('[').append(e.uid[i]).append(',').append(e.def[i]).append(',').append(e.side[i]).append(',').append(f1(e.x[i])).append(',').append(f1(e.y[i])).append(',').append(e.hp[i].toInt()).append(',').append(u.hp.toInt()).append(',').append(e.shield[i].toInt()).append(',').append(fl).append(']') }
-        b.append("],\"p\":["); var k = 0
-        for (i in 0 until e.pn) if (e.pw[i] <= 0f && e.pv[i] > 0f || e.pc[i] == Duel.BOMB) { if (k++ > 0) b.append(','); b.append('[').append(f1(e.px[i])).append(',').append(f1(e.py[i])).append(',').append(e.ps[i]).append(',').append(e.pc[i]).append(',').append(f1(e.tx[i])).append(',').append(f1(e.ty[i])).append(']') }
-        b.append("],\"z\":["); for (i in 0 until e.zn) { if (i > 0) b.append(','); val c = book.cards[e.zc[i]]; b.append('[').append(e.zc[i]).append(',').append(e.zs[i]).append(',').append(f1(e.zx[i])).append(',').append(f1(e.zy[i])).append(',').append(f1(c.r)).append(']') }
-        b.append("],\"v\":["); e.events?.let { l -> l.forEachIndexed { i, v -> if (i > 0) b.append(','); b.append("[${v[0].toInt()},${f1(v[1])},${f1(v[2])},${f1(v[3])}]") }; l.clear() }
-        return b.append("]}").toString()
-    }
+    private fun state(e: Duel) = frameJson(book, e)
 }
+/** Поле одного мгновения для рисования на странице. */
+internal fun frameJson(book: CardBook, e: Duel): String {
+    fun f1(v: Float) = (Math.round(v * 100) / 100.0).toString()
+    val b = StringBuilder(1200); b.append("{\"t\":").append(f1(e.time)).append(",\"e\":").append(f1(e.elixir[0])).append(",\"h\":[")
+    for (i in 0..4) { if (i > 0) b.append(','); b.append(e.deck[0][i]) }
+    b.append("],\"c\":[${e.crowns[0]},${e.crowns[1]}],\"w\":[${if (e.awake[0]) 1 else 0},${if (e.awake[1]) 1 else 0}],\"u\":[")
+    for (i in 0 until e.n) { if (i > 0) b.append(','); val u = e.u(i); val fl = (if (e.deploy[i] > 0f) 1 else 0) or (if (e.stun[i] > 0f) 2 else 0) or (if (e.slowT[i] > 0f) 4 else 0) or (if (e.rage[i] > 0f) 8 else 0) or (if (e.busy[i]) 16 else 0) or (if (u.invis > 0f && e.quiet[i] >= u.invis) 32 else 0) or (if (u.charge > 0f && e.run[i] >= u.charge) 64 else 0)
+        b.append('[').append(e.uid[i]).append(',').append(e.def[i]).append(',').append(e.side[i]).append(',').append(f1(e.x[i])).append(',').append(f1(e.y[i])).append(',').append(e.hp[i].toInt()).append(',').append(u.hp.toInt()).append(',').append(e.shield[i].toInt()).append(',').append(fl).append(']') }
+    b.append("],\"p\":["); var k = 0
+    for (i in 0 until e.pn) if (e.pw[i] <= 0f && e.pv[i] > 0f || e.pc[i] == Duel.BOMB) { if (k++ > 0) b.append(','); b.append('[').append(f1(e.px[i])).append(',').append(f1(e.py[i])).append(',').append(e.ps[i]).append(',').append(e.pc[i]).append(',').append(f1(e.tx[i])).append(',').append(f1(e.ty[i])).append(']') }
+    b.append("],\"z\":["); for (i in 0 until e.zn) { if (i > 0) b.append(','); val c = book.cards[e.zc[i]]; b.append('[').append(e.zc[i]).append(',').append(e.zs[i]).append(',').append(f1(e.zx[i])).append(',').append(f1(e.zy[i])).append(',').append(f1(c.r)).append(']') }
+    b.append("],\"v\":["); e.events?.let { l -> l.forEachIndexed { i, v -> if (i > 0) b.append(','); b.append("[${v[0].toInt()},${f1(v[1])},${f1(v[2])},${f1(v[3])}]") }; l.clear() }
+    return b.append("]}").toString()
+}
+
 private val ATTACK = listOf("hog", "giant", "balloon", "battle_ram", "royal_giant", "golem", "prince", "mini_pekka", "elite_barbarians", "royal_hogs", "wall_breakers", "goblin_barrel", "ram_rider", "pekka", "mega_knight", "lumberjack", "miner", "goblin_giant", "minion_horde", "barbarians", "skeleton_barrel", "lava_hound", "bandit", "dark_prince")
 private val SUPPORT = listOf("musketeer", "wizard", "baby_dragon", "witch", "archers", "mega_minion", "minions", "goblins", "electro_wizard", "firecracker", "valkyrie", "night_witch", "dart_goblin", "spear_goblins")
 private const val DRILL_TICKS = 170
