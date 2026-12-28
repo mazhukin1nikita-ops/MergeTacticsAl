@@ -120,6 +120,19 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
     fun clockText(f: Frame, g: Geo): Pair<String, Float> = Ctc.read(crops(Digits.CLOCK, f, listOf(g.top(304, 31, 368, 68)), listOf(intArrayOf(64, 37)))[0], Digits.CLOCK.chars)
     fun clocks(f: Frame, gs: List<Geo>): List<Pair<String, Float>> = crops(Digits.CLOCK, f, gs.map { it.top(304, 31, 368, 68) }, gs.map { intArrayOf(64, 37) }).map { Ctc.read(it, Digits.CLOCK.chars) }
 
+    /** Панель часов красная: идёт дополнительное время. Знак «+» перед цифрами виден не всегда, а цвет — всегда. */
+    fun extra(f: Frame, g: Geo): Boolean { val r = g.top(306, 33, 366, 66); val b = f.grab(r[0], r[1], r[2], r[3], 60, 33); var n = 0
+        for (q in 0 until 60 * 33) { val a = b[q * 3].toInt() and 255; val e = b[q * 3 + 1].toInt() and 255; val c = b[q * 3 + 2].toInt() and 255; if (a > 165 && e < 150 && a - e > 60 && a - c > 45) n++ }; return n > 60 * 33 * .3f }
+
+    /** Капля под часами: 2 или 3 — эликсир идёт вдвое или втрое быстрее, 1 — капли нет, 0 — не разобрать. */
+    fun boost(f: Frame, g: Geo): Int { val r = g.top(320, 80, 354, 112); val w = 68; val h = 64; val b = f.grab(r[0], r[1], r[2], r[3], w, h); val white = BooleanArray(w * h); var p = 0
+        for (q in 0 until w * h) { val a = b[q * 3].toInt() and 255; val e = b[q * 3 + 1].toInt() and 255; val c = b[q * 3 + 2].toInt() and 255; if (a > 130 && c > 150 && e < 100 && c - e > 90) p++; white[q] = min(min(a, e), c) > 170 }
+        if (p < w * h * .05f) return 1; if (p < w * h * .18f) return 0
+        // Низ цифры — последняя строка, где белого много. Внизу у двойки закрашена левая сторона, у тройки — правая.
+        var low = -1; for (y in 0 until h) { var n = 0; for (x in 13..57) if (white[y * w + x]) n++; if (n >= 8) low = y }
+        if (low < 20) return 0; var left = 0; var right = 0; for (y in low - 12..low - 5) { for (x in 36..41) if (white[y * w + x]) left++; for (x in 51..57) if (white[y * w + x]) right++ }
+        return if (left > right + 8) 2 else if (right > left + 8) 3 else 0 }
+
     /** Эликсир: цифра у капли, а если она мигнула — длина розовой полосы. −1 — полосы нет. */
     fun elixir(f: Frame, g: Geo): Int {
         val (s, c) = Ctc.read(crops(Digits.ELIXIR, f, listOf(g.panel(100, 618, 132, 646)), listOf(intArrayOf(32, 28)))[0], Digits.ELIXIR.chars)
@@ -142,18 +155,20 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
         return hp to bar
     }
 
-    /** Насколько закрашена полоса здоровья каждой боковой башни, 0..1; −1 — полосу не видно. Полосу не путает ни шрифт, ни надпись на части числа. */
-    fun fill(f: Frame, g: Geo): FloatArray = FloatArray(6) { i -> if (i % 3 == 2) return@FloatArray -1f
-        val x = if (i % 3 == 0) 77.8f else 262.7f; val y = if (i >= 3) 115.06f else 416.5f; val e = if (i >= 3) 2.32f else 1.74f
-        fun fx(v: Float) = g.sx((v - Geo.GX) / Geo.GW)
-        fun fy(v: Float) = g.sy((v - Geo.GY) / Geo.GH)
-        val n = 66; val b = f.grab(fx(x), fy(y), fx(x + 38.26f), fy(y + e), n, 1); val on = IntArray(n + 1); val off = IntArray(n + 1)
-        for (q in 0 until n) { val r = b[q * 3].toInt() and 255; val v = b[q * 3 + 1].toInt() and 255; val c = b[q * 3 + 2].toInt() and 255
-            on[q + 1] = on[q] + if (if (i >= 3) r - v > 105 && r > 180 else c > 195 && v > 150 && c - r > 50) 1 else 0
-            off[q + 1] = off[q] + if (if (i >= 3) r in 46..134 && v < 75 && c < 130 else c < 140 && r < 75 && c - r > 10) 1 else 0 }
-        // Слева закрашено, справа пусто: ищем границу, где это верно для большинства точек.
-        var m = 0; var s = -1; for (q in 0..n) { val z = on[q] + off[n] - off[q]; if (z > s) { s = z; m = q } }
-        if (s < n * .85f) -1f else m / n.toFloat() }
+    /**
+     * Полоса здоровья каждой боковой башни: насколько закрашена, 0..1 (−1 — не видно), и стоит ли башня вообще. Полоса — это строка, где
+     * слева закрашено, а справа тёмная пустота. Красная дорога, черепица и обломки такой строки не дают, поэтому упавшую башню видно сразу.
+     */
+    fun bars(f: Frame, g: Geo): Pair<FloatArray, BooleanArray> { val up = BooleanArray(6); val n = 66; val on = IntArray(n + 1); val off = IntArray(n + 1)
+        val part = FloatArray(6) { i -> if (i % 3 == 2) return@FloatArray -1f
+            val x = if (i % 3 == 0) 77.8f else 262.7f; val y = if (i >= 3) 116.2f else 417.4f; var top = 0; var cut = 0
+            for (row in -8..8) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
+                for (q in 0 until n) { val p = f.px[py * f.w + g.sx((x + q * .58f - Geo.GX) / Geo.GW).toInt().coerceIn(0, f.w - 1)]; val r = p shr 16 and 255; val v = p shr 8 and 255; val c = p and 255
+                    on[q + 1] = on[q] + if (if (i >= 3) r - v > 95 && r > 165 && c - v > 18 else c > 185 && v > 140 && c - r > 50) 1 else 0
+                    off[q + 1] = off[q] + if (if (i >= 3) r in 46..140 && v < 75 && c < 130 && r - v > 12 else c < 150 && r < 80 && v < 110 && c - r > 10) 1 else 0 }
+                for (q in 0..n) { val z = on[q] + off[n] - off[q]; if (z > top) { top = z; cut = q } } }
+            up[i] = top >= n * .6f; if (top < n * .85f) -1f else cut / n.toFloat() }
+        return part to up }
 
     /** Чьи картинки сеть вообще может назвать: имя карты у нас → номера картинок (обычная и эволюция). Пусто — [Names.BLANK]. */
     private val arts: Map<String, IntArray> = names.indices.groupBy { Names.card(names[it]) }.filterKeys { it != null }.map { it.key!! to it.value.toIntArray() }.toMap()
@@ -216,7 +231,9 @@ class Hand(private val hud: Hud) {
 }
 
 /** Войско на одном кадре. */
-class Spot(@JvmField val side: Int, @JvmField val x: Float, @JvmField val y: Float, @JvmField val p: Float, /** Логит каждого имени. */ @JvmField val name: FloatArray)
+class Spot(@JvmField val side: Int, @JvmField val x: Float, @JvmField val y: Float, @JvmField val p: Float, /** Логит каждого имени. */ @JvmField val name: FloatArray,
+    /** Значок уровня над войском: 1 — цвет той же стороны, −1 — другой, 0 — значка не видно. */ @JvmField val mark: Int = 1,
+    /** Как здесь выглядит пустая арена, ещё не известно: может быть, это рисунок. */ @JvmField val blind: Boolean = false)
 
 object Look {
     private fun logit(p: Float) = Math.log((p.coerceIn(1e-6f, 1 - 1e-6f) / (1 - p.coerceIn(1e-6f, 1 - 1e-6f))).toDouble()).toFloat()

@@ -1,0 +1,131 @@
+package com.mergetacticsai.live
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** Значок уровня над войском: угол квадратика 9 × 9 на виде поля. [side] 1 — красный, чужой; 0 — синий, свой. */
+class Badge(@JvmField val side: Int, @JvmField val x: Int, @JvmField val y: Int, @JvmField val q: Int)
+
+/**
+ * Проверяет, что отметка сети — настоящее войско, а не рисунок арены. Сеть училась на обычных аренах и на праздничных принимает
+ * подарки, облик башен и обломки за войска, а своих иногда за чужих. Две приметы от арены не зависят:
+ * 1. Над каждым чужим войском всегда висит красный значок с уровнем. Над своим он синий и появляется после первого урона.
+ * 2. Там, где стоит войско, картинка отличается от пустой арены. Как выглядит пустая арена, запоминаем по ходу боя.
+ */
+class Proof {
+    companion object {
+        const val W = Geo.VW; const val H = Geo.VH; const val N = 9
+        /** Уменьшенный вчетверо вид поля, по нему сравниваем с пустой ареной. */
+        const val SW = W / 4; const val SH = H / 4
+        private const val DIFF = 30
+        /** Столько секунд место должно не меняться, чтобы стать частью арены. Под значком дольше: столько не живёт ни одна постройка боя. */
+        const val HOLD = 20f; const val LONG = 100f; private const val RUIN = 3f
+        fun px(tx: Float) = Geo.GX + tx * Geo.GW
+        fun py(ty: Float) = Geo.GY - Geo.VTOP + ty * Geo.GH
+    }
+    private val cur = IntArray(SW * SH * 3); private val back = FloatArray(SW * SH * 3); private val cand = IntArray(SW * SH * 3); private val since = FloatArray(SW * SH)
+    /** Известно ли, как здесь выглядит пустая арена. */
+    private val known = BooleanArray(SW * SH); private var ready = false
+    private val busy = BooleanArray(SW * SH)
+    /** Какая доля поля отличается от пустой арены: когда игра красит полполя красным, верить сравнению нельзя. */
+    var shade = 0f; private set
+    var badges: List<Badge> = emptyList(); private set
+    /** Сколько отметок убрано как рисунок арены. */
+    var dropped = 0; private set
+    fun reset() { ready = false; dropped = 0; badges = emptyList() }
+
+    /** [spots] — отметки сети, [time] — время боя, [now] — часы телефона, [towers] — какие башни стоят. Возвращает отметки с пометкой, что над ними нашлось. */
+    fun check(view: ByteArray, spots: List<Spot>, time: Float, now: Float, towers: BooleanArray): List<Spot> {
+        shrink(view); val first = !ready; if (first) start(time, now)
+        var n = 0; for (i in 0 until SW * SH) if (far(i)) n++; shade = n / (SW * SH).toFloat()
+        val seen = find(view)
+        // Соперник мог поставить постройку раньше, чем бот увидел поле: под значками первого кадра арену пока не знаем.
+        if (first) for (b in seen) for (y in max(0, (b.y - 6) / 4)..min(SH - 1, (b.y + 62) / 4)) for (x in max(0, (b.x - 20) / 4)..min(SW - 1, (b.x + 30) / 4)) known[y * SW + x] = false
+        badges = seen.filter { live(it) }
+        val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers)
+        val out = ArrayList<Spot>(spots.size)
+        for ((i, s) in spots.withIndex()) { val m = mark[i]
+            if (outside(s) || m < 0 && still(s) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
+            out += Spot(s.side, s.x, s.y, s.p, s.name, if (m < 0) 0 else if (m == s.side) 1 else -1, m < 0 && blind(s)) }
+        learn(out, now, towers); return out
+    }
+
+    /** За краем поля: в самых верхней и нижней строках ходить можно только у короля. */
+    private fun outside(s: Spot) = (s.y < 1f || s.y > 31f) && (s.x < 5.6f || s.x > 12.4f)
+    /** Внутри чужой башни стоять некому: облик башни или стрелок на ней. */
+    private fun home(s: Spot, towers: BooleanArray) = s.y < 5f && s.x in 6.4f..11.6f || towers[3] && s.y in 2.9f..6.3f && abs(s.x - 3.5f) < 1.5f || towers[4] && s.y in 2.9f..6.3f && abs(s.x - 14.5f) < 1.5f
+    private fun shrink(v: ByteArray) { for (y in 0 until SH) for (x in 0 until SW) { var r = 0; var g = 0; var b = 0
+        for (j in 0 until 4) { var o = ((y * 4 + j) * W + x * 4) * 3; for (k in 0 until 4) { r += v[o].toInt() and 255; g += v[o + 1].toInt() and 255; b += v[o + 2].toInt() and 255; o += 3 } }
+        val q = (y * SW + x) * 3; cur[q] = r shr 4; cur[q + 1] = g shr 4; cur[q + 2] = b shr 4 } }
+    private fun far(i: Int): Boolean { val q = i * 3; return abs(cur[q] - back[q]) > DIFF || abs(cur[q + 1] - back[q + 1]) > DIFF || abs(cur[q + 2] - back[q + 2]) > DIFF }
+    private fun same(i: Int): Boolean { val q = i * 3; return abs(cur[q] - cand[q]) <= DIFF && abs(cur[q + 1] - cand[q + 1]) <= DIFF && abs(cur[q + 2] - cand[q + 2]) <= DIFF }
+    private fun start(time: Float, now: Float) { ready = true; for (i in cur.indices) { back[i] = cur[i].toFloat(); cand[i] = cur[i] }; since.fill(now)
+        // В первые секунды боя войск ещё нет: такой арене верим сразу. Если бот включился позже, сначала проверяем её временем.
+        known.fill(time < 7f) }
+
+    /** Запоминаем арену: что долго не меняется и не закрыто войском. */
+    private fun learn(seen: List<Spot>, now: Float, towers: BooleanArray) {
+        if (shade > .22f) { return }
+        busy.fill(false); for (s in seen) if (s.mark != 0) area(s) { busy[it] = true }
+        val ruin = BooleanArray(SW * SH); for (t in 0 until 6) if (t % 3 != 2 && !towers[t]) { val cx = if (t % 3 == 0) 3.5f else 14.5f; val cy = if (t >= 3) 5f else 27f
+            for (y in (py(cy - 3.4f) / 4).toInt()..(py(cy + 2f) / 4).toInt()) for (x in (px(cx - 2.2f) / 4).toInt()..(px(cx + 2.2f) / 4).toInt()) if (x in 0 until SW && y in 0 until SH) ruin[y * SW + x] = true }
+        for (i in 0 until SW * SH) { val q = i * 3
+            if (same(i)) { if (now - since[i] > (if (ruin[i]) RUIN else if (busy[i]) LONG else HOLD) && (!known[i] || far(i))) { for (k in q..q + 2) back[k] = cur[k].toFloat(); known[i] = true } }
+            else { since[i] = now; for (k in q..q + 2) cand[k] = cur[k] }
+            if (known[i] && !far(i)) for (k in q..q + 2) back[k] += (cur[k] - back[k]) * .06f }
+    }
+    private inline fun area(s: Spot, f: (Int) -> Unit) { val x = px(s.x); val y = py(s.y); for (b in max(0, ((y - 34f) / 4).toInt())..min(SH - 1, ((y + 7f) / 4).toInt())) for (a in max(0, ((x - 15f) / 4).toInt())..min(SW - 1, ((x + 15f) / 4).toInt())) f(b * SW + a) }
+
+    /** На месте отметки — пустая арена, такая же, как была. */
+    private fun still(s: Spot): Boolean { val x = px(s.x); val y = py(s.y)
+        // Мелкое войско занимает мало места, поэтому смотрим и на тесное окно, и на широкое.
+        val a = part(x - 8f, y - 15f, x + 8f, y + 3f); val b = part(x - 14f, y - 26f, x + 14f, y + 6f); if (a < 0f || b < 0f) return false
+        // Своим верим легче: значка над целым войском нет, а мелкое почти сливается с полом.
+        if (if (s.side == 1) a < .22f && b < .25f else a < .1f && b < .12f) return true
+        return shade > .15f && like(x - 14f, y - 26f, x + 14f, y + 6f) > .88f
+    }
+    private fun blind(s: Spot) = part(px(s.x) - 8f, py(s.y) - 15f, px(s.x) + 8f, py(s.y) + 3f) < 0f
+    /** Доля изменившихся точек; −1 — арену здесь ещё не знаем. */
+    private fun part(x0: Float, y0: Float, x1: Float, y1: Float): Float { var n = 0; var c = 0; var u = 0
+        for (y in max(0, (y0 / 4).toInt())..min(SH - 1, (y1 / 4).toInt())) for (x in max(0, (x0 / 4).toInt())..min(SW - 1, (x1 / 4).toInt())) { val i = y * SW + x; n++; if (!known[i]) u++; if (far(i)) c++ }
+        return if (n == 0 || u * 2 > n) -1f else c / n.toFloat() }
+    /** Сходство рисунка с ареной, какой бы краской его ни залили: 1 — тот же. */
+    private fun like(x0: Float, y0: Float, x1: Float, y1: Float): Float { var n = 0; var a = 0.0; var b = 0.0; var aa = 0.0; var bb = 0.0; var ab = 0.0
+        for (y in max(0, (y0 / 4).toInt())..min(SH - 1, (y1 / 4).toInt())) for (x in max(0, (x0 / 4).toInt())..min(SW - 1, (x1 / 4).toInt())) { val q = (y * SW + x) * 3 + 1; val u = cur[q].toDouble(); val v = back[q].toDouble(); n++; a += u; b += v; aa += u * u; bb += v * v; ab += u * v }
+        if (n < 9) return 0f; val va = aa - a * a / n; val vb = bb - b * b / n; if (va < n * 20.0 || vb < n * 20.0) return 0f; return ((ab - a * b / n) / Math.sqrt(va * vb)).toFloat() }
+
+    /** Значок живой, если на пустой арене в этом месте было другое. */
+    private fun live(b: Badge): Boolean { if (b.y < 14) return false; val p = part(b.x + 1f, b.y + 1f, b.x + 8f, b.y + 8f); return p < 0f || p >= .34f && !(shade > .15f && like(b.x - 3f, b.y - 3f, b.x + 12f, b.y + 12f) > .9f) }
+
+    /** Раздаёт значки отметкам: каждому значку — не больше одного войска. */
+    private fun pair(spots: List<Spot>, mark: IntArray, up: BooleanArray) {
+        class P(val c: Float, val i: Int, val b: Int); val l = ArrayList<P>()
+        for ((i, s) in spots.withIndex()) for ((k, b) in badges.withIndex()) { val dx = (b.x + 4.5f - px(s.x)) / Geo.GW; val dy = (py(s.y) - b.y - 4.5f) / Geo.GH; if (dx < -1.9f || dx > 1f || dy < .2f || dy > 5.4f) continue
+            // У целого войска значок ровно над головой, у раненого — слева от полосы здоровья.
+            l += P(min(abs(dx), abs(dx + .95f) + .1f) + .3f * abs(dy - 2.4f) + (if (b.side == s.side) 0f else .6f) + (if (s.side == 1 && home(s, up)) 2f else 0f) - s.p * .5f, i, k) }
+        l.sortBy { it.c }; val used = BooleanArray(badges.size); for (p in l) if (!used[p.b] && mark[p.i] < 0) { used[p.b] = true; mark[p.i] = badges[p.b].side }
+    }
+
+    private val white = IntArray((W + 1) * (H + 1)); private val tall = IntArray((W + 1) * (H + 1)); private val pure = IntArray((W + 1) * (H + 1)); private val loose = Array(2) { IntArray((W + 1) * (H + 1)) }; private val solid = Array(2) { IntArray((W + 1) * (H + 1)) }; private val run = IntArray(W)
+    private fun box(m: IntArray, x: Int, y: Int, w: Int, h: Int): Int { val a = y * (W + 1) + x; val b = a + h * (W + 1); return m[b + w] - m[a + w] - m[b] + m[a] }
+    /** Ищет значки: тёмно-красный или синий квадратик с белыми или золотыми цифрами. */
+    fun find(v: ByteArray): List<Badge> {
+        run.fill(0)
+        for (y in 0 until H) { var sw = 0; var st = 0; var sp = 0; var l0 = 0; var l1 = 0; var s0 = 0; var s1 = 0; val up = y * (W + 1); val at = up + W + 1; var o = y * W * 3
+            for (x in 0 until W) { val r = v[o].toInt() and 255; val g = v[o + 1].toInt() and 255; val b = v[o + 2].toInt() and 255; o += 3
+                val gold = r > 195 && g > 135 && b < 130 && r - g < 85; val mn = min(min(r, g), b); val w = gold || (mn > 128 && max(max(r, g), b) > 188); if (gold || w && mn > 172) sp++
+                if (w) { sw++; run[x]++ } else run[x] = 0
+                if (run[x] >= 4) st++
+                if (!w) { if (r - g > 34 && r - b > 6 && r > 85 && (b + 22 >= g || r - g > 70 && b + 50 >= g)) { l0++; if (r - g > 55 && g < 112 && b * 100 < r * 74 && b + 12 >= g) s0++ } else if (b - r > 34 && b > 95 && b - g > 8 && g + 14 >= r) { l1++; if (b - r > 50 && r < 118 && b - g > 14) s1++ } }
+                val q = at + x + 1; val u = up + x + 1; white[q] = white[u] + sw; tall[q] = tall[u] + st; pure[q] = pure[u] + sp; loose[1][q] = loose[1][u] + l0; loose[0][q] = loose[0][u] + l1; solid[1][q] = solid[1][u] + s0; solid[0][q] = solid[0][u] + s1 } }
+        val all = ArrayList<Badge>()
+        // tall: белый столбик из четырёх точек, кончающийся в этой точке.
+        for (y in 0..H - N) for (x in 0..W - N) { val inn = box(white, x + 1, y + 1, 7, 6); if (inn < 9 || inn > 36 || box(tall, x + 1, y + 4, 7, 3) < 1 || box(pure, x + 1, y + 1, 7, 6) < 5) continue
+            val w = box(white, x, y, N, N); if (box(white, x, y + 7, N, 2) > 2 || box(white, x, y, N, 1) > 3) continue
+            for (k in 0..1) { val l = box(loose[k], x, y, N, N); if (l + w < 66) continue; val s = box(solid[k], x, y, N, N); if (s < 20 || box(loose[k], x + 1, y, 7, 1) < 4 || max(box(solid[k], x + 1, y + 7, 7, 1), box(solid[k], x + 1, y + 8, 7, 1)) < 5) continue
+                all += Badge(k, x, y, l + w + s / 2) } }
+        all.sortByDescending { it.q }; val out = ArrayList<Badge>(); for (b in all) if (out.none { abs(it.x - b.x) <= 5 && abs(it.y - b.y) <= 5 }) out += b
+        return out
+    }
+}
