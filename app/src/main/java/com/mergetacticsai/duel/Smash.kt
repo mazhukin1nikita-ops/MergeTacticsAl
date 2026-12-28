@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /** Сеть GolemSmash: на входе 7024 числа о поле и список разрешённых ходов, на выходе логарифмы вероятностей. */
 interface SmashNet { /** Семь чисел «ждать, карта 1–4, способность 1–2», потом 4 × 576 клеток. */ fun run(obs: IntArray, open: ByteArray): FloatArray }
@@ -23,6 +24,8 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         const val OBS = 7024; const val HEAD = 224; const val ROW = 34; const val ROWS = 200; const val ACTS = 2307
         /** Сколько секунд проходит от решения до карты на поле в симуляторе, где модель училась. */
         const val DELAY = 1f
+        /** В первые секунды карты ещё нельзя ставить. */ const val START = 3.95f
+        /** Показывать ли модели, к какой башне идёт войско без противника: выключается только для сравнений. */ @JvmField var HEADING = true
     }
     private val card = IntArray(book.cards.size) { -1 }; private val unit = IntArray(book.units.size) { -1 }; private val proj = IntArray(book.units.size) { -1 }; private val spell = IntArray(book.cards.size) { -1 }; private val buff = HashMap<String, Int>()
     init { for (l in text.lineSequence()) { val z = l.trim().split(' '); if (z.size < 3) continue; val v = z[2].toInt()
@@ -34,7 +37,7 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
     private val was = HashMap<Int, FloatArray>(); private var wasAt = -1f; private val ids = HashMap<Int, Int>()
     private var rng = seed * 2862933555777941757L + 3037000493L
     private fun rnd(): Float { rng = rng xor (rng shl 13); rng = rng xor (rng ushr 7); rng = rng xor (rng shl 17); return ((rng ushr 40) and 0xFFFFFF) / 16777216f }
-    fun reset() { was.clear(); ids.clear(); wasAt = -1f; own = null }
+    fun reset() { was.clear(); ids.clear(); wasAt = -1f; own = null; face.fill(false) }
     /** Своя колода в неизменном порядке: в бою карты крутятся, а у модели этот список весь бой один и тот же. */
     private var own: IntArray? = null
     private fun order(k: IntArray): IntArray { val o = own ?: k.clone().also { own = it }; val gone = o.indices.filter { o[it] !in k }; if (gone.isNotEmpty()) { val add = k.filter { it !in o }; gone.zip(add).forEach { (i, c) -> o[i] = c } }; return o }
@@ -77,7 +80,7 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         val o = obs; var n = 0; val step = if (wasAt < 0f) 0f else d.time - wasAt; val fresh = HashMap<Int, FloatArray>()
         for (i in 0 until d.n) { if (n >= ROWS || d.hp[i] <= 0f || unit[d.def[i]] < 0) continue
             val a = HEAD + n++ * ROW; val u = d.u(i); val tw = i < 6; val king = tw && i % 3 == 2; val x = fx(d.x[i]); val y = fy(d.y[i])
-            o[a] = id(d.uid[i]); o[a + 1] = if (tw) 2 else 1; o[a + 2] = if (d.side[i] == s) 0 else 1; o[a + 3] = unit[d.def[i]]; o[a + 4] = x; o[a + 5] = y; o[a + 6] = max(1, d.hp[i].toInt()); o[a + 7] = u.hp.toInt(); o[a + 8] = d.shield[i].toInt()
+            o[a] = id(d.uid[i]); o[a + 1] = if (tw) 2 else 1; o[a + 2] = if (d.side[i] == s) 0 else 1; o[a + 3] = unit[d.def[i]]; o[a + 4] = x; o[a + 5] = y; o[a + 6] = max(1, d.hp[i].toInt()); o[a + 7] = u.hp.toInt(); o[a + 8] = d.shield[i].toInt(); if (d.side[i] != s && u.shield > 0f && d.shield[i] >= u.shield && d.hp[i] >= u.hp) { o[a + 6] = -1; o[a + 8] = -1 } // Пока щит чужого цел, полосы над ним нет.
             val dep = d.deploy[i] > 0f; o[a + 9] = if (dep) 4 else if (d.dashT[i] < 0f) 3 else if (d.busy[i]) 2 else if (u.building || u.speed <= 0f || tw) 0 else 1
             val awake = !king || d.awake[d.side[i]]; val low = u.hides && !d.busy[i] && !dep && d.stun[i] <= 0f; val faint = u.invis > 0f && d.quiet[i] >= u.invis; val run = u.charge > 0f && d.run[i] >= u.charge
             o[a + 10] = 1 or (if (low) 2 else 0) or (if (faint) 4 else 0) or (if (u.fly) 16 else 0) or (if (u.building) 32 else 0) or (if (king) 64 else 0) or (if (tw && awake) 256 else 0) or (if (d.stun[i] > 0f) 1536 else 0) or (if (run) 2048 else 0)
@@ -85,6 +88,9 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
             // Скорость модель видит как сдвиг за одно решение, то есть за 0,25 с.
             val p = was[d.uid[i]]; if (p != null && step > .01f) { val k = .25f / step; o[a + 12] = ((x - p[0]) * k).toInt().coerceIn(-1500, 1500); o[a + 13] = ((y - p[1]) * k).toInt().coerceIn(-1500, 1500) }; fresh[d.uid[i]] = floatArrayOf(x.toFloat(), y.toFloat())
             var g = -1; if (d.target[i] >= 0) for (j in 0 until d.n) if (d.uid[j] == d.target[i] && d.hp[j] > 0f) { g = j; break }
+            // Никого рядом — цель всё равно есть: башня на своей стороне поля, а если та упала — король. Без цели модель считает войско застывшим.
+            if (king && g >= 0) face[d.side[i]] = fx(d.x[g]) > 9000
+            if (g < 0 && !dep && HEADING) g = ahead(d, i, if (king) face[d.side[i]] else x > 9000, fx)
             if (g < 0) o[a + 14] = -1 else { o[a + 14] = id(d.uid[g]); o[a + 15] = fx(d.x[g]); o[a + 16] = fy(d.y[g]) }
             o[a + 17] = max(0f, d.deploy[i] * 1000f).toInt(); val cd = max(0f, d.cd[i])
             if (d.busy[i]) o[a + 18] = ((u.load + d.focus[i]) * 1000f).toInt(); o[a + 19] = (max(0f, cd - (u.hit - u.load)) * 1000f).toInt()
@@ -99,15 +105,52 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
             if (d.pt[i] >= 0) for (j in 0 until d.n) if (d.uid[j] == d.pt[i]) { o[a + 14] = id(d.uid[j]); o[a + 15] = fx(d.x[j]); o[a + 16] = fy(d.y[j]); break } }
         o[48] = n; was.clear(); was.putAll(fresh); wasAt = d.time
     }
+    /** Куда король смотрел в последний раз: вправо или влево. */
+    private val face = BooleanArray(2)
+    /** Башня, к которой войско идёт без противника рядом. */
+    private fun ahead(d: Duel, i: Int, right: Boolean, fx: (Float) -> Int): Int {
+        val e = (1 - d.side[i]) * 3; val a = if (fx(d.x[e]) > 9000 == right) e else e + 1; val b = if (a == e) e + 1 else e
+        if (d.hp[a] <= 0f) return if (d.hp[e + 2] > 0f) e + 2 else -1
+        if (i < 6 || d.hp[b] <= 0f) return a
+        fun far(k: Int) = (d.x[k] - d.x[i]) * (d.x[k] - d.x[i]) + (d.y[k] - d.y[i]) * (d.y[k] - d.y[i])
+        return if (far(b) < far(a) - .01f) b else a
+    }
     private fun blank(a: Int, kind: Int, mine: Boolean, row: Int, x: Int, y: Int): Int { val o = obs; o[a + 1] = kind; o[a + 2] = if (mine) 0 else 1; o[a + 3] = row; o[a + 4] = x; o[a + 5] = y; o[a + 9] = -1; o[a + 10] = 1; o[a + 11] = 11; o[a + 14] = -1; o[a + 23] = -1; o[a + 25] = -1; o[a + 27] = -1; o[a + 33] = -1; return a }
 
     /** Клетка модели → точка нашего поля. */
     private fun px(s: Int, c: Int) = if (s == 0) c + .5f else 17.5f - c
     private fun py(s: Int, r: Int) = if (s == 0) 31.5f - r else r + .5f
+    /** Свободные клетки поля глазами стороны, строка 31 — своя задняя; и клетки, где открыта своя сторона. */
+    private val free = BooleanArray(576); private val open0 = BooleanArray(576)
+    private fun block(cx: Float, cy: Float, n: Int) { val a = Math.round(cx - n / 2f); val b = Math.round(cy - n / 2f); for (r in b until b + n) for (c in a until a + n) if (r in 0..31 && c in 0..17) free[r * 18 + c] = false }
+    /** Сколько клеток занимает здание: 2 × 2, 3 × 3, король 4 × 4. */
+    private fun size(u: UnitDef) = (Math.round(u.rad * 1000f) + 499) / 500 + 1
+    /**
+     * Клетки, из которых модель выбирала, когда училась: только те, куда карта ляжет ровно, без сдвига. Наши правила ([Duel.canPlace]) разрешают больше,
+     * но на лишних клетках модель ни разу не была, и её выбор там случаен. Для края поля, мостов и зданий правило своё.
+     */
+    private fun field(d: Duel, s: Int) {
+        for (r in 0..31) for (c in 0..17) free[r * 18 + c] = when (r) { 0, 31 -> c in 6..11; 15, 16 -> c == 3 || c == 14; 14, 17 -> c in 1..16; else -> true }
+        fun sx(x: Float) = if (s == 0) x else Duel.W - x
+        fun sy(y: Float) = if (s == 0) y else Duel.H - y
+        for (i in 0 until d.n) if (d.hp[i] > 0f && d.u(i).building) block(sx(d.x[i]), sy(d.y[i]), if (i < 6) (if (i % 3 == 2) 4 else 3) else size(d.u(i)))
+        // Упала башня соперника — за рекой открывается её половина.
+        val e = 1 - s; val left = d.hp[e * 3 + s] <= 0f; val right = d.hp[e * 3 + 1 - s] <= 0f
+        for (r in 0..31) for (c in 0..17) open0[r * 18 + c] = r >= 17 || r in 11..16 && (if (c <= 8) left else right)
+    }
+    private fun fits(c: CardDef, s: Int, q: Int, r: Int): Boolean {
+        val k = r * 18 + q; if (c.spell) return c.anywhere || open0[k]
+        if (c.key == "royal_recruits") return q in 6..11 && free[k] && open0[k] && r != 28 && r != 29 && r !in 24..26
+        if (c.kind != CardDef.Kind.BUILDING) return free[k] && (c.anywhere || open0[k])
+        val n = size(book.units[c.squads[0].unit]); val a = if (n % 2 == 1) -(n / 2) else if (s == 0) 0 else -1
+        for (y in r + a until r + a + n) for (x in q + a until q + a + n) if (y !in 0..31 || x !in 0..17 || !free[y * 18 + x] || !c.anywhere && !open0[y * 18 + x]) return false
+        return true
+    }
     private fun mask(d: Duel, s: Int, elixir: Float, waits: List<Wait>) {
-        open.fill(0); open[0] = 1; val free = elixir - waits.sumOf { book.cards[it.card].cost }
-        for (i in 0..3) { if (s == 0 && d.shut shr i and 1 == 1) continue; val c = book.cards[d.deck[s][i]]; if (card[c.id] < 0 || c.cost > free + 1e-3f || waits.any { it.slot == i }) continue
-            for (r in 0..31) for (q in 0..17) if (d.canPlace(s, c, px(s, q), py(s, r))) open[1 + i * 576 + r * 18 + q] = 1 }
+        open.fill(0); open[0] = 1; if (d.time < START) return
+        val free0 = elixir - waits.sumOf { book.cards[it.card].cost }; field(d, s)
+        for (i in 0..3) { if (s == 0 && d.shut shr i and 1 == 1) continue; val c = book.cards[d.deck[s][i]]; if (card[c.id] < 0 || c.cost > free0 + 1e-3f || waits.any { it.slot == i }) continue
+            for (r in 0..31) for (q in 0..17) if (fits(c, s, q, 31 - r)) open[1 + i * 576 + r * 18 + q] = 1 }
     }
 
     /** Можно ли сейчас вообще чем-нибудь сходить. */
@@ -119,9 +162,16 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
     var play = 0f; private set
     /** Насколько смело отходить от лучшего хода; у автора 0,25. */
     @JvmField var heat = .25f
-    fun decide(s: Int): Play? {
-        if (!any()) { play = 0f; return null }
-        val z = net.run(obs, open); play = 1f - exp(z[0]).coerceIn(0f, 1f); if (rnd() < 1f - play) return null
+    /** [steps] — сколько решений по 0,25 с прошло с прошлого вопроса: модель училась решать четыре раза в секунду, а телефон спрашивает реже. */
+    fun decide(s: Int, steps: Float = 1f): Play? {
+        last = null; if (!any()) { play = 0f; return null }
+        val z = net.run(obs, open); last = z; play = 1f - exp(z[0]).coerceIn(0f, 1f); if (rnd() < (1f - play).toDouble().pow(steps.toDouble())) return null
+        return choose(s, z)
+    }
+    private var last: FloatArray? = null
+    /** Куда модель сходила бы, если ждать нельзя. */
+    fun forced(s: Int): Play? = last?.let { choose(s, it) }
+    private fun choose(s: Int, z: FloatArray): Play? {
         val slot = pick(4, heat, { z[1 + it] }) { i -> (0 until 576).any { open[1 + i * 576 + it] != 0.toByte() } }; if (slot < 0) return null
         val c = pick(576, heat, { z[7 + slot * 576 + it] }) { open[1 + slot * 576 + it] != 0.toByte() }; if (c < 0) return null
         return Play(slot, px(s, c % 18), py(s, c / 18)).also { it.v = play }

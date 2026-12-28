@@ -318,6 +318,11 @@ class Duel(@JvmField val book: CardBook) {
 
     fun aimedAtTower(i: Int): Boolean { val j = aim(i); return j in 0..5 }
     /** Убирает войска стороны [s], для которых [f] верно: их соперник ещё не успел заметить. */
+    /** Кладбище, которое узнали по первому скелету: он вышел в точке ([x0], [y0]) [age] секунд назад. Скелеты всегда выходят в одном и том же порядке, поэтому по первому видно середину. */
+    fun grave(c: CardDef, s: Int, x0: Float, y0: Float, age: Float) {
+        if (zn >= ZMAX) return; val a = GRAVE[0]; val f = if (s == 0) -1f else 1f; val left = x0 - a[0]; val xx = if (left <= W / 2) left else x0 + a[0]
+        val z = zn++; zc[z] = c.id; zs[z] = s; zx[z] = xx.coerceIn(.5f, W - .5f); zy[z] = (y0 - a[1] * f).coerceIn(.5f, H - .5f); zt[z] = 2.2f + age; zh[z] = 1 + (age / .545f).toInt(); zk[z] = age % .545f
+    }
     fun hide(s: Int, f: (Int) -> Boolean) { var c = false; for (i in 6 until n) if (side[i] == s && f(uid[i])) { hp[i] = 0f; target[i] = -9; c = true }; if (c) compact() }
 
     // ───────── Войска ─────────

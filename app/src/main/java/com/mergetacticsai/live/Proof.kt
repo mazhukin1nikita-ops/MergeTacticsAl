@@ -5,7 +5,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Значок уровня над войском: угол квадратика 9 × 9 на виде поля. [side] 1 — красный, чужой; 0 — синий, свой. */
-class Badge(@JvmField val side: Int, @JvmField val x: Int, @JvmField val y: Int, @JvmField val q: Int)
+class Badge(@JvmField val side: Int, @JvmField val x: Int, @JvmField val y: Int, @JvmField val q: Int) {
+    /** Доля здоровья по полосе справа от значка; −1 — полосы нет. */ @JvmField var hp = -1f
+}
 
 /**
  * Проверяет, что отметка сети — настоящее войско, а не рисунок арены. Сеть училась на обычных аренах и на праздничных принимает
@@ -42,12 +44,15 @@ class Proof {
         val seen = find(view)
         // Соперник мог поставить постройку раньше, чем бот увидел поле: под значками первого кадра арену пока не знаем.
         if (first) for (b in seen) for (y in max(0, (b.y - 6) / 4)..min(SH - 1, (b.y + 62) / 4)) for (x in max(0, (b.x - 20) / 4)..min(SW - 1, (b.x + 30) / 4)) known[y * SW + x] = false
-        badges = seen.filter { live(it) }
+        badges = seen.filter { live(it) }; for (b in badges) b.hp = bar(view, b)
+        // Один значок иногда находится дважды, со сдвигом в несколько точек: полосу верно читает только левый.
+        for (b in badges) badges.firstOrNull { it.side == b.side && b.x - it.x in 4..9 && abs(it.y - b.y) <= 3 }?.let { b.hp = it.hp }
         val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers)
         val out = ArrayList<Spot>(spots.size)
         for ((i, s) in spots.withIndex()) { val m = mark[i]
             if (outside(s) || m < 0 && still(s) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
-            out += Spot(s.side, s.x, s.y, s.p, s.name, if (m < 0) 0 else if (m == s.side) 1 else -1, m < 0 && blind(s)) }
+            val hp = if (m < 0) -1f else badges[whose[i]].hp.let { if (it >= 0f) it else if (m == 1) 1f else -1f }
+            out += Spot(s.side, s.x, s.y, s.p, s.name, if (m < 0) 0 else if (m == s.side) 1 else -1, m < 0 && blind(s), hp) }
         learn(out, now, towers); return out
     }
 
@@ -98,13 +103,33 @@ class Proof {
     /** Значок живой, если на пустой арене в этом месте было другое. */
     private fun live(b: Badge): Boolean { if (b.y < 14) return false; val p = part(b.x + 1f, b.y + 1f, b.x + 8f, b.y + 8f); return p < 0f || p >= .34f && !(shade > .15f && like(b.x - 3f, b.y - 3f, b.x + 12f, b.y + 12f) > .9f) }
 
+    /** Какой значок достался отметке. */
+    private var whose = IntArray(0)
+
+    /**
+     * Полоса здоровья справа от значка: сначала закрашенная часть, потом тёмная. Целому войску игра полосу не рисует.
+     * Возвращает закрашенную долю или −1, если полосы нет.
+     */
+    fun bar(v: ByteArray, b: Badge): Float { for (y in intArrayOf(4, 3, 5)) { val q = strip(v, b, b.y + y); if (q >= 0f) return q }; return -1f }
+    private fun strip(v: ByteArray, b: Badge, y0: Int): Float {
+        if (y0 + 1 >= H) return -1f; var full = 0; var dark = 0; var odd = 0; var x = b.x + 10
+        while (x < W && x < b.x + 54) {
+            var r = 0; var g = 0; var c = 0; for (y in y0..y0 + 1) { val o = (y * W + x) * 3; r += v[o].toInt() and 255; g += v[o + 1].toInt() and 255; c += v[o + 2].toInt() and 255 }; r /= 2; g /= 2; c /= 2
+            val lit = if (b.side == 1) r > 165 && r - g > 85 && c - g > 5 else c > 175 && c - r > 70 && g > 105 && c >= g
+            val dim = if (b.side == 1) r in 58..135 && r - g in 26..82 && c - g in -6..58 && c < r + 8 else c in 62..140 && c - r > 26 && r < 82 && g < 104
+            if (lit && dark == 0) { full += 1 + odd; odd = 0 } else if (dim && !lit) { dark += 1 + odd; odd = 0 } else { odd++; if (odd > 2) break }
+            x++
+        }
+        val n = full + dark; return if (n < 13 || n > 46 || dark == 0 && full < 16) -1f else full / n.toFloat()
+    }
+
     /** Раздаёт значки отметкам: каждому значку — не больше одного войска. */
     private fun pair(spots: List<Spot>, mark: IntArray, up: BooleanArray) {
         class P(val c: Float, val i: Int, val b: Int); val l = ArrayList<P>()
         for ((i, s) in spots.withIndex()) for ((k, b) in badges.withIndex()) { val dx = (b.x + 4.5f - px(s.x)) / Geo.GW; val dy = (py(s.y) - b.y - 4.5f) / Geo.GH; if (dx < -1.9f || dx > 1f || dy < .2f || dy > 5.4f) continue
             // У целого войска значок ровно над головой, у раненого — слева от полосы здоровья.
             l += P(min(abs(dx), abs(dx + .95f) + .1f) + .3f * abs(dy - 2.4f) + (if (b.side == s.side) 0f else .6f) + (if (s.side == 1 && home(s, up)) 2f else 0f) - s.p * .5f, i, k) }
-        l.sortBy { it.c }; val used = BooleanArray(badges.size); for (p in l) if (!used[p.b] && mark[p.i] < 0) { used[p.b] = true; mark[p.i] = badges[p.b].side }
+        l.sortBy { it.c }; val used = BooleanArray(badges.size); whose = IntArray(spots.size) { -1 }; for (p in l) if (!used[p.b] && mark[p.i] < 0) { used[p.b] = true; mark[p.i] = badges[p.b].side; whose[p.i] = p.b }
     }
 
     private val white = IntArray((W + 1) * (H + 1)); private val tall = IntArray((W + 1) * (H + 1)); private val pure = IntArray((W + 1) * (H + 1)); private val loose = Array(2) { IntArray((W + 1) * (H + 1)) }; private val solid = Array(2) { IntArray((W + 1) * (H + 1)) }; private val run = IntArray(W)

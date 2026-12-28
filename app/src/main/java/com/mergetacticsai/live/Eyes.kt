@@ -233,7 +233,8 @@ class Hand(private val hud: Hud) {
 /** Войско на одном кадре. */
 class Spot(@JvmField val side: Int, @JvmField val x: Float, @JvmField val y: Float, @JvmField val p: Float, /** Логит каждого имени. */ @JvmField val name: FloatArray,
     /** Значок уровня над войском: 1 — цвет той же стороны, −1 — другой, 0 — значка не видно. */ @JvmField val mark: Int = 1,
-    /** Как здесь выглядит пустая арена, ещё не известно: может быть, это рисунок. */ @JvmField val blind: Boolean = false)
+    /** Как здесь выглядит пустая арена, ещё не известно: может быть, это рисунок. */ @JvmField val blind: Boolean = false,
+    /** Сколько здоровья осталось, по полосе над войском: от 0 до 1; 1 — полосы нет, войско целое; −1 — не видно. */ @JvmField val hp: Float = -1f)
 
 object Look {
     private fun logit(p: Float) = Math.log((p.coerceIn(1e-6f, 1 - 1e-6f) / (1 - p.coerceIn(1e-6f, 1 - 1e-6f))).toDouble()).toFloat()

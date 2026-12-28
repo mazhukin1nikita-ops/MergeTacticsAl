@@ -54,7 +54,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: Host.RIVALS[3]
                 val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own)
                 core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
-                var lag = .5f; var soon = 0L; var quiet = 0; val base = System.nanoTime()
+                var lag = 1.35f; var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 while (isActive) {
                     if (!canPlay()) { log("Пропал захват экрана или специальные возможности. Включи их и нажми «Запустить» ещё раз"); break }
                     val bmp = ScreenCaptureService.captureFrame(); if (bmp == null) { delay(25); if (++quiet == 400) log("Экран не меняется уже 10 секунд"); continue }
@@ -62,8 +62,8 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     val was = c.playing; val m = c.frame(Frame(bmp.width, bmp.height, px), ((t0 - base) / 1_000_000L) / 1000f, lag)
                     if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${if (mind != null) "GolemSmash" else rival.title}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
                     if (m != null) { act(m); soon = System.currentTimeMillis() + 900
-                        // От кадра до карты на поле: сколько считали, сколько нажимали и ещё немного сеть игры.
-                        val ms = (System.nanoTime() - t0) / 1e9f + .2f; lag += (ms.coerceIn(.25f, 1.2f) - lag) * .3f }
+                        // От кадра до карты на поле: сколько считали, сколько нажимали и ещё почти секунда, пока ход принимает игра (по 90 ходам шести записей).
+                        val ms = (System.nanoTime() - t0) / 1e9f + .75f; lag += (ms.coerceIn(.9f, 2.2f) - lag) * .3f }
                     val now = System.currentTimeMillis(); val s = soon in 1..now; if (s) soon = 0L
                     if (c.playing || was) rec?.frame(bmp, c.last?.json, s)
                     if (was && !c.playing) { state = "wait"; if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }

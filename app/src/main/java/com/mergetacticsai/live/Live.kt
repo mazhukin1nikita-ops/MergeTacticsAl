@@ -70,7 +70,7 @@ class LiveCore(
         confirm(r, now)
         val again = retry; retry = null
         val t1 = System.nanoTime(); var m: Move? = null
-        if (again != null && now < free + 2f) { m = again; wait = Wait(again, now, el, true) }
+        if (again != null && now < free + 2f) { m = again; b.failed(again.order); b.played(again.order, lag); wait = Wait(again, now, el, true) }
         else if (wait == null && now >= free && now >= nextMove) { nextMove = now + if (smash != null) .2f else rival.lv.every * .5f
             val o = b.decide(r, lag); if (o != null) { val c = g.slot(o.slot); m = Move(c[0] / f.w, c[1] / f.h, g.sx(o.x) / f.w, g.sy(o.y) / f.h, o, false); b.played(o, lag); wait = Wait(m, now, el, false); log("Ставлю «${o.card.name}» в клетку ${o.x.toInt()}, ${o.y.toInt()} (эликсир $el)") } }
         thinkMs = ((System.nanoTime() - t1) / 1_000_000).toInt()
@@ -82,7 +82,7 @@ class LiveCore(
         if (!still || r.elixir <= w.elixir - w.m.order.card.cost + 1 && w.m.order.card.cost > 1) { wait = null; free = now + .15f; return }
         if (now - w.at < 1.3f) return
         wait = null; free = now
-        if (!w.again) { log("Карта не ушла из руки, перетаскиваю"); retry = Move(w.m.cx, w.m.cy, w.m.x, w.m.y, w.m.order, true) } else { log("«${w.m.order.card.name}» не ставится, думаю заново"); free = now + .6f } }
+        if (!w.again) { log("Карта не ушла из руки, перетаскиваю"); retry = Move(w.m.cx, w.m.cy, w.m.x, w.m.y, w.m.order, true) } else { log("«${w.m.order.card.name}» не ставится, думаю заново"); brain?.failed(w.m.order); free = now + .6f } }
 
     private fun say(s: String) { if (told.add(s)) log(s) }
     private fun look(f: Frame, now: Float) {

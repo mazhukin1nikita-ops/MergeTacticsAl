@@ -82,7 +82,7 @@ class LiveTest {
     // GolemSmash: описание поля и разбор ответа. Саму модель здесь заменяет подставная.
     private val names = asset("live/smash_names.txt").readText()
     private class Say(val f: (IntArray, ByteArray) -> FloatArray) : com.mergetacticsai.duel.SmashNet { override fun run(obs: IntArray, open: ByteArray) = f(obs, open) }
-    private fun field() = com.mergetacticsai.duel.Duel(book).also { it.start(me, me, 1); it.elixir[0] = 10f; it.elixir[1] = 10f }
+    private fun field() = com.mergetacticsai.duel.Duel(book).also { it.start(me, me, 1); it.elixir[0] = 10f; it.elixir[1] = 10f; it.time = 30f }
     @Test fun `модель знает все карты и войска`() { val m = com.mergetacticsai.duel.Smash(book, Say { _, _ -> FloatArray(2311) }, names); assertEquals(emptyList<String>(), book.cards.filter { !m.knows(it.id) }.map { it.key }); for (u in book.units) assertTrue(u.name, Regex("(?m)^U ${u.name} \\d+$").containsMatchIn(names)) }
     @Test fun `обе стороны видят поле одинаково`() { val d = field(); val u = book.unitIx.getValue("Knight"); d.seen(u, 0, 4f, 20f, 1f, 0f); val a = com.mergetacticsai.duel.Smash(book, Say { _, _ -> FloatArray(2311) }, names); a.view(d, 0, 10f, 5f, emptyList()); val x = a.obs.copyOf(); val k = a.open.copyOf()
         val e = field(); e.seen(u, 1, 14f, 12f, 1f, 0f); val b = com.mergetacticsai.duel.Smash(book, Say { _, _ -> FloatArray(2311) }, names); b.view(e, 1, 10f, 5f, emptyList())
