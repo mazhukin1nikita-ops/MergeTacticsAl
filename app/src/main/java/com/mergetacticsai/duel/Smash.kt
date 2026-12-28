@@ -34,7 +34,10 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
     private val was = HashMap<Int, FloatArray>(); private var wasAt = -1f; private val ids = HashMap<Int, Int>()
     private var rng = seed * 2862933555777941757L + 3037000493L
     private fun rnd(): Float { rng = rng xor (rng shl 13); rng = rng xor (rng ushr 7); rng = rng xor (rng shl 17); return ((rng ushr 40) and 0xFFFFFF) / 16777216f }
-    fun reset() { was.clear(); ids.clear(); wasAt = -1f }
+    fun reset() { was.clear(); ids.clear(); wasAt = -1f; own = null }
+    /** Своя колода в неизменном порядке: в бою карты крутятся, а у модели этот список весь бой один и тот же. */
+    private var own: IntArray? = null
+    private fun order(k: IntArray): IntArray { val o = own ?: k.clone().also { own = it }; val gone = o.indices.filter { o[it] !in k }; if (gone.isNotEmpty()) { val add = k.filter { it !in o }; gone.zip(add).forEach { (i, c) -> o[i] = c } }; return o }
 
     /** Своя команда, которая ещё не сработала. */
     class Wait(val slot: Int, val card: Int, val x: Float, val y: Float, val left: Float)
@@ -47,24 +50,27 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         val o = obs; o.fill(0); val e = 1 - s
         fun fx(x: Float) = ((if (s == 0) x else Duel.W - x) * 1000f).toInt().coerceIn(0, 18000)
         fun fy(y: Float) = ((if (s == 0) Duel.H - y else y) * 1000f).toInt().coerceIn(0, 32000)
-        val t = d.time; o[0] = (t * 20f).toInt(); o[2] = (elixir * 10000f).toInt(); o[3] = waits.sumOf { book.cards[it.card].cost } * 10000; o[4] = d.crowns[s]; o[5] = d.crowns[e]
+        val t = d.time; val tick = Math.round(t * 20f) + 1; o[0] = tick; o[2] = (elixir * 10000f).toInt(); o[3] = waits.sumOf { book.cards[it.card].cost } * 10000; o[4] = d.crowns[s]; o[5] = d.crowns[e]
         val dk = d.deck[s]
         for (i in 0..3) { val shut = s == 0 && d.shut shr i and 1 == 1; o[7 + i] = if (shut) -1 else card[dk[i]]; o[11 + i] = if (shut) 0 else book.cards[dk[i]].cost; o[15 + i] = if (waits.any { it.slot == i }) 1 else 0 }
-        o[19] = card[dk[4]]; for (i in 0..7) { o[20 + i] = card[dk[i]]; o[192 + i] = 11 }
+        if ((0..3).any { o[7 + it] < 0 }) o[6] = 500; val same = order(dk); o[19] = card[dk[4]]; for (i in 0..7) { o[20 + i] = card[same[i]]; o[192 + i] = 11; o[200 + i] = -1 }
         val seen = shown.map { it.card }.distinct().take(8); for (i in 0..7) o[28 + i] = if (i < seen.size) card[seen[i]] else -1
         // Левая и правая — как их видит игрок: у стороны 1 поле повёрнуто.
         fun tower(at: Int, k: Int) { o[at] = d.hp[k].toInt().let { if (d.hp[k] > 0f) max(1, it) else 0 }; o[at + 1] = d.u(k).hp.toInt() }
         for (q in 0..1) { val w = if (q == 0) s else e; val at = 36 + q * 6; tower(at, w * 3 + 2); tower(at + 2, w * 3 + s); tower(at + 4, w * 3 + 1 - s) }
-        o[50] = 5; o[51] = 20; o[52] = s; o[53] = min(4, waits.size); o[54] = (t * 4f).toInt(); o[55] = (t * 1000f).toInt()
+        o[50] = 5; o[51] = 20; o[52] = s; o[53] = min(4, waits.size); o[54] = tick / 5; o[61] = max(0, 80 - tick); o[55] = (t * 1000f).toInt()
         val over = t >= Duel.NORMAL; o[56] = if (over) 1 else 0; o[57] = o[56]; o[58] = ((if (over) Duel.TOTAL else Duel.NORMAL) * 1000f - t * 1000f).toInt().coerceAtLeast(0); o[59] = if (t < 120f) 28000 else if (t < 240f) 14000 else 9300; o[60] = o[56]
         for (i in 0..3) { val a = 65 + i * 4; val w = waits.getOrNull(i); if (w == null) o[a] = -1 else { o[a] = card[w.card]; o[a + 1] = fx(w.x); o[a + 2] = fy(w.y); o[a + 3] = (w.left * 20f).toInt() } }
-        for (k in 0..1) { o[101 + k * 6] = -1; o[102 + k * 6] = -1; o[103 + k * 6] = 1; o[105 + k * 6] = -1 }
+        for (k in 0..1) { o[101 + k * 6] = -1; o[102 + k * 6] = -1; o[103 + k * 6] = 0; o[105 + k * 6] = -1 }
         o[114] = shown.size; o[115] = (foeElixir.coerceIn(0f, 10f) * 10000f).toInt()
         for (i in 0..7) { val a = 116 + i * 9; val p = shown.getOrNull(shown.size - 1 - i); if (p == null) { o[a] = -1; o[a + 1] = -1; continue }
-            val c = book.cards[p.card]; o[a] = card[p.card]; o[a + 1] = card[p.card]; o[a + 3] = max(1, ((t - p.at) * 20f).toInt()); o[a + 4] = fx(p.x); o[a + 5] = fy(p.y); o[a + 6] = if (!c.spell) 1 else if (c.proj > 0f) 3 else 2; o[a + 7] = 3; o[a + 8] = o[a + 3] }
+            val c = book.cards[p.card]; o[a] = card[p.card]; o[a + 1] = card[p.card]; o[a + 3] = max(1, Math.round((t - p.at) * 20f)); o[a + 4] = fx(p.x); o[a + 5] = fy(p.y); o[a + 6] = kind(c); o[a + 7] = 3; o[a + 8] = o[a + 3] }
         for (i in 0..3) o[188 + i] = card[dk[4 + i]]
         rows(d, s, ::fx, ::fy); mask(d, s, elixir, waits)
     }
+
+    /** Как карта ложится на поле: войско, область, снаряд от короля, снаряд с места, под землёй. */
+    private fun kind(c: CardDef) = if (!c.spell) (if (c.anywhere) 5 else 1) else if (c.type == "log" || c.type == "deliv" || c.pull) 4 else if (c.proj > 0f) 3 else 2
 
     private fun id(u: Int) = ids.getOrPut(u) { ids.size }
     private fun rows(d: Duel, s: Int, fx: (Float) -> Int, fy: (Float) -> Int) {
@@ -81,11 +87,11 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
             var g = -1; if (d.target[i] >= 0) for (j in 0 until d.n) if (d.uid[j] == d.target[i] && d.hp[j] > 0f) { g = j; break }
             if (g < 0) o[a + 14] = -1 else { o[a + 14] = id(d.uid[g]); o[a + 15] = fx(d.x[g]); o[a + 16] = fy(d.y[g]) }
             o[a + 17] = max(0f, d.deploy[i] * 1000f).toInt(); val cd = max(0f, d.cd[i])
-            if (d.busy[i]) o[a + 18] = (max(0f, u.hit - cd) * 1000f).toInt() else o[a + 19] = (max(0f, cd - (u.hit - u.load)) * 1000f).toInt()
-            val stop = d.stun[i] > 0f; val sp = if (stop) 0f else (if (d.slowT[i] > 0f) 1f - d.slowV[i] else 1f) * (if (d.rage[i] > 0f) 1.3f else 1f); o[a + 20] = (sp * 100f * (if (run) 2f else 1f)).toInt(); o[a + 21] = (sp * 100f).toInt()
+            if (d.busy[i]) o[a + 18] = ((u.load + d.focus[i]) * 1000f).toInt(); o[a + 19] = (max(0f, cd - (u.hit - u.load)) * 1000f).toInt()
+            val stop = d.stun[i] > 0f; val sp = if (stop) 0f else (if (d.slowT[i] > 0f) 1f - d.slowV[i] else 1f) * (if (d.rage[i] > 0f) 1.3f else 1f); o[a + 20] = (sp * 100f).toInt(); o[a + 21] = (sp * 100f).toInt()
             var b = 0; for (q in 0..2) o[a + 23 + q * 2] = -1
             fun add(k: String, left: Float) { if (left <= 0f || b > 2) return; o[a + 23 + b * 2] = buff[k] ?: return; o[a + 24 + b * 2] = (left * 1000f).toInt(); b++ }
-            add(if (d.stun[i] > 1.5f) "freeze" else "stun", d.stun[i]); add("slow", d.slowT[i]); add("rage", d.rage[i]); o[a + 22] = b; o[a + 33] = -1
+            add(if (d.stun[i] > 1.5f) "freeze" else "stun", d.stun[i]); add(if (d.slowV[i] < .2f) "poison" else if (d.slowV[i] > .45f) "quake" else "slow", d.slowT[i]); add("rage", d.rage[i]); if (faint) add("hidden", 100f - min(1f, d.quiet[i] - u.invis)); o[a + 22] = b; o[a + 33] = -1
         }
         for (z in 0 until d.zn) { val c = book.cards[d.zc[z]]; val v = spell[c.id]; if (v < 0 || n >= ROWS) continue; blank(HEAD + n++ * ROW, 4, d.zs[z] == s, v, fx(d.zx[z]), fy(d.zy[z])).let { a -> o[a] = id(-1000 - d.zc[z]); o[a + 31] = (max(0f, c.life - d.zt[z]) * 1000f).toInt(); o[a + 32] = (c.r * 1000f).toInt() } }
         for (i in d.pn - 1 downTo 0) { if (n >= ROWS || d.pw[i] > 0f) continue; val v = if (d.pc[i] >= 0) spell[d.pc[i]] else if (d.pu[i] >= 0) proj[d.pu[i]] else -1; if (v < 0) continue; val mine = d.ps[i] == s

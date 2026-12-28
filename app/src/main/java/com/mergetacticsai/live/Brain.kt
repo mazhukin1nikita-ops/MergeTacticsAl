@@ -124,8 +124,9 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     /** Время боя по часам игры и своё, по часам телефона: по второму следим за войсками, оно не замирает, если часы не прочитались. */
     var time = 0f; private set
     var tick = 0f; private set
-    var elixir = 5f; private set
-    var rival = 5f; private set
+    /** Бой начинается с шести капель: так в записи настоящего боя. */
+    var elixir = Duel.START_ELIXIR; private set
+    var rival = Duel.START_ELIXIR; private set
     val memory = Memory(book)
     private var lastSeen = -1f; private var eInt = -1; private var eAt = 0f
     private class Cast(val card: CardDef, val x: Float, val y: Float, val at: Float)
@@ -192,7 +193,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
      */
     private fun sync(c0: Float) {
         val c = if (c0 in 60f..180f && abs(c0 + 120f - time) < abs(c0 - time)) c0 + 120f else c0; val d = c - time
-        if (!synced || d > .2f && d < 6f) { time = if (synced) c else c0; if (!synced && time > 8f) made += gain(time); synced = true; skews = 0; return }
+        if (!synced || d > .2f && d < 6f) { time = if (synced) c else c0; if (!synced && time > 8f) { made += gain(time); rival = min(10f, rival + gain(time)) }; synced = true; skews = 0; return }
         if (d >= -1.2f && d < 6f) { skews = 0; return }
         if (skews > 0 && abs(c - tick - skew) < 1.6f) skews++ else { skew = c - tick; skews = 1 }
         if (skews >= 3) { time = c; skews = 0 }
@@ -253,7 +254,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     private val shown = ArrayList<Shown>()
 
     /** Сколько эликсира соперник получил с начала боя и сколько потратил на увиденные карты. */
-    private var made = 5f; private var spent = 0f; private val after = FloatArray(book.cards.size)
+    private var made = Duel.START_ELIXIR; private var spent = 0f; private val after = FloatArray(book.cards.size)
     val foeSpent get() = spent; val foeMade get() = made
     /** Через сколько секунд соперник может сыграть ту же карту снова: до этого нужно сыграть четыре других и накопить на все пять. */
     private fun cycle(c: CardDef): Float { if (lastPaid[c.id] < 0f) return 0f
@@ -321,7 +322,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         deckOrder(hand, next).copyInto(d.deck[0]); d.shut = (0..3).fold(0) { a, i -> if (hand[i] < 0) a or (1 shl i) else a }; for (i in 0..7) d.deck[1][i] = pool[i]
         var k = ((tick - done) / Duel.DT + .5f).toInt().coerceIn(0, 30); d.time = time - k * Duel.DT
         while (k-- > 0) {
-            val q = casts.iterator(); while (q.hasNext()) { val c = q.next(); if (done >= c.at) { val m = d.n; d.cast(0, c.card, c.x, c.y); for (i in m until d.n) seenAt[d.uid[i]] = done + 1.1f; q.remove() } }
+            val q = casts.iterator(); while (q.hasNext()) { val c = q.next(); if (done >= c.at) { val m = d.n; d.cast(0, c.card, c.x, c.y); for (i in m until d.n) seenAt[d.uid[i]] = done + d.deploy[i] + .1f; q.remove() } }
             d.over = false; d.winner = -1; d.elixir[0] = 5f; d.elixir[1] = 5f; towers(d); d.step(); done += Duel.DT
         }
         d.time = time; done = tick; d.over = false; d.winner = -1; d.elixir[0] = elixir; d.elixir[1] = rival; towers(d)
@@ -347,10 +348,10 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     /** Войско просчёта давно не подтверждали глазами. Порождённых и мелких глаза видят хуже, им даём больше времени. */
     private fun gone(id: Int): Boolean { val t = seenAt.getOrPut(id) { tick + .6f }; return tick - t > .8f }
     private fun land(free: Boolean, x: Float, y: Float) = if (free || y <= Duel.RIVER_TOP || y >= Duel.RIVER_BOT || abs(x - 3.5f) < 1.4f || abs(x - 14.5f) < 1.4f) y else if (y < 16f) Duel.RIVER_TOP - .05f else Duel.RIVER_BOT + .05f
-    private val kinds = IntArray(book.units.size) { i -> val n = book.units[i].name; book.unitIx[when (n) { "Goblin", "BarrelGoblin" -> "Goblin_Stab"; "DeliveryRecruit" -> "Recruit"; "ThreeMusk" -> "Musketeer"; else -> n }] ?: i }
+    private val kinds = IntArray(book.units.size) { i -> val n = book.units[i].name; book.unitIx[when (n) { "Goblin", "BarrelGoblin" -> "Goblin_Stab"; "DeliveryRecruit" -> "Recruit"; "ThreeMusk" -> "Musketeer"; "GoblinDemolisherRun" -> "GoblinDemolisher"; "BushGoblin" -> "Goblin_Stab"; "PhoenixSmall" -> "Phoenix"; else -> n }] ?: i }
     private fun kind(u: Int) = kinds[u]
     private fun towers(d: Duel) {
-        for (i in 0 until 6) { val f = book.units[if (i % 3 == 2) book.king else book.princess].hp; d.hp[i] = f * hp[i] }
+        for (i in 0 until 6) { val f = book.units[if (i % 3 == 2) book.king else book.princess].hp; d.tower(i, f * hp[i]) }
         for (s in 0..1) { d.crowns[s] = (if (hp[(1 - s) * 3] <= 0f) 1 else 0) + (if (hp[(1 - s) * 3 + 1] <= 0f) 1 else 0); d.awake[s] = hp[s * 3 + 2] < .999f || hp[s * 3] <= 0f || hp[s * 3 + 1] <= 0f }
     }
     /** Порядок карт для симулятора: четыре места руки, следующая, потом недавно сыгранные — последними. Неизвестное заполняем чем угодно. */

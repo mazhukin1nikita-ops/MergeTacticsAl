@@ -62,8 +62,11 @@ class Result(@JvmField val winner: Int, @JvmField val time: Float, @JvmField val
     val acts = ArrayList<Act>()
 }
 
+/** Где проводится бой: в нашем симуляторе или у судьи. [mix] — разные начальные условия, [see] получает поле раз в секунду. */
+interface Ring : java.io.Closeable { fun run(seed: Long, a: IntArray, b: IntArray, pa: Player, pb: Player, mix: Boolean = false, see: ((Duel) -> Unit)? = null): Result; override fun close() {} }
+
 /** Виртуальный бой: целиком определяется зерном, колодами и игроками. */
-class Bout(private val book: CardBook) {
+class Bout(private val book: CardBook) : Ring {
     companion object { /** От решения до карты на поле, как в настоящей игре. */ const val LAG = 1f; const val NEVER = Int.MAX_VALUE }
     private val d = Duel(book); private val v = Duel(book)
 
@@ -77,7 +80,7 @@ class Bout(private val book: CardBook) {
     }
 
     /** [see] получает поле раз в секунду: так собираются положения для обучения. */
-    fun run(seed: Long, a: IntArray, b: IntArray, pa: Player, pb: Player, mix: Boolean = false, see: ((Duel) -> Unit)? = null): Result {
+    override fun run(seed: Long, a: IntArray, b: IntArray, pa: Player, pb: Player, mix: Boolean, see: ((Duel) -> Unit)?): Result {
         val r = Random(seed * 25214903917L + 11); open(seed, a, b, mix)
         val p = arrayOf(pa, pb); val next = FloatArray(2) { d.time + 1f + .5f * r.nextFloat() }; val wait = arrayOfNulls<Wait>(2); val mem = Array(2) { Memory(book) }; val acts = ArrayList<Act>()
         val kills = Kills(); var sec = d.time + 1f; var h = 17L; var tick = 0

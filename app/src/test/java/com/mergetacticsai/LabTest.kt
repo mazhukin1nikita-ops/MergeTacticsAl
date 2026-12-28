@@ -44,7 +44,7 @@ class LabTest {
     @Test fun megaKnightLeapsOnceThenPunches() { val h = hits("mega_knight"); assertEquals(537, h[0].second); assertEquals(7.75f, h[0].first, .6f); for (i in 1..3) { assertEquals(268, h[i].second); assertEquals(1.7f, h[i].first - h[i - 1].first, .15f) } }
     @Test fun banditDashesOnce() { val h = hits("bandit"); assertEquals(389, h[0].second); assertEquals(5.1f, h[0].first, .4f); assertTrue(h.drop(1).all { it.second == 194 }) }
     @Test fun executionerWaitsForHisAxe() { val h = hits("executioner"); assertEquals(6.85f, h[0].first, .4f); assertEquals(2.45f, h[2].first - h[0].first, .15f) }
-    @Test fun knightWalksAtGameSpeed() { val d = Duel(book); val c = book.cardIx.getValue("knight"); d.start(intArrayOf(c) + (0 until 8).filter { it != c }.take(7), deck("Хог 2.6"), 1); d.elixir[0] = 10f; d.play(0, 0, 3.5f, 30.5f); repeat(15) { d.step() }; val y = d.y[6]; repeat(20) { d.step() }; assertEquals(1.2f, (y - d.y[6]) / 2f, .03f) }
+    @Test fun knightWalksAtGameSpeed() { val d = Duel(book); val c = book.cardIx.getValue("knight"); d.start(intArrayOf(c) + (0 until 8).filter { it != c }.take(7), deck("Хог 2.6"), 1); d.elixir[0] = 10f; d.play(0, 0, 3.5f, 22.5f); repeat(15) { d.step() }; val y = d.y[6]; repeat(20) { d.step() }; assertEquals(1.2f, (y - d.y[6]) / 2f, .03f) }
 
     /** Войска уязвимы, пока появляются: башня стреляет по гоблинам из бочки сразу. Урон — как в RoyaleSim. */
     @Test fun towerShootsAtTroopsWhileTheyDeploy() { val d = Duel(book); val c = book.cardIx.getValue("goblin_barrel"); d.start(intArrayOf(c) + (0 until 8).filter { it != c }.take(7), deck("Хог 2.6"), 1); d.elixir[0] = 10f; assertTrue(d.play(0, 0, 3.5f, 6.5f)); val h = d.hp[3]; while (d.time < 12f) d.step(); assertEquals(875f, h - d.hp[3], 1f) }

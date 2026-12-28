@@ -18,12 +18,17 @@ class Duel(@JvmField val book: CardBook) {
         const val W = 18f; const val H = 32f; const val DT = 0.1f; const val MAX = 128; const val PMAX = 96; const val ZMAX = 12
         const val RIVER_TOP = 15f; const val RIVER_BOT = 17f; const val BRIDGE_L = 3.5f; const val BRIDGE_R = 14.5f; const val BRIDGE_W = 1.4f
         /** Обычный бой — 3 минуты, добавочное время — 2. */
+        /** Насколько в стороне от середины моста войска идут по своей дороге. */ const val LANE = .8f
+        /** Скорость под землёй, клеток в секунду. */ const val DIG = 6f
+        /** Как далеко вперёд войско смотрит, нет ли помехи, и насколько круто сворачивает. */ const val AHEAD = .256f; const val VEER = .78f
         const val NORMAL = 180f; const val TOTAL = 300f
-        const val START_ELIXIR = 5f
+        const val START_ELIXIR = 6f
         /** Вместо номера карты у снаряда: бомба, оставшаяся после смерти войска. */
         const val BOMB = -2
         /** Палач ждёт, пока вернётся топор: бросок раз в 2,45 с, а не в 0,9 с из таблицы. */
         const val AXE = 2.45f
+        /** Войско, которое стоит и бьёт, соседи почти не сдвигают: они обходят его. */
+        const val HOLD = 1f
     }
     // Войска, здания и башни.
     @JvmField var n = 0
@@ -34,7 +39,11 @@ class Duel(@JvmField val book: CardBook) {
     @JvmField val rage = FloatArray(MAX); @JvmField val run = FloatArray(MAX); @JvmField val focus = FloatArray(MAX); @JvmField val spawnT = FloatArray(MAX); @JvmField val quiet = FloatArray(MAX)
     @JvmField val dashT = FloatArray(MAX); @JvmField val fuse = FloatArray(MAX); @JvmField val card = IntArray(MAX); @JvmField val busy = BooleanArray(MAX)
     /** Счёт ударов Монаха: каждый третий сильнее. */
-    private val hits = IntArray(MAX)
+    private val hits = IntArray(MAX); private val wave = IntArray(MAX)
+    /** Куда войско шло на прошлом шаге и насколько сворачивает, обходя другое: + и − — стороны, 0 — прямо. */
+    private val hx = FloatArray(MAX); private val hy = FloatArray(MAX); private val veer = FloatArray(MAX)
+    /** Проклятие Матери ведьм: пока оно не прошло, погибший превращается в кабана. */
+    private val hexT = FloatArray(MAX)
     /** Башни: 0–1 — левая и правая стороны 0, 2 — король стороны 0; 3–5 — то же у стороны 1. Номера не меняются, упавшая башня остаётся с нулём здоровья. */
     @JvmField val awake = BooleanArray(2)
     /** Сколько войско упирается в здание. Больше полусекунды — обходит с другой стороны. */
@@ -43,6 +52,8 @@ class Duel(@JvmField val book: CardBook) {
     @JvmField var pn = 0
     @JvmField val px = FloatArray(PMAX); @JvmField val py = FloatArray(PMAX); @JvmField val pt = IntArray(PMAX); @JvmField val tx = FloatArray(PMAX); @JvmField val ty = FloatArray(PMAX)
     @JvmField val pv = FloatArray(PMAX); @JvmField val pu = IntArray(PMAX); @JvmField val pc = IntArray(PMAX); @JvmField val ps = IntArray(PMAX); @JvmField val pd = FloatArray(PMAX); @JvmField val pw = FloatArray(PMAX)
+    /** Кто выстрелил: номер войска или −1. */ private val pb = IntArray(PMAX); private var who = -1
+    /** Кого бревно уже задело: отбросило вперёд, но второй раз того же оно не бьёт. */ private val pm = LongArray(PMAX)
     // Зоны заклинаний.
     @JvmField var zn = 0
     @JvmField val zc = IntArray(ZMAX); @JvmField val zs = IntArray(ZMAX); @JvmField val zx = FloatArray(ZMAX); @JvmField val zy = FloatArray(ZMAX); @JvmField val zt = FloatArray(ZMAX); @JvmField val zk = FloatArray(ZMAX); @JvmField val zh = IntArray(ZMAX)
@@ -64,11 +75,11 @@ class Duel(@JvmField val book: CardBook) {
         System.arraycopy(o.hp, 0, hp, 0, k); System.arraycopy(o.shield, 0, shield, 0, k); System.arraycopy(o.uid, 0, uid, 0, k); System.arraycopy(o.target, 0, target, 0, k)
         System.arraycopy(o.deploy, 0, deploy, 0, k); System.arraycopy(o.cd, 0, cd, 0, k); System.arraycopy(o.stun, 0, stun, 0, k); System.arraycopy(o.slowT, 0, slowT, 0, k); System.arraycopy(o.slowV, 0, slowV, 0, k)
         System.arraycopy(o.rage, 0, rage, 0, k); System.arraycopy(o.run, 0, run, 0, k); System.arraycopy(o.focus, 0, focus, 0, k); System.arraycopy(o.spawnT, 0, spawnT, 0, k); System.arraycopy(o.quiet, 0, quiet, 0, k)
-        System.arraycopy(o.dashT, 0, dashT, 0, k); System.arraycopy(o.fuse, 0, fuse, 0, k); System.arraycopy(o.card, 0, card, 0, k); System.arraycopy(o.busy, 0, busy, 0, k); System.arraycopy(o.hits, 0, hits, 0, k)
+        System.arraycopy(o.dashT, 0, dashT, 0, k); System.arraycopy(o.wave, 0, wave, 0, k); System.arraycopy(o.hx, 0, hx, 0, k); System.arraycopy(o.hy, 0, hy, 0, k); System.arraycopy(o.veer, 0, veer, 0, k); System.arraycopy(o.hexT, 0, hexT, 0, k); System.arraycopy(o.fuse, 0, fuse, 0, k); System.arraycopy(o.card, 0, card, 0, k); System.arraycopy(o.busy, 0, busy, 0, k); System.arraycopy(o.hits, 0, hits, 0, k)
         awake[0] = o.awake[0]; awake[1] = o.awake[1]
         pn = o.pn; val q = pn
         System.arraycopy(o.px, 0, px, 0, q); System.arraycopy(o.py, 0, py, 0, q); System.arraycopy(o.pt, 0, pt, 0, q); System.arraycopy(o.tx, 0, tx, 0, q); System.arraycopy(o.ty, 0, ty, 0, q)
-        System.arraycopy(o.pv, 0, pv, 0, q); System.arraycopy(o.pu, 0, pu, 0, q); System.arraycopy(o.pc, 0, pc, 0, q); System.arraycopy(o.ps, 0, ps, 0, q); System.arraycopy(o.pd, 0, pd, 0, q); System.arraycopy(o.pw, 0, pw, 0, q)
+        System.arraycopy(o.pv, 0, pv, 0, q); System.arraycopy(o.pu, 0, pu, 0, q); System.arraycopy(o.pc, 0, pc, 0, q); System.arraycopy(o.ps, 0, ps, 0, q); System.arraycopy(o.pd, 0, pd, 0, q); System.arraycopy(o.pw, 0, pw, 0, q); System.arraycopy(o.pb, 0, pb, 0, q); System.arraycopy(o.pm, 0, pm, 0, q)
         zn = o.zn; for (i in 0 until zn) { zc[i] = o.zc[i]; zs[i] = o.zs[i]; zx[i] = o.zx[i]; zy[i] = o.zy[i]; zt[i] = o.zt[i]; zk[i] = o.zk[i]; zh[i] = o.zh[i] }
         for (s in 0..1) { System.arraycopy(o.deck[s], 0, deck[s], 0, 8); elixir[s] = o.elixir[s]; crowns[s] = o.crowns[s]; leaked[s] = o.leaked[s]; spent[s] = o.spent[s] }
         time = o.time; over = o.over; winner = o.winner; nextUid = o.nextUid; tick = o.tick; rng = o.rng
@@ -103,12 +114,24 @@ class Duel(@JvmField val book: CardBook) {
         val u = book.units[d]; val i = n++
         def[i] = d; ud[i] = u; rd[i] = u.rad; air[i] = u.fly; bl[i] = u.building; ti[i] = -1; jam[i] = 0f; side[i] = s; x[i] = xx.coerceIn(u.rad, W - u.rad); y[i] = yy.coerceIn(u.rad, H - u.rad); hp[i] = u.hp; shield[i] = u.shield; uid[i] = nextUid++; target[i] = -1
         deploy[i] = dep; cd[i] = u.hit - u.load; stun[i] = 0f; slowT[i] = 0f; slowV[i] = 0f; rage[i] = 0f; run[i] = 0f; focus[i] = 0f; spawnT[i] = u.spawnFirst; quiet[i] = 0f
-        dashT[i] = 0f; fuse[i] = if (u.mana > 0f) u.mana else 0f; card[i] = -1; busy[i] = false; hits[i] = 0
+        dashT[i] = 0f; fuse[i] = if (u.mana > 0f) u.mana else u.hatch; card[i] = -1; busy[i] = false; hits[i] = 0; wave[i] = 0; hx[i] = 0f; hy[i] = 0f; veer[i] = 0f; hexT[i] = 0f
         return i
     }
 
+    /** Здоровье башни, увиденное со стороны. Упавшую помечаем сразу: иначе первый же шаг засчитал бы её падение ещё раз и в добавочное время закончил бой. */
+    fun tower(k: Int, h: Float) { hp[k] = h; if (h <= 0f) target[k] = -9 }
+
     /** Ставит войско, замеченное на экране: [q] — доля здоровья, [dep] — сколько ещё появляется. */
     fun seen(unit: Int, s: Int, xx: Float, yy: Float, q: Float, dep: Float): Int { val i = put(unit, s, xx, yy, dep); if (i >= 0) hp[i] *= q; return i }
+
+    /** Здание стоит уже [age] секунд: когда выйдет следующее войско. Для войск без срока жизни берём середину промежутка. */
+    fun phase(i: Int, age: Float) {
+        val a = u(i); if (a.spawn < 0 || a.hatch > 0f) return; val n = if (a.spawnGap > 0f) a.spawnN else 1; val cycle = a.spawnEvery + a.spawnGap * (n - 1)
+        if (a.life <= 0f || cycle <= 0f) { spawnT[i] = a.spawnEvery * .5f; return }
+        if (age < a.spawnFirst) { spawnT[i] = a.spawnFirst - age; return }
+        val t = (age - a.spawnFirst) % cycle; val k = if (a.spawnGap > 0f) (t / a.spawnGap).toInt() + 1 else n
+        if (k < n) { wave[i] = k; spawnT[i] = k * a.spawnGap - t } else { wave[i] = 0; spawnT[i] = cycle - t }
+    }
 
     /** Где стоит вода и мосты: наземным войскам через реку можно только по мосту. */
     private fun overRiver(yy: Float) = yy > RIVER_TOP && yy < RIVER_BOT
@@ -147,24 +170,27 @@ class Duel(@JvmField val book: CardBook) {
     /** Карта срабатывает без руки и эликсира: так ставит войска тренировка на защиту. */
     fun cast(s: Int, c: CardDef, xx: Float, yy: Float) {
         val f = if (s == 0) -1f else 1f
+        // Шахтёр и бур идут под землёй от королевской башни.
+        val dig = if (c.anywhere && !c.spell) dist(9f, if (s == 0) 29f else 3f, xx, yy) / DIG else 0f; var o = 0
         for (q in c.squads) for (k in 0 until q.n) {
-            var ox = 0f; var oy = 0f
-            if (q.n > 1) {
+            var ox = 0f; var oy = 0f; val at = c.form; val no = o++
+            if (at != null && no < at.size) { ox = -f * at[no][0]; oy = -f * at[no][1] }
+            else if (q.n > 1) {
                 if (q.r < 0f) { ox = (k - (q.n - 1) / 2f) * (-2f * q.r / q.n); if (c.squads.size > 1) oy = -f * 1.5f }
                 else { val a = 6.2831855f * k / q.n + .5f; val rr = if (q.n > 6) q.r * (if (k % 2 == 0) 1f else .5f) else q.r; ox = rr * Math.cos(a.toDouble()).toFloat(); oy = rr * Math.sin(a.toDouble()).toFloat() }
             }
-            val bx = if (c.key == "royal_recruits") 9f else xx
-            val i = put(q.unit, s, bx + ox, yy + oy, book.units[q.unit].deploy); if (i >= 0) { card[i] = c.id }
+            val bx = if (c.key == "royal_recruits") xx.coerceIn(6.5f, 11.5f) else xx
+            val i = put(q.unit, s, bx + ox, yy + oy, book.units[q.unit].deploy + no * c.lag + dig); if (i >= 0) { card[i] = c.id }
         }
-        if (c.enterDmg > 0f) shot(s, -1, c.id, xx, yy, xx, yy, 0f, -1, c.enterDmg, 1f)
+        if (c.enterDmg > 0f) shot(s, -1, c.id, xx, yy, xx, yy, 0f, -1, c.enterDmg, if (dig > 0f) dig else 1f)
         if (!c.spell) return
         when (c.type) {
             "hit", "barrel" -> for (w in 0 until c.waves) {
                 val k = kingOf(s); val sy = if (c.proj > 0f) y[k] else yy; val sx = if (c.proj > 0f) x[k] else xx
-                shot(s, -1, c.id, sx, sy, xx, yy, c.proj, -1, c.dmg, if (c.proj > 0f) w * .2f else .1f)
+                shot(s, -1, c.id, sx, sy, xx, yy, c.proj, -1, c.dmg, c.waveAt + (if (c.proj > 0f) w * .2f else .1f + w * c.waveGap))
             }
             "deliv" -> shot(s, -1, c.id, xx, yy, xx, yy, 0f, -1, c.dmg, 2.05f)
-            "log" -> shot(s, -1, c.id, xx, yy, xx, yy + f * c.len, c.proj, -1, c.dmg, .4f)
+            "log" -> shot(s, -1, c.id, xx, yy, xx, yy + f * c.len, c.proj, -1, c.dmg, c.waveAt)
             else -> if (zn < ZMAX) { val z = zn++; zc[z] = c.id; zs[z] = s; zx[z] = xx; zy[z] = yy; zt[z] = 0f; zk[z] = 0f; zh[z] = 0 }
         }
     }
@@ -174,8 +200,14 @@ class Duel(@JvmField val book: CardBook) {
     /** [unit] — войско-стрелок (или −1), [c] — карта-заклинание (или −1), [t] — цель (или −1: летим в точку), [delay] — пауза до вылета. */
     private fun shot(s: Int, unit: Int, c: Int, sx: Float, sy: Float, ex: Float, ey: Float, v: Float, t: Int, d: Float, delay: Float) {
         if (pn >= PMAX) return
-        val i = pn++; px[i] = sx; py[i] = sy; tx[i] = ex; ty[i] = ey; pv[i] = v; pt[i] = if (t >= 0) uid[t] else -1; pu[i] = unit; pc[i] = c; ps[i] = s; pd[i] = d; pw[i] = delay
+        val i = pn++; px[i] = sx; py[i] = sy; tx[i] = ex; ty[i] = ey; pv[i] = v; pt[i] = if (t >= 0) uid[t] else -1; pu[i] = unit; pc[i] = c; ps[i] = s; pd[i] = d; pw[i] = delay; pb[i] = who; pm[i] = 0L
     }
+
+    /** Даёт войску номер извне, чтобы узнавать его от кадра к кадру. */
+    fun rename(i: Int, id: Int) { uid[i] = id; if (nextUid <= id) nextUid = id + 1 }
+
+    /** Стрела войска [unit], уже летящая в [j]. */
+    fun arrow(unit: Int, s: Int, xx: Float, yy: Float, j: Int) { val a = book.units[unit]; who = -1; if (a.proj > 0f && a.dmg > 0f) shot(s, unit, -1, xx, yy, x[j], y[j], a.proj, j, a.dmg, 0f) }
 
     /** Цель войска [i]: номер помним, а сдвинулся — ищем заново. */
     private fun aim(i: Int): Int { val id = target[i]; if (id < 0) return -1; val k = ti[i]; if (k in 0 until n && uid[k] == id) return if (hp[k] > 0f) k else -1; val z = byUid(id); ti[i] = z; return z }
@@ -186,9 +218,12 @@ class Duel(@JvmField val book: CardBook) {
         if (shield[j] > 0f) { shield[j] = max(0f, shield[j] - d); if (j == 2 || j == 5) awake[side[j]] = true; return }
         hp[j] -= d; quietReset(j)
         if (isTower(j) && j % 3 == 2) awake[side[j]] = true
-        if (by >= 0 && u(j).reflect > 0f && !isTower(by) && alive(by) && dist(x[by], y[by], x[j], y[j]) <= 2f + u(by).rad + u(j).rad) { hp[by] -= if (shield[by] > 0f) { shield[by] = max(0f, shield[by] - u(j).reflect); 0f } else u(j).reflect; zap(by, .5f) }
-        if (hp[j] <= 0f) hp[j] = 0f
+        // Электрогигант бьёт в ответ всякого, кто задел его вблизи, даже стрелка и башню.
+        if (by >= 0 && u(j).reflect > 0f && alive(by) && dist(x[by], y[by], x[j], y[j]) <= 2f + u(by).rad + u(j).rad) { val k = if (isTower(by)) u(j).reflectT else u(j).reflect; if (shield[by] > 0f) shield[by] = max(0f, shield[by] - k) else hp[by] -= k; if (hp[by] <= 0f) hp[by] = 0f; if (isTower(by) && by % 3 == 2) awake[side[by]] = true; zap(by, .5f) }
+        if (hp[j] <= 0f) hp[j] = 0f else if (u(j).half >= 0 && hp[j] <= u(j).hp * .5f) turn(j, u(j).half)
     }
+    /** Войско превращается в другое и сохраняет здоровье: раненый гоблин-подрывник бежит к зданиям с бомбой. */
+    private fun turn(j: Int, d: Int) { val u = book.units[d]; def[j] = d; ud[j] = u; rd[j] = u.rad; air[j] = u.fly; bl[j] = u.building; target[j] = -1; ti[j] = -1; busy[j] = false; cd[j] = u.hit - u.load }
     private fun quietReset(j: Int) { if (u(j).invis <= 0f) quiet[j] = 0f }
     private fun zap(j: Int, t: Float) { if (t <= 0f) return; if (stun[j] < t) stun[j] = t; if (isTower(j)) return; cd[j] = max(cd[j], if (u(j).hit > 3f) u(j).hit else u(j).hit - u(j).load); focus[j] = 0f; run[j] = 0f }
     private fun chill(j: Int, t: Float, v: Float) { if (t <= 0f) return; if (slowT[j] <= 0f || v >= slowV[j]) { slowV[j] = v; slowT[j] = max(slowT[j], t) } }
@@ -208,7 +243,8 @@ class Duel(@JvmField val book: CardBook) {
         }
     }
     /** Тесла под землёй. */
-    private fun under(j: Int) = u(j).hides && !busy[j] && deploy[j] <= 0f && stun[j] <= 0f
+    /** Под землёй или ещё не вышел: шахтёр в пути, последние из отряда. Бить такого нельзя. */
+    private fun under(j: Int) = deploy[j] > ud[j]!!.deploy + .01f || u(j).hides && !busy[j] && deploy[j] <= 0f && stun[j] <= 0f
     private fun unseen(j: Int) = under(j) || (u(j).invis > 0f && quiet[j] >= u(j).invis)
 
     private fun arrive(i: Int) {
@@ -223,11 +259,11 @@ class Duel(@JvmField val book: CardBook) {
             }
             return
         }
-        val d = book.units[pu[i]]
+        val d = book.units[pu[i]]; val src = if (pb[i] >= 0) byUid(pb[i]) else -1
         if (pc[i] == BOMB) { blast(ps[i], tx[i], ty[i], d.deathDmgR, pd[i], 1f, false, d.deathPush, 0f, 0f); return }
         val j = if (pt[i] >= 0) byUid(pt[i]) else -1
-        if (d.aoe > 0f) blast(ps[i], tx[i], ty[i], d.aoe, pd[i], d.towerPct, d.aoeGround, 0f, d.stun, d.slow)
-        else if (j >= 0) { hurt(j, if (isTower(j)) pd[i] * d.towerPct else pd[i]); if (alive(j)) { zap(j, d.stun); chill(j, d.slow, .3f); shove(j, px[i], py[i], d.push) } }
+        if (d.aoe > 0f) blast(ps[i], tx[i], ty[i], d.aoe, pd[i], d.towerPct, d.aoeGround, 0f, d.stun, d.slow, src)
+        else if (j >= 0) { if (d.hex > 0f && !bl[j]) hexT[j] = d.hex; hurt(j, if (isTower(j)) pd[i] * d.towerPct else pd[i], src); if (alive(j)) { zap(j, d.stun); chill(j, d.slow, .3f); shove(j, px[i], py[i], d.push) } }
     }
 
     private fun projectiles() {
@@ -239,8 +275,8 @@ class Duel(@JvmField val book: CardBook) {
             if (c != null && c.type == "log") {
                 // Бревно катится и задевает каждого один раз: урон копит полоса, пройденная за этот шаг.
                 val f = if (ty[i] > py[i]) 1f else -1f; val y0 = py[i]; py[i] += f * c.proj * DT; val m = n
-                for (j in 0 until m) if (side[j] != ps[i] && alive(j) && !u(j).fly && !under(j) && abs(x[j] - px[i]) <= c.lineW + u(j).rad) {
-                    val a = (y[j] - y0) * f - .6f - u(j).rad * .5f; if (a > 0f && a <= c.proj * DT + 1e-4f || (a <= 0f && a > -1.2f && y0 == ty[i] - f * c.len)) { hurt(j, if (isTower(j)) c.dmg * c.towerPct else c.dmg); if (alive(j) && c.push > 0f && !u(j).noPush && !u(j).building) { move(j, 0f, f * c.push); cd[j] = max(cd[j], u(j).hit - u(j).load); run[j] = 0f } }
+                for (j in 0 until m) if (side[j] != ps[i] && alive(j) && !u(j).fly && !under(j) && pm[i] ushr (uid[j] and 63) and 1L == 0L && abs(x[j] - px[i]) <= c.lineW + u(j).rad) {
+                    val a = (y[j] - y0) * f - .6f - u(j).rad * .5f; if (a <= c.proj * DT + 1e-4f && a > -1.2f) { pm[i] = pm[i] or (1L shl (uid[j] and 63)); hurt(j, if (isTower(j)) c.dmg * c.towerPct else c.dmg); if (alive(j) && c.push > 0f && !u(j).noPush && !u(j).building) { move(j, 0f, f * c.push); cd[j] = max(cd[j], u(j).hit - u(j).load); run[j] = 0f } }
                 }
                 if ((ty[i] - py[i]) * f <= 0f) { arrive(i); done = true }
             } else {
@@ -248,7 +284,7 @@ class Duel(@JvmField val book: CardBook) {
                 val dx = tx[i] - px[i]; val dy = ty[i] - py[i]; val l = sqrt(dx * dx + dy * dy); val st = pv[i] * DT
                 if (pv[i] <= 0f || l <= st + .05f) { arrive(i); done = true } else { px[i] += dx / l * st; py[i] += dy / l * st }
             }
-            if (done) { pn--; val z = pn; px[i] = px[z]; py[i] = py[z]; tx[i] = tx[z]; ty[i] = ty[z]; pv[i] = pv[z]; pt[i] = pt[z]; pu[i] = pu[z]; pc[i] = pc[z]; ps[i] = ps[z]; pd[i] = pd[z]; pw[i] = pw[z] } else i++
+            if (done) { pn--; val z = pn; px[i] = px[z]; py[i] = py[z]; tx[i] = tx[z]; ty[i] = ty[z]; pv[i] = pv[z]; pt[i] = pt[z]; pu[i] = pu[z]; pc[i] = pc[z]; ps[i] = ps[z]; pd[i] = pd[z]; pw[i] = pw[z]; pb[i] = pb[z]; pm[i] = pm[z] } else i++
         }
     }
 
@@ -268,7 +304,7 @@ class Duel(@JvmField val book: CardBook) {
                     }
                 }
                 // Пустота бьёт три раза, и тем больнее, чем меньше целей в круге.
-                "void" -> { if (zk[i] >= (if (zh[i] == 0) .8f else 1.2f)) { zk[i] = 0f; zh[i]++; var k = 0; for (j in 0 until n) if (side[j] != s && alive(j) && !under(j) && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad) k++
+                "void" -> { if (zk[i] >= (if (zh[i] == 0) 1.3f else 1.05f)) { zk[i] = 0f; zh[i]++; var k = 0; for (j in 0 until n) if (side[j] != s && alive(j) && !under(j) && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad) k++
                     val h = if (k == 1) c.dmg else if (k <= 4) c.dmg * .481f else c.dmg * .241f; val t = if (k == 1) 97f else if (k <= 4) 51f else 35f
                     events?.add(floatArrayOf(1f, zx[i], zy[i], c.r)); for (j in 0 until n) if (side[j] != s && alive(j) && !under(j) && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad) hurt(j, if (isTower(j)) t else h) }; end = zh[i] >= 3 }
                 "light" -> { if (zk[i] >= .5f) { zk[i] = 0f; var b = -1; for (j in 0 until n) if (side[j] != s && alive(j) && zh[i] and (1 shl (uid[j] and 31)) == 0 && dist(zx[i], zy[i], x[j], y[j]) <= c.r + u(j).rad && (b < 0 || hp[j] + shield[j] > hp[b] + shield[b])) b = j
@@ -308,15 +344,37 @@ class Duel(@JvmField val book: CardBook) {
             if (overRiver(y[i])) { gx = if (abs(x[i] - BRIDGE_L) < abs(x[i] - BRIDGE_R)) x[i].coerceIn(BRIDGE_L - 1f, BRIDGE_L + 1f) else x[i].coerceIn(BRIDGE_R - 1f, BRIDGE_R + 1f); gy = if (eUp) RIVER_TOP - .5f else RIVER_BOT + .5f }
             else if (up != eUp) {
                 val l = abs(x[i] - BRIDGE_L) + abs(ex - BRIDGE_L); val r = abs(x[i] - BRIDGE_R) + abs(ex - BRIDGE_R); val b = if (l <= r) BRIDGE_L else BRIDGE_R
-                val near = abs(x[i] - b) <= 1f
-                gx = if (near) x[i] else x[i].coerceIn(b - .9f, b + .9f); gy = if (up) RIVER_TOP + .4f else RIVER_BOT - .4f
-                if (!near && abs(y[i] - (if (up) RIVER_TOP else RIVER_BOT)) < .6f) gy = y[i]
+                // Сначала наискосок к своей дороге, потом прямо по ней и только у моста — к его середине: так войска обходят башни.
+                val edge = if (up) RIVER_TOP else RIVER_BOT; val far = abs(y[i] - edge); val off = x[i] - b; val f = if (up) 1f else -1f
+                // Башня или здание прямо по дороге: обходим с той стороны, к которой ближе.
+                var wall = 0f; for (q in 0 until bn) { val j = bi[q]; if (j == i || hp[j] <= 0f) continue; val t = f * (y[j] - y[i]); val c = x[i] - x[j]; val need = a.rad + u(j).rad; if (t > -need * .7f && t < need + .8f && abs(c) < need + .1f) { wall = if (t < .2f || abs(c) >= need - .02f) 9f else if (abs(c) < .1f) (if (x[j] > W / 2) 1f else -1f) else if (c > 0f) 1f else -1f; break } }
+                if (wall != 0f) { gx = if (wall == 9f) x[i] else x[i] + wall; gy = y[i] + f }
+                else if (abs(off) > LANE + .05f) { val side = if (off < 0f) 1f else -1f; if (far > abs(off) - LANE) { gx = x[i] + side; gy = y[i] + f } else { gx = b - side * LANE; gy = edge } }
+                else { gx = if (far > 2.5f) x[i] else b + off.coerceIn(-.3f, .3f); gy = if (far > 2.5f) y[i] + f else edge + f * .8f }
             }
         }
         val dx = gx - x[i]; val dy = gy - y[i]; val l = sqrt(dx * dx + dy * dy); if (l < 1e-3f) return
-        val k = min(l, v); val ox = x[i]; val oy = y[i]; move(i, dx / l * k, dy / l * k); if (a.fly) return
+        val k = min(l, v); val ox = x[i]; val oy = y[i]; var ax = dx / l; var ay = dy / l; dodge(i, a); hx[i] = ax; hy[i] = ay
+        val b = veer[i]; if (b != 0f && k >= v) { val c = 1f - abs(b); val wx = c * ax + b * ay; val wy = c * ay - b * ax; val z = sqrt(wx * wx + wy * wy); if (z > 1e-3f) { ax = wx / z; ay = wy / z } }
+        move(i, ax * k, ay * k); if (a.fly) return
         around(i, dx / l, dy / l, k); val mx = x[i] - ox; val my = y[i] - oy
         if (mx * mx + my * my < k * k * .12f) jam[i] = min(2.2f, jam[i] + DT) else if (jam[i] > 0f) jam[i] = if (jam[i] > .6f) jam[i] - DT * .5f else 0f
+    }
+    /** Впереди кто-то стоит или идёт навстречу — войско сворачивает вбок и обходит, а не упирается. Разогнавшийся тяжёлый идёт сквозь лёгких. */
+    private fun dodge(i: Int, a: UnitDef) {
+        val dx = hx[i]; val dy = hy[i]
+        if (dx != 0f || dy != 0f) {
+            val px = x[i] + dx * AHEAD; val py = y[i] + dy * AHEAD; val r = min(rd[i], .5f)
+            for (j in 6 until n) {
+                if (j == i || bl[j] || hp[j] <= 0f || air[j] != air[i]) continue
+                val need = r + rd[j]; val qy = y[j] - py; if (qy > need || qy < -need) continue; val qx = x[j] - px; if (qx > need || qx < -need || qx * qx + qy * qy > need * need) continue
+                if (!busy[j] && deploy[j] <= 0f && hx[j] * dx + hy[j] * dy > 0f) continue
+                if (a.chargeDmg > 0f && run[i] >= a.charge && a.mass > u(j).mass) continue
+                if (veer[i] == 0f) veer[i] = if (veer[j] != 0f) (if (veer[j] > 0f) VEER else -VEER) else if (dx * (y[j] - y[i]) - dy * (x[j] - x[i]) >= 0f) VEER else -VEER
+                break
+            }
+        }
+        if (veer[i] > 0f) veer[i] = max(0f, veer[i] - .078f) else if (veer[i] < 0f) veer[i] = min(0f, veer[i] + .078f)
     }
     /** Обход зданий: из круга здания выталкивает, а вдоль него — скользим. */
     private fun around(i: Int, dx: Float, dy: Float, v: Float) {
@@ -337,7 +395,7 @@ class Duel(@JvmField val book: CardBook) {
     }
 
     private fun strike(i: Int, j: Int, d0: Float) {
-        val a = u(i); var d = d0
+        val a = u(i); var d = d0; who = uid[i]
         if (a.v2 > 0f) d = if (focus[i] < 2f) a.dmg else if (focus[i] < 4f) a.v2 else a.v3
         if (isTower(j)) d *= a.towerPct
         when {
@@ -363,11 +421,13 @@ class Duel(@JvmField val book: CardBook) {
                 var b = -1; var bd = a.chainR; for (k in 0 until n) if (side[k] != side[i] && alive(k) && !unseen(k) && seen[k shr 6] shr (k and 63) and 1L == 0L) { val z = dist(x[c], y[c], x[k], y[k]) - u(k).rad; if (z < bd) { bd = z; b = k } }; if (b < 0) break; c = b } }
             a.multi > 1 -> { hurt(j, d, i); if (alive(j)) zap(j, a.stun); var b = -1; var bd = a.range; for (k in 0 until n) if (k != j && can(i, k)) { val z = gap(i, k); if (z < bd) { bd = z; b = k } }; val k = if (b >= 0) b else j; if (alive(k)) { hurt(k, d, i); if (alive(k)) zap(k, a.stun) }; events?.add(floatArrayOf(2f, x[j], y[j], .6f)) }
             a.proj > 0f && a.speed >= 0f && (a.ranged || a.kamikaze) || a.building && a.proj > 0f -> shot(side[i], def[i], -1, x[i], y[i], x[j], y[j], a.proj, if (a.aoeGround && a.building) -1 else j, d, 0f)
-            a.aoe > 0f -> if (a.selfAoe) blast(side[i], x[i], y[i], a.aoe, d, 1f, !a.air, 0f, a.stun, 0f, i) else blast(side[i], x[j], y[j], a.aoe * .6f, d, 1f, !a.air, 0f, a.stun, 0f, i)
+            a.aoe > 0f -> if (a.selfAoe) { blast(side[i], x[i], y[i], a.aoe, d, 1f, !a.air, 0f, a.stun, 0f, i); // Ту, по кому замахивались, удар достаёт, даже если круг до неё чуть не дотянулся.
+                if (alive(j) && dist(x[i], y[i], x[j], y[j]) > a.aoe + u(j).rad) { hurt(j, d, i); if (alive(j)) zap(j, a.stun) } } else blast(side[i], x[j], y[j], a.aoe * .6f, d, 1f, !a.air, 0f, a.stun, 0f, i)
             else -> { hurt(j, d, i); if (alive(j)) zap(j, a.stun) }
         }
         if (a.recoil > 0f && a.shrap <= 0f) shove(i, x[j], y[j], a.recoil)
         if (a.kamikaze) hp[i] = 0f
+        who = -1
     }
 
     private fun die(i: Int) {
@@ -377,6 +437,7 @@ class Duel(@JvmField val book: CardBook) {
             if (i % 3 == 2) { crowns[e] = 3; over = true; winner = if (winner == -1) e else -2 } else { crowns[e]++; awake[side[i]] = true; if (time > NORMAL) { over = true; winner = e } }
             return
         }
+        if (hexT[i] > 0f && !a.building) { val h = book.unitIx["VoodooHog"]; if (h != null && def[i] != h) put(h, 1 - side[i], x[i], y[i], 0f) }
         if (a.gift > 0f) elixir[1 - side[i]] = min(10f, elixir[1 - side[i]] + a.gift)
         if (a.mana > 0f) elixir[side[i]] = min(10f, elixir[side[i]] + 1f)
         if (a.deathDmg > 0f && a.deathDelay <= 0f) blast(side[i], x[i], y[i], a.deathDmgR, a.deathDmg, 1f, false, a.deathPush, 0f, a.deathSlow)
@@ -399,14 +460,20 @@ class Duel(@JvmField val book: CardBook) {
             if (deploy[i] > 0f) { deploy[i] -= DT; continue }
             if (a.life > 0f) { hp[i] -= a.hp / a.life * DT; if (hp[i] <= 0f) { hp[i] = 0f; continue } }
             if (slowT[i] > 0f) slowT[i] -= DT
+            if (hexT[i] > 0f) hexT[i] -= DT
             if (rage[i] > 0f) rage[i] -= DT
             if (stun[i] > 0f) { stun[i] -= DT; busy[i] = false; continue }
             if (a.mana > 0f) { fuse[i] -= DT; if (fuse[i] <= 0f) { fuse[i] = a.mana; elixir[side[i]] = min(10f, elixir[side[i]] + 1f) }; continue }
+            if (a.hatch > 0f) { fuse[i] -= DT; if (fuse[i] <= 0f) { hp[i] = 0f; target[i] = -9; put(a.spawn, side[i], x[i], y[i], book.units[a.spawn].deploy); hatched = true }; continue }
             if (isTower(i) && i % 3 == 2 && !awake[side[i]]) continue
             val sp = (if (slowT[i] > 0f) 1f - slowV[i] else 1f) * (if (rage[i] > 0f) 1.3f else 1f); val dt = DT * sp
             if (a.spawn >= 0) {
                 val near = a.spawnNear <= 0f || run { var f = false; for (j in 0 until n) if (side[j] != side[i] && alive(j) && !isTower(j) && gap(i, j) <= a.spawnNear) { f = true; break }; f }
-                if (near) { spawnT[i] -= dt; if (spawnT[i] <= 0f) { spawnT[i] = a.spawnEvery; val f = if (side[i] == 0) -1f else 1f; for (k in 0 until a.spawnN) { val o = (k - (a.spawnN - 1) / 2f); put(a.spawn, side[i], x[i] + o * 1.1f, y[i] + f * (a.rad + .6f), .5f) } } }
+                if (near) { spawnT[i] -= dt; if (spawnT[i] <= 0f) { val f = if (side[i] == 0) -1f else 1f
+                    if (a.spawnGap > 0f) { // Здания выпускают войска по одному, друг за другом.
+                        put(a.spawn, side[i], x[i], y[i] + f * (a.rad + .6f), a.spawnDep); wave[i]++; if (wave[i] < a.spawnN) spawnT[i] += a.spawnGap else { wave[i] = 0; spawnT[i] += a.spawnEvery } }
+                    else { spawnT[i] = a.spawnEvery; for (k in 0 until a.spawnN) { if (a.spawnR > 0f) { val q = 6.2831855f * k / a.spawnN; put(a.spawn, side[i], x[i] + a.spawnR * Math.cos(q.toDouble()).toFloat(), y[i] + a.spawnR * Math.sin(q.toDouble()).toFloat(), a.spawnDep) }
+                    else { val o = (k - (a.spawnN - 1) / 2f); put(a.spawn, side[i], x[i] + o * 1.1f, y[i] + f * (a.rad + .6f), a.spawnDep) } } } } }
             }
             if (a.dmg <= 0f && a.building) continue
             // Прыжок Мегарыцаря и рывок Бандитки: пока летит, урона не получает.
@@ -419,6 +486,11 @@ class Duel(@JvmField val book: CardBook) {
             if (dashT[i] > 0f) dashT[i] -= DT
             var t = aim(i)
             val reach = a.range + (if (busy[i]) .3f else 0f)
+            // Начал удар — достоит его до конца, даже если цель убежала: удар пройдёт мимо, и только потом войско пойдёт дальше.
+            if (t >= 0 && busy[i] && !a.building && a.dash <= 0f && can(i, t) && gap(i, t) > reach) {
+                cd[i] -= dt; quiet[i] = 0f; if (a.bola > 0f || a.rider > 0f) rider(i, a, dt); if (cd[i] > 1e-4f) continue
+                busy[i] = false; cd[i] = max(0f, a.hit - a.load); run[i] = 0f; t = -1
+            }
             if (t >= 0 && (!can(i, t) || gap(i, t) > reach)) { busy[i] = false; if ((tick + i) % 3 == 0 || !can(i, t)) t = -1 }
             if (t < 0) { val old = target[i]; t = look(i); target[i] = if (t >= 0) uid[t] else -1; ti[i] = t; if (target[i] != old) focus[i] = 0f }
             if (a.v2 > 0f && focus[i] > 0f && t < 0) focus[i] = 0f
@@ -444,7 +516,7 @@ class Duel(@JvmField val book: CardBook) {
             step(i, x[g], y[g], v)
         }
         collide()
-        var dead = false; for (i in 0 until n) if (hp[i] <= 0f && target[i] != -9) { target[i] = -9; die(i); if (i >= 6) dead = true }
+        var dead = hatched; hatched = false; for (i in 0 until n) if (hp[i] <= 0f && target[i] != -9) { target[i] = -9; die(i); if (i >= 6) dead = true }
         if (dead) compact()
         if (!over) {
             if (time >= NORMAL && crowns[0] != crowns[1]) { over = true; winner = if (crowns[0] > crowns[1]) 0 else 1 }
@@ -462,6 +534,7 @@ class Duel(@JvmField val book: CardBook) {
         if (a.bola > 0f) { fuse[i] = 1.1f; hurt(b, a.bola); if (alive(b)) chill(b, 2f, .7f) } else { fuse[i] = 1.6f; hurt(b, a.rider * 2f) }
     }
 
+    private var hatched = false
     private val mv = IntArray(MAX)
     private fun collide() {
         var m = 0; for (i in 6 until n) if (!bl[i] && hp[i] > 0f && deploy[i] <= 0f && dashT[i] >= 0f) mv[m++] = i
@@ -471,14 +544,14 @@ class Duel(@JvmField val book: CardBook) {
                 val dx = x[j] - x[i]; if (dx >= need || dx <= -need || air[j] != fi) continue
                 val z = dx * dx + dy * dy; if (z >= need * need) continue
                 val d = sqrt(z); val ux: Float; val uy: Float; if (d < .01f) { ux = if (uid[i] and 1 == 0) 1f else -1f; uy = .3f } else { ux = dx / d; uy = dy / d }
-                val o = min(need - d, .3f); val mi = ud[i]!!.mass; val mj = ud[j]!!.mass; val w = mj / (mi + mj); move(i, -ux * o * w, -uy * o * w); move(j, ux * o * (1f - w), uy * o * (1f - w))
+                val o = min(need - d, .3f); val mi = ud[i]!!.mass * (if (busy[i]) HOLD else 1f); val mj = ud[j]!!.mass * (if (busy[j]) HOLD else 1f); val w = mj / (mi + mj); move(i, -ux * o * w, -uy * o * w); move(j, ux * o * (1f - w), uy * o * (1f - w))
             }
         }
     }
 
     private fun compact() {
         var w = 6
-        for (i in 6 until n) if (hp[i] > 0f) { if (w != i) { def[w] = def[i]; ud[w] = ud[i]; rd[w] = rd[i]; air[w] = air[i]; bl[w] = bl[i]; ti[w] = -1; jam[w] = jam[i]; side[w] = side[i]; x[w] = x[i]; y[w] = y[i]; hp[w] = hp[i]; shield[w] = shield[i]; uid[w] = uid[i]; target[w] = target[i]; deploy[w] = deploy[i]; cd[w] = cd[i]; stun[w] = stun[i]; slowT[w] = slowT[i]; slowV[w] = slowV[i]; rage[w] = rage[i]; run[w] = run[i]; focus[w] = focus[i]; spawnT[w] = spawnT[i]; quiet[w] = quiet[i]; dashT[w] = dashT[i]; fuse[w] = fuse[i]; card[w] = card[i]; busy[w] = busy[i]; hits[w] = hits[i] }; w++ }
+        for (i in 6 until n) if (hp[i] > 0f) { if (w != i) { hexT[w] = hexT[i]; hx[w] = hx[i]; hy[w] = hy[i]; veer[w] = veer[i]; wave[w] = wave[i]; def[w] = def[i]; ud[w] = ud[i]; rd[w] = rd[i]; air[w] = air[i]; bl[w] = bl[i]; ti[w] = -1; jam[w] = jam[i]; side[w] = side[i]; x[w] = x[i]; y[w] = y[i]; hp[w] = hp[i]; shield[w] = shield[i]; uid[w] = uid[i]; target[w] = target[i]; deploy[w] = deploy[i]; cd[w] = cd[i]; stun[w] = stun[i]; slowT[w] = slowT[i]; slowV[w] = slowV[i]; rage[w] = rage[i]; run[w] = run[i]; focus[w] = focus[i]; spawnT[w] = spawnT[i]; quiet[w] = quiet[i]; dashT[w] = dashT[i]; fuse[w] = fuse[i]; card[w] = card[i]; busy[w] = busy[i]; hits[w] = hits[i] }; w++ }
         n = w
     }
 }

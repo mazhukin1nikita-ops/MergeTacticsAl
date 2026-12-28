@@ -37,7 +37,8 @@ class Report(val games: Int) {
  * и рукой достаётся обоим поровну, а погрешность считается по парам.
  */
 class Series(private val book: CardBook, private val x: Fighter, private val y: Fighter, private val pairs: Int, private val base: Long, private val decks: List<LabDeck> = decks(book), private val mix: Boolean = false, private val threads: Int = 1, private val keep: Int = 10,
-    /** Для учёбы: в колодах случайно заменены до четырёх карт, чтобы сеть видела не одни и те же бои. */ private val wild: Boolean = false) {
+    /** Для учёбы: в колодах случайно заменены до четырёх карт, чтобы сеть видела не одни и те же бои. */ private val wild: Boolean = false,
+    /** Где идут бои: у каждого потока своё поле. */ private val ring: () -> Ring = { Bout(book) }) {
     companion object {
         private val STYLE = mapOf("Хог 2.6" to "Быстрый цикл", "Арбалет" to "Осада", "Гигант и Ночная ведьма" to "Танк", "П.Е.К.К.А. у моста" to "У моста", "Бочка гоблинов" to "Приманка", "Голем" to "Танк", "Гончая и Шар" to "Воздух", "Мегарыцарь" to "У моста", "Кладбище" to "Контроль", "Королевский гигант" to "Танк", "Королевские кабаны" to "Две линии", "Шахтёр и Яд" to "Контроль")
         fun decks(book: CardBook) = Host.DECKS.map { (n, c) -> LabDeck(n, STYLE[n] ?: "Другое", c.split(' ').map { book.cardIx.getValue(it) }.toIntArray()) }
@@ -51,7 +52,7 @@ class Series(private val book: CardBook, private val x: Fighter, private val y: 
     private fun cards(i: Int, seed: Long, k: Int): IntArray { val d = decks[i].cards; if (!wild) return d; val r = java.util.Random(seed * 31 + k); r.nextInt(); val o = d.clone()
         repeat(r.nextInt(5)) { var c: Int; do { c = r.nextInt(book.cards.size) } while (c in o); o[r.nextInt(8)] = c }; return o }
 
-    private fun game(b: Bout, k: Int, half: Int, see: ((Duel, Int) -> Unit)?): Tape {
+    private fun game(b: Ring, k: Int, half: Int, see: ((Duel, Int) -> Unit)?): Tape {
         val seed = base + k; val p = pick(seed, 1); val q = pick(seed, 2); val f = if (half == 0) arrayOf(x, y) else arrayOf(y, x); val da = cards(p, seed, 1); val db = cards(q, seed, 2)
         val res = b.run(seed, da, db, f[0].make(seed * 2 + 1), f[1].make(seed * 2 + 2), mix, see?.let { g -> { d: Duel -> g(d, k * 2 + half) } })
         return Tape(seed, mix, half, arrayOf(f[0].title, f[1].title), arrayOf(da, db), arrayOf(decks[p].name, decks[q].name), res)
@@ -60,7 +61,7 @@ class Series(private val book: CardBook, private val x: Fighter, private val y: 
     /** Играет всю серию. [see] получает поле раз в секунду и номер боя — из разных потоков. Прервали — считаем то, что сыграно. */
     fun run(see: ((Duel, Int) -> Unit)? = null): Report {
         val t0 = System.nanoTime(); val next = AtomicInteger(); var bad: Throwable? = null
-        val l = (0 until threads.coerceAtLeast(1)).map { thread(name = "lab-$it", isDaemon = true, priority = Thread.NORM_PRIORITY) { try { val b = Bout(book); while (!stop.get()) { val i = next.getAndIncrement(); if (i >= out.size) break; out[i] = game(b, i / 2, i % 2, see); done.incrementAndGet() } } catch (e: Throwable) { bad = e; stop.set(true) } } }
+        val l = (0 until threads.coerceAtLeast(1)).map { thread(name = "lab-$it", isDaemon = true, priority = Thread.NORM_PRIORITY) { try { ring().use { b -> while (!stop.get()) { val i = next.getAndIncrement(); if (i >= out.size) break; out[i] = game(b, i / 2, i % 2, see); done.incrementAndGet() } } } catch (e: Throwable) { bad = e; stop.set(true) } } }
         l.forEach { it.join() }; bad?.let { throw it }
         return sum((System.nanoTime() - t0) / 1e9f)
     }

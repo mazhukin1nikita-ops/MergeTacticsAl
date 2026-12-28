@@ -8,3 +8,5 @@ Copyright RoyaleFish contributors
 Обученные модели RoyaleFish здесь не используются. Режим работает только без сети, против ИИ внутри приложения.
 Соперник GolemSmash — модель автора willyy5 (MIT), подробности в assets/live/NOTICE.txt.
 Приложение не связано с Supercell и не одобрено Supercell.
+
+Поведение войск и заклинаний сверено с симулятором crsim (https://github.com/Hexay/crsim), Copyright Hexay, Apache-2.0. Его кода в приложении нет.

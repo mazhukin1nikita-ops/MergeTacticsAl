@@ -64,7 +64,7 @@ class DuelTest {
     }
 
     @Test fun elixirRunsAndCardsRotate() {
-        val d = fresh(); run(d, 2.8f); assertEquals(6f, d.elixir[0], .1f); val first = d.deck[0][0]; assertTrue(d.play(0, 0, 3.5f, 18.5f)); assertEquals(first, d.deck[0][7]); assertEquals(2f, d.elixir[0], .1f); assertFalse(d.play(0, 1, 3.5f, 18.5f))
+        val d = fresh(); run(d, 2.8f); assertEquals(7f, d.elixir[0], .1f); val first = d.deck[0][0]; assertTrue(d.play(0, 0, 3.5f, 18.5f)); assertEquals(first, d.deck[0][7]); assertEquals(3f, d.elixir[0], .1f); d.elixir[0] = 2f; assertFalse(d.play(0, 1, 3.5f, 18.5f))
     }
 
     @Test fun netIsFairToBothSides() {

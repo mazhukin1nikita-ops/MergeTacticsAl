@@ -293,3 +293,11 @@ B stun 244
 B slow 92
 B rage 159
 B freeze 48
+B hidden 95
+B poison 144
+U BrokenCannon 224
+U VoodooHog 1355
+U PhoenixEgg 994
+U BushGoblin 227
+U GoblinDemolisherRun 609
+B quake 30

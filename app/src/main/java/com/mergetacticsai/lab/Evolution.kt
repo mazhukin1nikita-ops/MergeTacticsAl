@@ -16,7 +16,8 @@ class Round(val no: Int, val kid: Version?, val taken: Boolean, val why: String,
  * Круг эволюции: главная версия играет сама с собой и с простыми соперниками, на этих боях доучивается сеть и пробуются другие веса, лучший потомок
  * проходит ворота. Главную версию меняет только потомок, который дважды, на разных новых раскладах, обыграл её больше погрешности и ни одной колодой не стал играть заметно хуже.
  */
-class Evolution(private val book: CardBook, private val store: Versions, private val plan: Plan = Plan.PHONE, private val threads: Int = 1, private val now: () -> Long = { 0L }, memory: Int = 60_000) {
+class Evolution(private val book: CardBook, private val store: Versions, private val plan: Plan = Plan.PHONE, private val threads: Int = 1, private val now: () -> Long = { 0L }, memory: Int = 60_000,
+    /** Где меряются версии, если не в нашем симуляторе: в облаке это судья crsim. */ private val ring: (() -> Ring)? = null) {
     private val bank = Bank(memory); @Volatile private var stop = false; @Volatile private var live: Series? = null; private var games = 0
     /** Что делается сейчас: для экрана. */ @Volatile var stage = ""; private set; @Volatile var total = 0; private set
     val done get() = live?.done?.get() ?: 0; private var past = 0; /** Сколько боёв сыграно за всё время. */ val played get() = past + done
@@ -28,7 +29,7 @@ class Evolution(private val book: CardBook, private val store: Versions, private
         VersionPlayer(book, v, pool.get() ?: v.brain().also { pool.set(it) }, seed, com.mergetacticsai.duel.Ai.Level(3f + 2.5f * r.nextFloat(), 0, 1, (if (r.nextInt(3) == 0) 3f else 1f) * r.nextFloat(), .5f + .6f * r.nextFloat())) } }
 
     private fun play(what: String, a: Fighter, b: Fighter, pairs: Int, base: Long, mix: Boolean = false, see: Boolean = false): Report {
-        past += done; live = null; stage = what; total = pairs * 2; val s = Series(book, a, b, pairs, base, mix = mix, threads = threads, wild = see); live = s; if (stop) s.cancel()
+        past += done; live = null; stage = what; total = pairs * 2; val s = Series(book, a, b, pairs, base, mix = mix, threads = threads, wild = see, ring = ring?.takeIf { !see } ?: { Bout(book) }); live = s; if (stop) s.cancel()
         if (!see) return s.run()
         val got = Array(pairs * 2) { ArrayList<FloatArray>() }; val off = games; games += pairs * 2
         return s.run { d, g -> if (ThreadLocalRandom.current().nextInt(2) == 0) for (k in 0..1) got[g] += FloatArray(Net.N).also { Net.features(d, k, it) } }.also { s.each { g, t -> val w = t.result.winner; got[g].forEachIndexed { i, f -> bank.add(f, if (w < 0) .5f else if (w == i % 2) 1f else 0f, off + g) } } }

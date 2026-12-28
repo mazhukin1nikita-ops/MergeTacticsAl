@@ -24,16 +24,31 @@ jobs:
           path: lab-work
           key: lab-${{ hashFiles('app/src/main/java/com/mergetacticsai/duel/Duel.kt', 'app/src/main/assets/duel/*') }}-${{ github.run_id }}
           restore-keys: lab-${{ hashFiles('app/src/main/java/com/mergetacticsai/duel/Duel.kt', 'app/src/main/assets/duel/*') }}-
+      # Судья — симулятор crsim (Hexay, Apache-2.0), точный повтор игры. Таблицы карт принадлежат Supercell: они скачиваются только на время запуска и в проект не попадают.
+      - name: Собранный судья с прошлого раза
+        uses: actions/cache@v4
+        with:
+          path: tools/judge/target
+          key: judge-${{ hashFiles('tools/judge/Cargo.toml', 'tools/judge/src/main.rs') }}
+      - name: Подготовить судью
+        continue-on-error: true
+        run: |
+          cargo build --release --manifest-path tools/judge/Cargo.toml
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/timtruthful/crforge-render /tmp/render
+          git -C /tmp/render sparse-checkout set tables/17.456.261206
+          echo "JUDGE=$PWD/tools/judge/target/release/judge" >> "$GITHUB_ENV"
+          echo "TABLES=/tmp/render/tables/17.456.261206" >> "$GITHUB_ENV"
       - name: Собрать
         run: |
           curl -fsSL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          curl -fsSL -o /tmp/ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.23.2/onnxruntime-1.23.2.jar
           M=app/src/main/java/com/mergetacticsai
-          kotlinc -nowarn -cp /tmp/json.jar $M/duel/*.kt $M/lab/*.kt tools/lab/Cloud.kt -include-runtime -d /tmp/lab.jar
+          kotlinc -nowarn -cp /tmp/json.jar:/tmp/ort.jar $M/duel/*.kt $M/lab/*.kt $(ls $M/live/*.kt | grep -v 'Screen\|LiveLoop\|BattleRecord') tools/lab/Judge.kt tools/lab/Cloud.kt -include-runtime -d /tmp/lab.jar
       - name: Учить
         env:
           MINUTES: ${{ inputs.minutes }}
         run: |
-          java -Xmx5g -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp /tmp/lab.jar:/tmp/json.jar Cloud app/src/main/assets lab-work lab-out "$MINUTES"
+          java -Xmx5g -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp /tmp/lab.jar:/tmp/json.jar:/tmp/ort.jar Cloud app/src/main/assets lab-work lab-out "$MINUTES"
           cat lab-out/report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Сохранить версии
         uses: actions/cache/save@v4

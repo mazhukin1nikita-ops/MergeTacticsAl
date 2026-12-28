@@ -1,0 +1,17 @@
+[package]
+name = "judge"
+version = "0.1.0"
+edition = "2021"
+description = "Судья: проводит бои в симуляторе crsim и отдаёт поле нашему ИИ"
+license = "Apache-2.0"
+
+# Симулятор crsim, автор Hexay, Apache-2.0: https://github.com/Hexay/crsim
+[dependencies]
+crsim-env = { git = "https://github.com/Hexay/crsim", rev = "0a777f5" }
+crsim-tables = { git = "https://github.com/Hexay/crsim", rev = "0a777f5" }
+
+[profile.release]
+debug = false
+lto = "thin"
+
+[workspace]
