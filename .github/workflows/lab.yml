@@ -1,0 +1,44 @@
+name: Обучить ИИ
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Сколько минут учить
+        type: choice
+        options: ["30", "120", "300"]
+        default: "120"
+permissions:
+  contents: read
+concurrency: lab
+jobs:
+  train:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Достать прошлые версии
+        uses: actions/cache/restore@v4
+        with:
+          path: lab-work
+          key: lab-${{ hashFiles('app/src/main/java/com/mergetacticsai/duel/Duel.kt', 'app/src/main/assets/duel/*') }}-${{ github.run_id }}
+          restore-keys: lab-${{ hashFiles('app/src/main/java/com/mergetacticsai/duel/Duel.kt', 'app/src/main/assets/duel/*') }}-
+      - name: Собрать
+        run: |
+          curl -fsSL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          M=app/src/main/java/com/mergetacticsai
+          kotlinc -nowarn -cp /tmp/json.jar $M/duel/*.kt $M/lab/*.kt tools/lab/Cloud.kt -include-runtime -d /tmp/lab.jar
+      - name: Учить
+        env:
+          MINUTES: ${{ inputs.minutes }}
+        run: |
+          java -Xmx5g -Dfile.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -cp /tmp/lab.jar:/tmp/json.jar Cloud app/src/main/assets lab-work lab-out "$MINUTES"
+          cat lab-out/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Сохранить версии
+        uses: actions/cache/save@v4
+        with:
+          path: lab-work
+          key: lab-${{ hashFiles('app/src/main/java/com/mergetacticsai/duel/Duel.kt', 'app/src/main/assets/duel/*') }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with: { name: lab-model, path: lab-out }

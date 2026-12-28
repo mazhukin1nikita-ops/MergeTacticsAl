@@ -70,13 +70,17 @@ class LabTest {
     @Test fun importNeverTouchesMain() { val s = Versions(Mem(), net); val v = s.import(version(9).json().toString()); assertEquals(0, s.champion); assertEquals(0, s.applied); assertEquals(1, v.id); assertEquals(-1f, v.score, 0f); assertTrue("загружена" in v.name) }
     @Test fun oldVersionsAreTrimmedButMainStays() { val m = Mem(); val s = Versions(m, net); s.add(version(1)); s.promote(1); for (i in 2..60) s.add(version(i)); assertTrue(s.list().size <= 40); assertNotNull(s.get(1)); assertNotNull(s.get(0)); assertNotNull(s.get(60)); assertNull(m.m["v5"]) }
 
+    @Test fun modelIsReadFromCloudArchive() { val t = version(7).also { it.score = 55f; it.error = 2f; it.bouts = 1200 }.json().toString(); fun zip(vararg f: Pair<String, String>): ByteArray { val o = java.io.ByteArrayOutputStream(); java.util.zip.ZipOutputStream(o).use { z -> for ((n, x) in f) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(x.toByteArray()); z.closeEntry() } }; return o.toByteArray() }
+        assertEquals(t, LabHost.unpack(zip("report.md" to "отчёт", "lab-model-7.json" to t))); assertEquals(t, LabHost.unpack(t.toByteArray())); assertTrue("нет модели" in runCatching { LabHost.unpack(zip("report.md" to "отчёт")) }.exceptionOrNull()!!.message!!)
+        val v = Versions(Mem(), net).import(t); assertEquals(55f, v.score, 0f); assertEquals(1200, v.bouts) }
+
     // ── Обучение ──
     @Test fun trainerSpeaksTheSameLanguageAsNet() { val d = Duel(book); d.start(deck("Голем"), deck("Хог 2.6"), 1); repeat(300) { d.step() }; val f = FloatArray(Net.N); Net.features(d, 0, f); assertEquals(Net(net).logit(d, 0), Trainer(net).logit(f), 1e-3f); assertEquals(Net(net).logit(d, 0), Net(Trainer(net).text()).logit(d, 0), 5e-3f) }
     @Test fun trainerLearnsFromBattles() { val r = Random(1); val b = Bank(6000); for (g in 0 until 7000) { val f = FloatArray(Net.N) { if (r.nextInt(4) == 0) r.nextFloat() else 0f }; b.add(f, if (f[3] + f[20] > f[8] + f[44]) 1f else 0f, g) }; assertEquals(6000, b.n); val t = Trainer(net); val e = t.fit(b, 6, .002f, 5); assertTrue("${e[0]} → ${e[1]}", e[1] < e[0] * .8f) }
 
     // ── Эволюция ──
     private val tiny = Plan(4, 2, 12, 2); private val broken = floatArrayOf(-15f, 1f, -10f, -9f, -.6f, 1f, -.25f, -5f, .45f, 0f)
-    @Test fun worseVersionDoesNotPass() { val s = Versions(Mem(), net); val r = Evolution(book, s, tiny).judge(1, version(1, broken, null), 1000); assertFalse(r.taken); assertEquals(0, s.champion); assertNull(r.check); assertNull(s.get(1)) }
+    @Test fun worseVersionDoesNotPass() { val s = Versions(Mem(), net); val r = Evolution(book, s, tiny).judge(1, version(1, broken, null), 1000); assertFalse(r.taken); assertEquals("Слабее главной версии", r.why); assertEquals(0, s.champion); assertNull(r.check); assertNull(s.get(1)) }
     @Test fun betterVersionPassesTwiceAndCanBeRolledBack() { val s = Versions(Mem(), net); s.add(version(1, broken, null)); s.promote(1); val r = Evolution(book, s, tiny).judge(1, version(2, h = 3f), 2000); assertTrue(r.why, r.taken || r.why == "Хуже заводской версии"); assertTrue(r.gate!!.better); assertTrue(r.check!!.better); assertTrue(r.gate!!.base != r.check!!.base); if (r.taken) { assertEquals(2, s.champion); assertTrue(s.rollback()); assertEquals(1, s.champion) } }
 
     // ── Экран ──

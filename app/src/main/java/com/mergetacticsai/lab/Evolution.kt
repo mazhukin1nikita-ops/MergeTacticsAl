@@ -54,7 +54,7 @@ class Evolution(private val book: CardBook, private val store: Versions, private
     fun judge(no: Int, v: Version, seed: Long, pick: Report? = null): Round {
         val a = fighter(store.best); fun out(why: String, g: Report? = null, c: Report? = null, ok: Boolean = false) = Round(no, v, ok, why, pick, g, c)
         val g = play("Ворота: новые расклады", fighter(v), a, plan.gate, seed + 3_000_000); if (stop) return out("Остановлено", g)
-        if (!g.better) return out("Разница не больше погрешности", g)
+        if (!g.better) return out(if (g.worse) "Слабее главной версии" else "Разница не больше погрешности", g)
         weak(g)?.let { return out("Хуже играет колодой «$it»", g) }
         val c = play("Повторная проверка на других раскладах", fighter(v), a, plan.gate, seed + 4_000_000); if (stop) return out("Остановлено", g, c)
         if (!c.better) return out("Повторная проверка не подтвердила", g, c)

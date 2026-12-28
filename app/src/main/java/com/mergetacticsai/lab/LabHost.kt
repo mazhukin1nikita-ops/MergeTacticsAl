@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Лаборатория: серии виртуальных боёв, версии ИИ и эволюция. К экрану игры и к боту отношения не имеет: работает на своих потоках с низким приоритетом
+ * Лаборатория: серии виртуальных боёв, версии ИИ и эволюция. К экрану игры и к боту отношения не имеет: работает на своих потоках
  * и останавливается, как только бот выходит в настоящий бой ([busy]). Страница шлёт строки «команда|аргументы», обратно идёт JSON через [send].
  */
 class LabHost(cards: String, private val factoryNet: String?, private val box: Box, private val cores: Int = Runtime.getRuntime().availableProcessors(), private val busy: () -> Boolean = { false }, private val now: () -> Long = { System.currentTimeMillis() }) {
@@ -24,6 +24,15 @@ class LabHost(cards: String, private val factoryNet: String?, private val box: B
     private val history = saved.optJSONArray("history") ?: JSONArray(); private var report = saved.optJSONObject("report"); private var tapes = ArrayList<Tape>()
     var threads = saved.optInt("threads", (cores / 2).coerceIn(1, 4)).coerceIn(1, cores); private set
     @Volatile private var series: Series? = null; @Volatile private var evo: Evolution? = null; @Volatile private var title = ""; @Volatile private var goal = 0; @Volatile private var halt = false; @Volatile private var working = false; @Volatile private var began = 0L; @Volatile private var note = ""
+    companion object {
+        private const val MAX = 4_000_000
+        /** Достаёт модель из байтов файла: сам JSON или первый .json внутри zip. */
+        fun unpack(b: ByteArray): String { require(b.size <= MAX) { "файл слишком большой" }
+            if (b.size < 4 || b[0] != 'P'.code.toByte() || b[1] != 'K'.code.toByte()) return String(b, Charsets.UTF_8)
+            java.util.zip.ZipInputStream(b.inputStream()).use { z -> while (true) { val e = z.nextEntry ?: break; if (e.isDirectory || !e.name.endsWith(".json")) continue
+                val o = java.io.ByteArrayOutputStream(); val t = ByteArray(8192); while (true) { val n = z.read(t); if (n < 0) break; o.write(t, 0, n); require(o.size() <= MAX) { "файл слишком большой" } }; return o.toString("UTF-8") } }
+            throw IllegalArgumentException("в архиве нет модели. Значит, облако не нашло версию сильнее") }
+    }
     init { runCatching { box.load("tapes")?.let { t -> val a = JSONArray(t); for (i in 0 until a.length()) tapes += tape(a.getJSONObject(i)) } }
         beat.scheduleWithFixedDelay({ runCatching { if (working) { if (busy()) { note = "Бот вышел в настоящий бой, лаборатория остановлена"; cancel() }; send(live()) } } }, 500, 500, TimeUnit.MILLISECONDS) }
     val running get() = working
@@ -50,6 +59,8 @@ class LabHost(cards: String, private val factoryNet: String?, private val box: B
         } }.onFailure { say(it.message ?: it.toString()) } }
     /** Загружает версию из файла: проверяет и кладёт рядом, главную не трогает. */
     fun import(text: String) { runCatching { val v = store.import(text); say("Загружена «${v.name}». Сравни её с главной, прежде чем ставить"); send(init()) }.onFailure { say("Не загрузилась: ${it.message}") } }
+    /** То же, но файл может быть архивом: GitHub отдаёт обученную модель в zip. */
+    fun import(b: ByteArray) = import(runCatching { unpack(b) }.getOrElse { say("Не загрузилась: ${it.message}"); return })
     private fun say(t: String) = send(JSONObject().put("k", "say").put("text", t).toString())
 
     private fun start(f: () -> Unit) { if (working) { say("Сначала останови текущую работу"); return }; if (busy()) { say("Бот сейчас играет настоящий бой. Лаборатория подождёт"); return }

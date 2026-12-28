@@ -53,7 +53,7 @@ class Versions(private val box: Box, factoryNet: String?) {
     /** Возвращает прежнюю главную версию; нечего возвращать — false. */
     fun rollback(): Boolean { val p = past.removeLastOrNull() ?: return false; if (applied == champion) applied = p; champion = p; index(); return true }
     fun apply(id: Int) { require(id in all); applied = id; index() }
-    fun import(text: String): Version { val v = Version.parse(text); return add(Version(free(), v.name + " (загружена)", 0, v.made, v.weights, v.net, v.horizon, v.replies, v.every, v.note)) }
+    fun import(text: String): Version { val v = Version.parse(text); return add(Version(free(), v.name + " (загружена)", 0, v.made, v.weights, v.net, v.horizon, v.replies, v.every, v.note).also { it.score = v.score; it.error = v.error; it.bouts = v.bouts }) }
     /** Храним последние сорок; главную, применённую и цепочку отката не трогаем. */
     private fun trim() { val keep = past.takeLast(20).toSet() + champion + applied + 0; while (all.size > 40) { val k = all.keys.firstOrNull { it !in keep && it != all.keys.last() } ?: return; all.remove(k); box.drop("v$k") } }
 }

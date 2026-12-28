@@ -57,12 +57,11 @@ class LabBridge(private val context: Context, private val dark: Boolean, private
         val f = File(File(context.cacheDir, "share").apply { mkdirs() }, name); f.writeText(text); val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", f)
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }, "Отправить модель"))
     }.onFailure { Logger.log("Модель не отправилась: ${it.message}") } }
-    fun picked(uri: Uri?) { if (uri == null) return; Thread { val t = runCatching { context.contentResolver.openInputStream(uri)!!.use { s -> val b = s.readBytes(); require(b.size <= MAX) { "Файл слишком большой" }; String(b) } }; t.onSuccess { host.import(it) }.onFailure { host.import("") } }.start() }
+    fun picked(uri: Uri?) { if (uri == null) return; Thread { host.import(runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrDefault(ByteArray(0))) }.start() }
     @JavascriptInterface fun send(cmd: String) = host.receive(cmd)
     @JavascriptInterface fun pick() { ui.post { onPick() } }
     @JavascriptInterface fun dark(): Boolean = dark
     @JavascriptInterface fun exit() { ui.post { onExit() } }
-    private companion object { const val MAX = 2_000_000 }
 }
 
 /** Окно «Лаборатория»: виртуальные бои, версии ИИ и эволюция. */

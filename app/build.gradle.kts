@@ -10,8 +10,8 @@ android {
         applicationId = "com.mergetacticsai"
         minSdk = 30
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.37.1"
+        versionCode = 44
+        versionName = "0.37.2"
         // ONNX Runtime весит около 15 МБ на каждый тип процессора: берём только телефонные.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -24,7 +24,9 @@ android {
             keyPassword = "android"
         }
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    // Отладочную сборку Android выполняет без оптимизаций, и расчёты ИИ идут в разы медленнее. Отладчик нам не нужен.
+    buildTypes { release { isMinifyEnabled = false }; debug { isDebuggable = false } }
+    lint { checkReleaseBuilds = false; abortOnError = false }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }

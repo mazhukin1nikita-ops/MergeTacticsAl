@@ -60,7 +60,7 @@ class Series(private val book: CardBook, private val x: Fighter, private val y: 
     /** Играет всю серию. [see] получает поле раз в секунду и номер боя — из разных потоков. Прервали — считаем то, что сыграно. */
     fun run(see: ((Duel, Int) -> Unit)? = null): Report {
         val t0 = System.nanoTime(); val next = AtomicInteger(); var bad: Throwable? = null
-        val l = (0 until threads.coerceAtLeast(1)).map { thread(name = "lab-$it", isDaemon = true, priority = Thread.MIN_PRIORITY) { try { val b = Bout(book); while (!stop.get()) { val i = next.getAndIncrement(); if (i >= out.size) break; out[i] = game(b, i / 2, i % 2, see); done.incrementAndGet() } } catch (e: Throwable) { bad = e; stop.set(true) } } }
+        val l = (0 until threads.coerceAtLeast(1)).map { thread(name = "lab-$it", isDaemon = true, priority = Thread.NORM_PRIORITY) { try { val b = Bout(book); while (!stop.get()) { val i = next.getAndIncrement(); if (i >= out.size) break; out[i] = game(b, i / 2, i % 2, see); done.incrementAndGet() } } catch (e: Throwable) { bad = e; stop.set(true) } } }
         l.forEach { it.join() }; bad?.let { throw it }
         return sum((System.nanoTime() - t0) / 1e9f)
     }
