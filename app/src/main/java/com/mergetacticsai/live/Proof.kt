@@ -35,13 +35,30 @@ class Proof {
     var badges: List<Badge> = emptyList(); private set
     /** Сколько отметок убрано как рисунок арены. */
     var dropped = 0; private set
-    fun reset() { ready = false; dropped = 0; badges = emptyList() }
+    fun reset() { ready = false; dropped = 0; badges = emptyList(); yard = null }
+    /** Середина фиолетового круга на нашей половине, в клетках: соперник бросил Кладбище. null — круга нет. */
+    var yard: FloatArray? = null; private set
+    private val tinted = BooleanArray(SW * SH)
+    /** Круг Кладбища закрашивает землю фиолетовым: синего и красного прибавилось, зелёного убавилось. Радиус у него всегда один, а вокруг земля прежняя. */
+    private fun circle(): FloatArray? {
+        var n = 0; for (i in 0 until SW * SH) { val q = i * 3; val r = cur[q] - back[q]; val g = cur[q + 1] - back[q + 1]; val b = cur[q + 2] - back[q + 2]; val t = known[i] && b - g > 22f && r - g > 4f; tinted[i] = t; if (t) n++ }
+        if (n < SW * SH * .022f || shade > .3f) return null
+        val one = Geo.GW / 4; val high = Geo.GH / 4; var best = 0f; var at: FloatArray? = null
+        fun try1(cx: Float, cy: Float) { val x = px(cx) / 4; val y = py(cy) / 4; var a = 0; var s = 0; var e = 0; var o = 0
+            for (v in max(0, (y - 5.6f * high).toInt())..min(SH - 1, (y + 5.6f * high).toInt())) for (u in max(0, (x - 5.6f * one).toInt())..min(SW - 1, (x + 5.6f * one).toInt())) {
+                val dx = (u + .5f - x) / one; val dy = (v + .5f - y) / high; val d = dx * dx + dy * dy; val i = v * SW + u
+                if (d < 12.25f) { a++; if (tinted[i]) s++ } else if (d in 21.2f..31.4f) { e++; if (tinted[i]) o++ } }
+            val z = if (a < 60) 0f else s / a.toFloat(); if (z > best && (e == 0 || o < e * .14f)) { best = z; at = floatArrayOf(cx, cy, z, if (e == 0) 0f else o / e.toFloat()) } }
+        // Сначала крупным шагом, потом вокруг лучшего места.
+        for (cy in 18..30) for (cx in 1..17) try1(cx.toFloat(), cy.toFloat()); val a = at ?: return null; for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) try1(a[0] + dx * .5f, a[1] + dy * .5f)
+        return if (best > .32f) at else null
+    }
 
     /** [spots] — отметки сети, [time] — время боя, [now] — часы телефона, [towers] — какие башни стоят. Возвращает отметки с пометкой, что над ними нашлось. */
     fun check(view: ByteArray, spots: List<Spot>, time: Float, now: Float, towers: BooleanArray): List<Spot> {
         shrink(view); val first = !ready; if (first) start(time, now)
         var n = 0; for (i in 0 until SW * SH) if (far(i)) n++; shade = n / (SW * SH).toFloat()
-        val seen = find(view)
+        yard = if (first) null else circle(); val seen = find(view)
         // Соперник мог поставить постройку раньше, чем бот увидел поле: под значками первого кадра арену пока не знаем.
         if (first) for (b in seen) for (y in max(0, (b.y - 6) / 4)..min(SH - 1, (b.y + 62) / 4)) for (x in max(0, (b.x - 20) / 4)..min(SW - 1, (b.x + 30) / 4)) known[y * SW + x] = false
         badges = seen.filter { live(it) }; for (b in badges) b.hp = bar(view, b)

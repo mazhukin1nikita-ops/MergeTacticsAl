@@ -32,14 +32,15 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
     fun tail(): List<String> = synchronized(lines) { lines.toList() }
 
     private fun text(n: String) = app.assets.open(n).bufferedReader().use { it.readText() }
-    private fun geo(): Geo? = prefs.getString("geo", "")?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 9 }?.let { Geo(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4], it[5], it[6], it[7], it[8]) }
-    private fun keep(g: Geo) { prefs.edit().putString("geo", listOf(g.w, g.h, g.tw, g.th, g.ax, g.ay, g.hud, g.clock, g.nx).joinToString(" ")).apply() }
-    fun forgetScreen() { prefs.edit().putString("geo", "").apply(); log("Подгонка экрана сброшена: в следующем бою подгоню заново") }
+    private fun geo(): Geo? = prefs.getString("geo40", "")?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 9 }?.let { Geo(it[0].toInt(), it[1].toInt(), it[2], it[3], it[4], it[5], it[6], it[7], it[8]) }
+    private fun keep(g: Geo) { prefs.edit().putString("geo40", listOf(g.w, g.h, g.tw, g.th, g.ax, g.ay, g.hud, g.clock, g.nx).joinToString(" ")).apply() }
+    fun forgetScreen() { prefs.edit().putString("geo40", "").apply(); log("Подгонка экрана сброшена: в следующем бою подгоню заново") }
 
     /** Как запускать зрение на этом телефоне: меряем один раз после установки новой версии. */
-    private fun setup(open: (String) -> ByteArray): String { val ver = "36"; val p = prefs.getString("speed", "")?.split('|').orEmpty(); if (p.size == 2 && p[0] == ver) return p[1]
+    private fun setup(open: (String) -> ByteArray): String { val ver = "40"; val p = prefs.getString("speed", "")?.split('|').orEmpty(); if (p.size == 2 && p[0] == ver) return p[1]
         val hung = prefs.getString("speedTry", "").orEmpty(); val skip = (prefs.getString("speedSkip", "").orEmpty().split(' ') + hung).filter { it.isNotEmpty() }.toSet(); prefs.edit().putString("speedSkip", skip.joinToString(" ")).commit()
-        log("Меряю, как быстрее считать на этом телефоне: несколько секунд"); val b = OrtNets.tune(open("units.onnx"), Runtime.getRuntime().availableProcessors(), skip, { prefs.edit().putString("speedTry", it ?: "").commit() }, { log(it) })
+        log("Меряю, как быстрее считать на этом телефоне: несколько секунд"); val save = { k: String? -> prefs.edit().putString("speedTry", k ?: "").commit(); Unit }; val b = OrtNets.tune(open("find.onnx"), Runtime.getRuntime().availableProcessors(), skip, save, { log(it) })
+        runCatching { log("Для сравнения, прежняя сеть зрения: ${OrtNets.clock(open("units.onnx"), b)} мс") }
         prefs.edit().putString("speed", "$ver|$b").apply(); return b }
 
     fun start(scope: CoroutineScope, own: List<String>?, foe: List<String>?, level: String) {
@@ -54,20 +55,26 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: Host.RIVALS[3]
                 val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own)
                 core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
-                var lag = 1.35f; var soon = 0L; var quiet = 0; val base = System.nanoTime()
+                var soon = 0L; var quiet = 0; val base = System.nanoTime()
+                // Пауза между касаниями живёт между боями: один раз подобрали — дальше не ищем.
+                val pace = Pace(prefs.getLong("gap", Pace.SHORT)); c.tapped = { ok -> if (ok) { pace.landed(); if (pace.row == Pace.PROOF) log("Игра приняла ${pace.row} ходов подряд с паузой ${pace.gap} мс") } else { pace.missed(); prefs.edit().putLong("gap", pace.gap).apply(); log("Игра не заметила касание: пауза между касаниями теперь ${pace.gap} мс") } }
+                /** Берёт свежий кадр: картинку и пиксели. */
+                fun grab(): Triple<Bitmap, Frame, Float>? { val t = System.nanoTime(); val bmp = ScreenCaptureService.captureFrame() ?: return null; val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height); c.grab = (System.nanoTime() - t) / 1e9f; return Triple(bmp, Frame(bmp.width, bmp.height, px), (t - base) / 1e9f) }
+                var next: Triple<Bitmap, Frame, Float>? = null; var press: Job? = null; var write: Job? = null
                 while (isActive) {
                     if (!canPlay()) { log("Пропал захват экрана или специальные возможности. Включи их и нажми «Запустить» ещё раз"); break }
-                    val bmp = ScreenCaptureService.captureFrame(); if (bmp == null) { delay(25); if (++quiet == 400) log("Экран не меняется уже 10 секунд"); continue }
-                    quiet = 0; val t0 = System.nanoTime(); val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
-                    val was = c.playing; val m = c.frame(Frame(bmp.width, bmp.height, px), ((t0 - base) / 1_000_000L) / 1000f, lag)
+                    val shot = next ?: grab(); next = null; if (shot == null) { delay(15); if (++quiet == 650) log("Экран не меняется уже 10 секунд"); continue }
+                    quiet = 0; val (bmp, frame, at) = shot; val t0 = System.nanoTime()
+                    // От кадра до карты: пока не измерили — 1,2 с, дальше то, что показывает сама игра.
+                    val was = c.playing; val m = c.frame(frame, at, if (c.real > 0f) c.real else 1.2f)
                     if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${if (mind != null) "GolemSmash" else rival.title}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
-                    if (m != null) { act(m); soon = System.currentTimeMillis() + 900
-                        // От кадра до карты на поле: сколько считали, сколько нажимали и ещё почти секунда, пока ход принимает игра (по 90 ходам шести записей).
-                        val ms = (System.nanoTime() - t0) / 1e9f + .75f; lag += (ms.coerceIn(.9f, 2.2f) - lag) * .3f }
+                    // Нажимаем в стороне: бот в это время уже смотрит следующий кадр.
+                    if (m != null) { press?.join(); press = launch { val t = System.nanoTime(); act(m, pace.gap); c.pressed((System.nanoTime() - t) / 1e9f) }; soon = System.currentTimeMillis() + 900 }
+                    if (c.playing) { next = grab(); next?.let { c.ahead(it.second) } }
                     val now = System.currentTimeMillis(); val s = soon in 1..now; if (s) soon = 0L
-                    if (c.playing || was) rec?.frame(bmp, c.last?.json, s)
-                    if (was && !c.playing) { state = "wait"; if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }
-                    bmp.recycle(); val spent = (System.nanoTime() - t0) / 1_000_000; delay(maxOf(15L, 160L - spent))
+                    val book0 = rec; val json = c.last?.json; if (book0 != null && (c.playing || was) && book0.wants(now, s)) { write?.join(); write = launch { book0.frame(bmp, json, s); bmp.recycle() } } else bmp.recycle()
+                    if (was && !c.playing) { state = "wait"; write?.join(); if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }
+                    if (!c.playing) { val spent = (System.nanoTime() - t0) / 1_000_000; delay(maxOf(15L, 160L - spent)) }
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) { log("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
@@ -76,9 +83,9 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
     }
     fun stop() { if (job?.isActive == true) log("Бот остановлен"); job?.cancel(); job = null }
 
-    private suspend fun act(m: Move) { val (w, h) = screen()
-        if (m.drag) { GestureController.drag(m.cx * w, m.cy * h, m.x * w, m.y * h, 180L); delay(240) }
-        else { GestureController.tap(m.cx * w, m.cy * h); delay(Timing.TAP_MS + 70); GestureController.tap(m.x * w, m.y * h); delay(Timing.TAP_MS + 30) } }
+    private suspend fun act(m: Move, gap: Long) { val (w, h) = screen()
+        if (m.drag) { GestureController.drag(m.cx * w, m.cy * h, m.x * w, m.y * h, 180L); delay(200) }
+        else { GestureController.twice(m.cx * w, m.cy * h, m.x * w, m.y * h, gap); delay(Timing.TAP_MS * 2 + gap) } }
 
     /** Что бот видел последним: картинка поля (JPEG в base64) и данные. */
     private var shown: Shot? = null; private var pic = ""; @Volatile private var kept: Shot? = null

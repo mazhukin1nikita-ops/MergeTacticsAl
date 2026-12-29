@@ -21,12 +21,17 @@ class BattleRecord(private val app: Context, private val head: String) {
     companion object { const val MAX = 22_000_000L; private fun clock(p: String) = SimpleDateFormat(p, Locale.US).format(Date())
         fun file(app: Context) = File(File(app.cacheDir, "share").apply { mkdirs() }, "battle_last.zip") }
     private val out = file(app); private var zip: ZipOutputStream? = runCatching { ZipOutputStream(FileOutputStream(out)) }.getOrNull()
-    private val name = "battle_${clock("yyyyMMdd_HHmmss")}.zip"; private val text = StringBuilder("$head\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"); private var n = 0; private var bytes = 0L; private var next = 0L
+    private val name = "battle_${clock("yyyyMMdd_HHmmss")}.zip"; private val text = StringBuilder("$head\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"); private var n = 0; private var bytes = 0L; @Volatile private var next = 0L
 
     @Synchronized fun line(s: String) { text.append('[').append(clock("HH:mm:ss.SSS")).append("] ").append("f$n | ").append(s).append('\n') }
     /** [soon] — кадр после хода, пишем сразу. */
-    @Synchronized fun frame(b: Bitmap, json: String?, soon: Boolean) { val z = zip ?: return; val now = System.currentTimeMillis(); if (!soon && now < next || bytes > MAX) return; next = now + 1000
-        runCatching { val o = ByteArrayOutputStream(60_000); b.compress(Bitmap.CompressFormat.JPEG, 55, o); val a = o.toByteArray(); z.putNextEntry(ZipEntry("f_%04d.jpg".format(Locale.US, ++n))); z.write(a); z.closeEntry(); bytes += a.size; if (json != null) line("ВИЖУ $json") } }
+    fun frame(b: Bitmap, json: String?, soon: Boolean) { val now = System.currentTimeMillis(); if (!wants(now, soon)) return; next = now + 1000
+        runCatching { val o = ByteArrayOutputStream(60_000); b.compress(Bitmap.CompressFormat.JPEG, 55, o); put(o.toByteArray(), json) } }
+    /** Пора ли записывать кадр. */
+    fun wants(now: Long, soon: Boolean) = zip != null && (soon || now >= next) && bytes <= MAX
+    /** Сжатие идёт без замка: журнал и бой его не ждут. */
+    @Synchronized private fun put(a: ByteArray, json: String?) { val z = zip ?: return
+        z.putNextEntry(ZipEntry("f_%04d.jpg".format(Locale.US, ++n))); z.write(a); z.closeEntry(); bytes += a.size; if (json != null) line("ВИЖУ $json") }
     /** Закрывает архив. Короткие обрывки не сохраняем. */
     @Synchronized fun close(): Boolean { val z = zip ?: return false; zip = null
         return runCatching { z.putNextEntry(ZipEntry("battle.txt")); z.write(text.toString().toByteArray()); z.closeEntry(); z.close(); if (n < 5) { out.delete(); return false }

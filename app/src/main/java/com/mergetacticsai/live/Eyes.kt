@@ -40,10 +40,14 @@ class Seen(/** [2 × 576]: есть ли войско — своё, чужое. 
 /** Нейросети. На телефоне их считает ONNX Runtime, в проверках на компьютере — он же через мост. */
 interface Nets {
     fun units(view: ByteArray): Seen
+    /** Лёгкая сеть: только где стоят войска и чьи они, [2 × 576]. Имена потом даёт [names]. null — такой сети нет, тогда работает [units]. */
+    fun find(view: ByteArray): FloatArray? = null
     /** [n] картинок 56 × 72 → вектор каждой. */
     fun cards(n: Int, img: ByteArray): Array<FloatArray>
     /** [n] картинок для чтения цифр → вероятности по столбцам. */
     fun digits(kind: Digits, n: Int, img: ByteArray): Array<FloatArray>
+    /** [n] вырезок 72 × 72 вокруг войск → логарифмы вероятности имён [Zoom.NAMES] и последним «не войско»; null — такой сети нет. */
+    fun names(n: Int, img: ByteArray): Array<FloatArray>? = null
 }
 
 enum class Digits(val w: Int, val h: Int, val chars: String) { ELIXIR(32, 32, "0123456789"), CLOCK(64, 40, "0123456789:+"), TOWER(80, 32, "0123456789") }
@@ -63,8 +67,8 @@ data class Geo(
         /** Первое приближение: на 9:16 поле занимает 81 % ширины, на 20:9 — 94 %. */
         fun guess(w: Int, h: Int): Geo {
             val r = h.toFloat() / w; val t = ((r - 1.772f) / (2.16f - 1.772f)).coerceIn(0f, 1f)
-            // Для 20:9 числа сняты с настоящего боя на Redmi Note 13.
-            val tw = w * (.04523f + (.05317f - .04523f) * t); return of(w, h, tw, h * (.12178f + (.1254f - .12178f) * t), 0f, 3f * w / BW * t).copy(nx = -6.8f * w / BW * t)
+            // Для 20:9 числа сняты с боёв на Redmi Note 13: основания башен и река ложатся на сетку на всех пяти аренах, поэтому подгонять поле под каждую арену не нужно.
+            val tw = w * (.04523f + (.0542f - .04523f) * t); return of(w, h, tw, h * (.12178f + (.1155f - .12178f) * t), 0f, 1.36f * w / BW * t).copy(nx = -6.8f * w / BW * t)
         }
         fun of(w: Int, h: Int, tw: Float, ay: Float, hud: Float, clock: Float) = Geo(w, h, tw, tw * RATIO, w * .5f - 9f * tw, ay, hud, clock)
     }
@@ -108,7 +112,7 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
         /** Башни в порядке симулятора: свои левая, правая, король, потом чужие. */
         val TOWERS = arrayOf(intArrayOf(65, 400, 130, 430), intArrayOf(245, 400, 310, 430), intArrayOf(147, 488, 221, 515), intArrayOf(65, 104, 130, 132), intArrayOf(245, 104, 310, 132), intArrayOf(147, 37, 221, 64))
         val ALL = intArrayOf(0, 1, 2, 3, 4, 5)
-        private val TIME = Regex("(\\+?)(\\d):([0-5]\\d)")
+        private val TIME = Regex("(\\+?)(\\d):?([0-5]\\d)")
         /** Время боя в секундах от начала по надписи на часах; −1 — не разобрали. */
         fun clock(s: String): Float { val m = TIME.matchEntire(s) ?: return -1f; val t = m.groupValues[2].toInt() * 60 + m.groupValues[3].toInt(); return if (m.groupValues[1] == "+") (if (t > 120) -1f else 300f - t) else if (t > 180) -1f else 180f - t }
     }
@@ -145,10 +149,13 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
         return ((end + 1 - 4) / 24.3f + .1f).toInt().coerceIn(0, 10)
     }
 
+    /** Числа над башнями, в которых сеть не уверена: им верим, только если их подтверждает полоса здоровья. */
+    val weak = IntArray(6) { -1 }
     /** Здоровье шести башен; −1 — число не видно. Второе — видна ли полоса здоровья. */
     fun towers(f: Frame, g: Geo, which: IntArray = ALL): Pair<IntArray, BooleanArray> {
         val bx = TOWERS.map { g.field(it[0], it[1], it[2], it[3]) }; val sz = TOWERS.map { intArrayOf(it[2] - it[0], it[3] - it[1]) }; val hp = IntArray(6) { -1 }
-        val got = crops(Digits.TOWER, f, which.map { bx[it] }, which.map { sz[it] }).map { val (s, c) = Ctc.read(it, Digits.TOWER.chars); if (c >= SURE && s.length in 1..5) s.toInt() else -1 }; for ((q, i) in which.withIndex()) hp[i] = got[q]
+        weak.fill(-1); val got = crops(Digits.TOWER, f, which.map { bx[it] }, which.map { sz[it] }).map { Ctc.read(it, Digits.TOWER.chars) }
+        for ((q, i) in which.withIndex()) { val (s, c) = got[q]; if (s.length in 1..5) if (c >= SURE) hp[i] = s.toInt() else if (c >= .35f) weak[i] = s.toInt() }
         // Кого в этот раз не смотрели, о том ничего и не утверждаем: полоса «видна».
         val bar = BooleanArray(6) { i -> if (i !in which) return@BooleanArray true; val w = sz[i][0]; val h = sz[i][1]; val b = f.grab(bx[i][0], bx[i][1], bx[i][2], bx[i][3], w, h); var n = 0
             for (q in 0 until w * h) { val r = b[q * 3].toInt() and 255; val e = b[q * 3 + 1].toInt() and 255; val c = b[q * 3 + 2].toInt() and 255; if (if (i >= 3) r > 170 && e < 110 && c in 61..169 && r - c > 60 else c > 190 && r < 130 && e > 110 && c - r > 90) n++ }; n >= .03f * w * h }
@@ -160,15 +167,27 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
      * слева закрашено, а справа тёмная пустота. Красная дорога, черепица и обломки такой строки не дают, поэтому упавшую башню видно сразу.
      */
     fun bars(f: Frame, g: Geo): Pair<FloatArray, BooleanArray> { val up = BooleanArray(6); val n = 66; val on = IntArray(n + 1); val off = IntArray(n + 1)
-        val part = FloatArray(6) { i -> if (i % 3 == 2) return@FloatArray -1f
-            val x = if (i % 3 == 0) 77.8f else 262.7f; val y = if (i >= 3) 116.2f else 417.4f; var top = 0; var cut = 0
-            for (row in -8..8) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
+        val part = FloatArray(6) { i -> if (i % 3 == 2) return@FloatArray king(f, g, i >= 3).also { up[i] = it >= 0f }
+            // Чужие полосы на разных аренах висят на разной высоте: у высоких башен ниже.
+            val x = if (i % 3 == 0) 79.3f else 260.7f; val y = if (i >= 3) 123.4f else 419f; var top = 0; var cut = 0; var best = 0f
+            for (row in (if (i >= 3) -13..13 else -8..8)) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
                 for (q in 0 until n) { val p = f.px[py * f.w + g.sx((x + q * .58f - Geo.GX) / Geo.GW).toInt().coerceIn(0, f.w - 1)]; val r = p shr 16 and 255; val v = p shr 8 and 255; val c = p and 255
                     on[q + 1] = on[q] + if (if (i >= 3) r - v > 95 && r > 165 && c - v > 18 else c > 185 && v > 140 && c - r > 50) 1 else 0
                     off[q + 1] = off[q] + if (if (i >= 3) r in 46..140 && v < 75 && c < 130 && r - v > 12 else c < 150 && r < 80 && v < 110 && c - r > 10) 1 else 0 }
-                for (q in 0..n) { val z = on[q] + off[n] - off[q]; if (z > top) { top = z; cut = q } } }
+                // Тёмная кромка полосы — тоже ровная строка, но закрашенного в ней нет.
+                for (q in 0..n) { val z = on[q] + off[n] - off[q]; val a = z + .15f * q; if (a > best) { best = a; top = z; cut = q } } }
             up[i] = top >= n * .6f; if (top < n * .85f) -1f else cut / n.toFloat() }
         return part to up }
+
+    /** Полоса короля: появляется после первого удара, она длиннее, в жёлтой рамке, а пустая часть у неё серая. После удара закрашенная часть на миг белеет. */
+    private fun king(f: Frame, g: Geo, foe: Boolean): Float {
+        val n = 60; val y = if (foe) 59.2f else 500.5f; val on = IntArray(n + 1); val off = IntArray(n + 1); var top = 0; var cut = 0
+        for (row in -4..4) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
+            for (q in 0 until n) { val p = f.px[py * f.w + g.sx((165.6f + q * .82f - Geo.GX) / Geo.GW).toInt().coerceIn(0, f.w - 1)]; val r = p shr 16 and 255; val v = p shr 8 and 255; val c = p and 255
+                val white = r > 225 && v > 225 && c > 225; val full = if (foe) r > 165 && r - v > 95 && c - v > 18 else c > 185 && v > 135 && c - r > 50
+                on[q + 1] = on[q] + if (white || full) 1 else 0; off[q + 1] = off[q] + if (r in 55..150 && abs(r - v) < 34 && r - c in -12..52) 1 else 0 }
+            for (q in 0..n) { val z = on[q] + off[n] - off[q]; if (z > top) { top = z; cut = q } } }
+        return if (top < n * .9f) -1f else cut / n.toFloat() }
 
     /** Чьи картинки сеть вообще может назвать: имя карты у нас → номера картинок (обычная и эволюция). Пусто — [Names.BLANK]. */
     private val arts: Map<String, IntArray> = names.indices.groupBy { Names.card(names[it]) }.filterKeys { it != null }.map { it.key!! to it.value.toIntArray() }.toMap()
@@ -234,7 +253,8 @@ class Hand(private val hud: Hud) {
 class Spot(@JvmField val side: Int, @JvmField val x: Float, @JvmField val y: Float, @JvmField val p: Float, /** Логит каждого имени. */ @JvmField val name: FloatArray,
     /** Значок уровня над войском: 1 — цвет той же стороны, −1 — другой, 0 — значка не видно. */ @JvmField val mark: Int = 1,
     /** Как здесь выглядит пустая арена, ещё не известно: может быть, это рисунок. */ @JvmField val blind: Boolean = false,
-    /** Сколько здоровья осталось, по полосе над войском: от 0 до 1; 1 — полосы нет, войско целое; −1 — не видно. */ @JvmField val hp: Float = -1f)
+    /** Сколько здоровья осталось, по полосе над войском: от 0 до 1; 1 — полосы нет, войско целое; −1 — не видно. */ @JvmField val hp: Float = -1f,
+    /** Насколько вторая сеть не уверена в имени: 1 − вероятность лучшего ответа; −1 — её не спрашивали. */ @JvmField val odd: Float = -1f)
 
 object Look {
     private fun logit(p: Float) = Math.log((p.coerceIn(1e-6f, 1 - 1e-6f) / (1 - p.coerceIn(1e-6f, 1 - 1e-6f))).toDouble()).toFloat()
@@ -247,7 +267,7 @@ object Look {
             if (!top || (s.here[(1 - side) * 576 + y * 18 + x] > p)) continue
             val c = y * 18 + x
             // Вершина карты «здесь войско» и лучшая клетка для имени часто соседние, поэтому имя берём пополам: своя клетка и лучшая вокруг.
-            val n = FloatArray(110) { u -> val own = max(s.prob[u * 2 * 576 + c], s.prob[(u * 2 + 1) * 576 + c]); var near = own
+            val n = if (s.prob.isEmpty()) FloatArray(110) else FloatArray(110) { u -> val own = max(s.prob[u * 2 * 576 + c], s.prob[(u * 2 + 1) * 576 + c]); var near = own
                 for (dy in -1..1) for (dx in -1..1) { val a = x + dx; val b = y + dy; if (a !in 0..17 || b !in 0..31) continue; val o = b * 18 + a; near = max(near, max(s.prob[u * 2 * 576 + o], s.prob[(u * 2 + 1) * 576 + o])) }
                 (logit(own) + logit(near)) / 2f + s.fix[u * 576 + c] }
             // Положение — среднее по соседним клеткам, наполовину: так точнее, чем номер клетки.
@@ -266,6 +286,8 @@ class Fit(private val hud: Hud) {
     fun fits(f: Frame, g: Geo): Boolean { val (t, c) = hud.clockText(f, g); if (c < .9f || Hud.clock(t) < 0f || hud.elixir(f, g) < 0) return false; score = towers(f, g); return score >= 4f }
     private fun towers(f: Frame, q: Geo): Float { val (hp, bar) = hud.towers(f, q); var s = 0f; for (i in intArrayOf(0, 1, 3, 4)) { if (hp[i] in 100..9999) s += 1f; if (bar[i]) s += .25f }; if (hp[0] > 500 && hp[0] == hp[1]) s += 1f; if (hp[3] > 500 && hp[3] == hp[4]) s += 1f; return s }
 
+    /** Сколько башен читается с такой разметкой. */
+    fun rate(f: Frame, g: Geo) = towers(f, g)
     /** null — на кадре нет боя. */
     fun run(f: Frame, base: Geo = Geo.guess(f.w, f.h)): Geo? {
         val k = base.k; val clocks = (-12..45 step 3).map { base.copy(clock = it * k) }; val ct = hud.clocks(f, clocks)

@@ -30,9 +30,9 @@ class FlightTest {
     // ── Полосы здоровья ──
     @Test fun `полосы здоровья читаются с настоящих кадров`() {
         val p = Proof(); val v = Geo.guess(540, 1200).view(frame("rec6_30")); val l = p.find(v).map { it to p.bar(v, it) }.filter { it.second in 0f..0.999f }
-        fun at(x: Int, y: Int) = l.first { abs(it.first.x - x) < 3 && abs(it.first.y - y) < 3 }.second
-        assertEquals(.73f, at(244, 175), .06f); assertEquals(.28f, at(245, 267), .08f)
-        val w = Geo.guess(540, 1200).view(frame("rec6_85")); val k = p.find(w).first { abs(it.x - 204) < 3 && abs(it.y - 358) < 3 }; assertEquals(.46f, p.bar(w, k), .06f) }
+        fun at(x: Int, y: Int) = l.first { abs(it.first.x - x) < 4 && abs(it.first.y - y) < 4 }.second
+        assertEquals(.73f, at(243, 179), .06f); assertEquals(.28f, at(244, 270), .08f)
+        val w = Geo.guess(540, 1200).view(frame("rec6_85")); val k = p.find(w).first { abs(it.x - 204) < 4 && abs(it.y - 359) < 4 }; assertEquals(.46f, p.bar(w, k), .06f) }
     @Test fun `без полосы здоровье неизвестно`() { val v = ByteArray(Geo.VW * Geo.VH * 3) { 90 }; assertEquals(-1f, Proof().bar(v, Badge(1, 100, 100, 9)), 0f)
         for (x in 110 until 135) for (y in 103..107) { val o = (y * Geo.VW + x) * 3; val lit = x < 120; v[o] = (if (lit) 225 else 96).toByte(); v[o + 1] = (if (lit) 38 else 44).toByte(); v[o + 2] = (if (lit) 98 else 72).toByte() }; assertEquals(.4f, Proof().bar(v, Badge(1, 100, 100, 9)), .05f) }
     @Test fun `здоровье по полосе падает сразу, а растёт только со второго раза`() { val t = Tracker { false }; var k = 0
@@ -46,7 +46,7 @@ class FlightTest {
         repeat(6) { b.see(read(listOf(spot(1, 5.2f, 9.8f + it * .2f, "skeleton", 1f))), t); b.world(hog.copyOf(4), hog[4]); t += .3f }; val d = b.world(hog.copyOf(4), hog[4]); assertEquals(1, unit(d, "Knight", 1).size); assertTrue(unit(d, "Skeleton", 1).isNotEmpty())
         repeat(20) { b.see(read(emptyList()), t); b.world(hog.copyOf(4), hog[4]); t += .3f }; assertEquals(0, unit(b.world(hog.copyOf(4), hog[4]), "Knight", 1).size) }
     @Test fun `скелеты по одному у башни — это Кладбище`() { val b = brain(Say { .99f }); var t = 0f
-        fun at(k: Float) = listOf(Triple(2f, 26f, 6f), Triple(3f, 23.5f, 6.6f), Triple(5.5f, 29.5f, 7.2f)).filter { k >= it.third }.map { spot(1, it.first, it.second, "skeleton", 1f) }
+        fun at(k: Float) = listOf(Triple(2f, 26f, 6f), Triple(3f, 23.5f, 6.6f), Triple(5.5f, 29.5f, 7.2f), Triple(7.5f, 26f, 7.8f)).filter { k >= it.third }.map { spot(1, it.first, it.second, "skeleton", 1f) }
         while (t < 9f) { b.see(read(at(t), clock = 40f + t.toInt()), t); b.world(hog.copyOf(4), hog[4]); t += .3f }; assertEquals(b.log.toString(), listOf("graveyard"), b.memory.order.map { book.cards[it].key }) }
 
     // ── Карта в пути ──

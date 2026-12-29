@@ -17,6 +17,14 @@ object GestureController {
         return s.dispatchGesture(g, null, null).also { note("НАЖАТИЕ ${x.toInt()},${y.toInt()}", it) }
     }
 
+    /** Карта и клетка одним жестом: два коротких касания с паузой [gapMs]. Между ними не ждём ответа системы, поэтому ход занимает около 0,12 с. */
+    fun twice(x1: Float, y1: Float, x2: Float, y2: Float, gapMs: Long): Boolean {
+        val s = GameAccessibilityService.instance ?: return false; val t = Timing.TAP_MS
+        fun at(x: Float, y: Float, from: Long) = GestureDescription.StrokeDescription(Path().apply { moveTo(x, y) }, from, t)
+        val g = GestureDescription.Builder().addStroke(at(x1, y1, 0)).addStroke(at(x2, y2, t + gapMs)).build()
+        return s.dispatchGesture(g, null, null).also { note("ХОД ${x1.toInt()},${y1.toInt()} → ${x2.toInt()},${y2.toInt()}, пауза $gapMs мс", it) }
+    }
+
     fun drag(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long = Timing.dragMs): Boolean {
         val s = GameAccessibilityService.instance ?: return false
         val p = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }

@@ -30,6 +30,10 @@ class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoClos
         private fun options(setup: String) = OrtSession.SessionOptions().apply { val n = setup.removeSuffix("x").toIntOrNull() ?: 4
             if (setup.endsWith("x")) { setIntraOpNumThreads(1); addConfigEntry("session.intra_op.allow_spinning", "0"); addXnnpack(mapOf("intra_op_num_threads" to n.toString())) } else setIntraOpNumThreads(n) }
 
+        /** Сколько миллисекунд считает сеть на картинке поля при таком запуске. */
+        fun clock(model: ByteArray, setup: String): Int { val env = OrtEnvironment.getEnvironment(); val d = ByteBuffer.allocateDirect(Geo.VW * Geo.VH * 3).order(ByteOrder.nativeOrder())
+            return options(setup).use { o -> env.createSession(model, o).use { s -> Speed.typical(FloatArray(5) { val t = System.nanoTime(); d.rewind(); OnnxTensor.createTensor(env, d, longArrayOf(1L, Geo.VH.toLong(), Geo.VW.toLong(), 3L), OnnxJavaType.UINT8).use { x -> s.run(mapOf("images" to x)).use { } }; (System.nanoTime() - t) / 1e6f }).toInt() } } }
+
         /**
          * Подбирает самый быстрый запуск главной сети на этом телефоне: ядра у всех разные, и лишние медленные ядра иногда только мешают.
          * Каждый вариант прогоняется несколько раз на одной картинке, ответы сверяются с первым. [trying] запоминает вариант до пробы: если приложение на нём упадёт, второй раз его не пробуем.
@@ -46,8 +50,14 @@ class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoClos
     }
     private val env = OrtEnvironment.getEnvironment()
     private val opt = options(setup)
-    private val one = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1) }
+    private val one = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1) }; private val plain = OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }
     private val unit = env.createSession(open("units.onnx"), opt)
+    /** Лёгкая сеть «где войска» и сеть имён крупным планом. */
+    private val eye = runCatching { env.createSession(open("find.onnx"), opt) }.getOrNull(); private val zoom = runCatching { pick(open("names.onnx")) }.getOrNull()
+    /** Сеть имён получает каждый раз разное число вырезок. Быстрый запуск берём, только если на такой пробе он отвечает так же, как обычный. */
+    private fun pick(m: ByteArray): OrtSession { val calm = env.createSession(m, plain); val fast = runCatching { env.createSession(m, opt) }.getOrNull() ?: return calm
+        val same = runCatching { listOf(1, 5, 2).all { n -> val b = ByteArray(n * Zoom.S * Zoom.S * 3) { (it * 37 % 253).toByte() }; val ask = { s: OrtSession -> run(s, b, n, Zoom.S, Zoom.S) { floats(it, "names") } }; Speed.same(ask(calm), ask(fast)) } }.getOrDefault(false)
+        return if (same) fast.also { calm.close() } else calm.also { runCatching { fast.close() } } }
     private val card = env.createSession(open("cards.onnx"), one)
     private val digit = mapOf(Digits.ELIXIR to env.createSession(open("elixir.onnx"), one), Digits.CLOCK to env.createSession(open("clock.onnx"), one), Digits.TOWER to env.createSession(open("tower.onnx"), one))
 
@@ -59,7 +69,9 @@ class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoClos
     private fun rows(a: FloatArray, n: Int) = Array(n) { a.copyOfRange(it * a.size / n, (it + 1) * a.size / n) }
 
     override fun units(view: ByteArray) = run(unit, view, 1, Geo.VH, Geo.VW) { Seen(floats(it, "pres"), floats(it, "tile_probs"), floats(it, "names")) }
+    override fun find(view: ByteArray) = eye?.let { s -> run(s, view, 1, Geo.VH, Geo.VW) { floats(it, "pres") } }
+    override fun names(n: Int, img: ByteArray) = zoom?.let { s -> run(s, img, n, Zoom.S, Zoom.S) { rows(floats(it, "names"), n) } }
     override fun cards(n: Int, img: ByteArray) = run(card, img, n, 72, 56) { rows(floats(it, "embeddings"), n) }
     override fun digits(kind: Digits, n: Int, img: ByteArray) = run(digit.getValue(kind), img, n, kind.h, kind.w) { rows(floats(it, "probs"), n) }
-    override fun close() { unit.close(); card.close(); digit.values.forEach { it.close() }; opt.close(); one.close() }
+    override fun close() { unit.close(); eye?.close(); zoom?.close(); card.close(); digit.values.forEach { it.close() }; opt.close(); one.close(); plain.close() }
 }
