@@ -14,4 +14,7 @@ LICENSE-GolemSmash.txt). Файл не изменён, SHA-256 8553771c3d9bf231c
 smash_names.txt — номера карт и войск из описания внутри этой модели (tools/smash/names.py). Вид, в котором модель видит поле, взят из
 документации симулятора crforge (https://github.com/voonhous/crforge, Apache-2.0); его код в приложение не входит.
 
+decks.txt — какими колодами играют люди: 3007 колод и число боёв на каждую. Посчитано tools/decks/make.py по набору IL_Replay_1115
+(https://huggingface.co/datasets/A1A2CV3/IL_Replay_1115, Apache-2.0). Самих боёв и имён игроков в файле нет.
+
 Приложение не связано с Supercell и не одобрено Supercell. Правила Supercell запрещают ботов.

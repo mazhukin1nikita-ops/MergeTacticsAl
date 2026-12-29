@@ -171,8 +171,10 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
     private var last: FloatArray? = null
     /** Куда модель сходила бы, если ждать нельзя. */
     fun forced(s: Int): Play? = last?.let { choose(s, it) }
-    private fun choose(s: Int, z: FloatArray): Play? {
-        val slot = pick(4, heat, { z[1 + it] }) { i -> (0 until 576).any { open[1 + i * 576 + it] != 0.toByte() } }; if (slot < 0) return null
+    /** Лучший ход модели без карт, которые запрещены [ban]; null — ничего похожего на дело она не предлагает. */
+    fun other(s: Int, ban: (Int) -> Boolean): Play? { val z = last ?: return null; val top = (0..3).maxOf { z[1 + it] }; return if ((0..3).none { !ban(it) && z[1 + it] > top - 3f }) null else choose(s, z, ban) }
+    private fun choose(s: Int, z: FloatArray, ban: (Int) -> Boolean = { false }): Play? {
+        val slot = pick(4, heat, { z[1 + it] }) { i -> !ban(i) && (0 until 576).any { open[1 + i * 576 + it] != 0.toByte() } }; if (slot < 0) return null
         val c = pick(576, heat, { z[7 + slot * 576 + it] }) { open[1 + slot * 576 + it] != 0.toByte() }; if (c < 0) return null
         return Play(slot, px(s, c % 18), py(s, c / 18)).also { it.v = play }
     }

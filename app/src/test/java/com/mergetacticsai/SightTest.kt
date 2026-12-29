@@ -42,7 +42,7 @@ class SightTest {
     // ── Имена ──
     private fun sure(name: String?, p: Float) = FloatArray(Zoom.NAMES.size + 1) { Math.log(((1 - p) / Zoom.NAMES.size).toDouble()).toFloat() }.also { it[if (name == null) Zoom.NONE else Zoom.NAMES.indexOf(name)] = Math.log(p.toDouble()).toFloat() }
     @Test fun `подарок убирается, войско получает верное имя`() { val s = spot(1, 2f, 16f, "wall_breaker"); assertNull(Zoom.merge(s, sure(null, .9f))); val r = Zoom.merge(s, sure("bowler", .9f))!!; assertEquals("bowler", Names.UNITS[r.name.indices.maxByOrNull { r.name[it] }!!]); assertEquals(s.x, r.x, 0f); assertEquals(1, r.mark) }
-    @Test fun `имена обеих сетей совпадают`() { assertEquals(99, Zoom.NAMES.size); assertTrue(Zoom.NAMES.all { it in Names.UNITS }); assertEquals("archer", Zoom.NAMES[0]) }
+    @Test fun `имена обеих сетей совпадают`() { assertEquals(100, Zoom.NAMES.size); assertTrue(Zoom.NAMES.all { it in Names.UNITS }); assertEquals("archer", Zoom.NAMES[0]) }
     @Test fun `вырезка берётся вокруг войска`() { val f = Frame(540, 1200, IntArray(540 * 1200) { val x = it % 540; val y = it / 540; if (abs(x - phone.sx(5f)) < 20 && abs(y - phone.sy(10f - Zoom.UP)) < 20) 0xFFFF0000.toInt() else 0xFF000000.toInt() }); val c = Zoom.cut(f, phone, listOf(spot(1, 5f, 10f, "knight"))); val at = (36 * 72 + 36) * 3; assertEquals(255, c[at].toInt() and 255); assertEquals(0, c[0].toInt() and 255) }
 
     // ── Колода соперника ──
