@@ -20,6 +20,9 @@ U SkeletonKing hp=2298 dmg=204 hit=1600 load=1300 rng=1200 sight=5500 spd=60 rad
 U SpiritEmpress hp=1121 dmg=320 hit=1400 load=900 rng=5000 sight=5500 spd=60 rad=600 mass=5 depl=1000 air=1 fly=1 psp=600 aoe=1000
 U SuspiciousBush hp=81 dmg=1 hit=300 load=300 rng=1600 sight=7500 spd=60 rad=500 mass=2 depl=1000 bld=1 ds=BushGoblin dsn=2 dsr=500 kam=1 invis=100
 U BushGoblin hp=337 dmg=256 hit=1400 load=1100 rng=800 sight=5500 spd=60 rad=500 mass=2 depl=1000
+U Ronin hp=1779 dmg=371 hit=1300 load=900 rng=1200 sight=5500 spd=90 rad=600 mass=6 depl=1000
+U MinionGiant hp=1817 dmg=153 hit=1700 load=900 rng=4000 sight=6500 spd=60 rad=750 mass=15 depl=1000 fly=1 bld=1 nopush=1 psp=600
+U BarbarianKing hp=3520 dmg=384 hit=1500 load=1000 rng=1600 sight=5500 spd=60 rad=750 mass=18 depl=1000 nopush=1
 U HealSpirit hp=215 dmg=110 hit=300 load=100 rng=2500 sight=5500 spd=120 rad=400 mass=1 depl=1000 air=1 aoe=1500 psp=600 kam=1
 C archer_queen|Королева лучниц|👸|5|troop|ArcherQueen,1,700|
 C battle_healer|Боевая целительница|💛|4|troop|BattleHealer,1,700|
@@ -39,3 +42,6 @@ C spirit_empress|Императрица духов|🐲|6|troop|SpiritEmpress,1,
 C suspicious_bush|Подозрительный куст|🌳|2|troop|SuspiciousBush,1,700|
 C void|Пустота|🌀|5|spell||t=void r=2500 life=3400 dmg=696
 C vines|Лозы|🌿|3|spell||t=hit dmg=153 r=2500 ct=10 stun=1000 psp=0 waves=2 wat=500 wgap=1000
+C barbarian_king|Король варваров|👑|7|troop|BarbarianKing,1,700|
+C ronin|Ронин|🥷|5|troop|Ronin,1,700|
+C minion_giant|Миньон-гигант|🐲|4|troop|MinionGiant,1,700|

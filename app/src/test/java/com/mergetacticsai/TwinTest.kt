@@ -18,7 +18,7 @@ class TwinTest {
     private val decks = Decks(asset("live/decks.txt").readText(), book)
     private fun id(k: String) = book.cardIx.getValue(k)
     private val hog = Host.DECKS.getValue("Хог 2.6").split(' ').map { id(it) }.toIntArray()
-    private fun spot(side: Int, x: Float, y: Float, unit: String) = Spot(side, x, y, .85f, FloatArray(110) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, if (side == 0) 0 else 1, false, -1f)
+    private fun spot(side: Int, x: Float, y: Float, unit: String) = Spot(side, x, y, .85f, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, if (side == 0) 0 else 1, false, -1f)
     private fun read(spots: List<Spot>, hand: IntArray = hog.copyOf(4), el: Int = 6) = Reading(spots, -1f, el, IntArray(6) { -1 }, BooleanArray(6) { true }, hand, hog[4])
     private val calm = object : SmashNet { override fun run(obs: IntArray, open: ByteArray) = FloatArray(7 + 2304) { -8f }.also { it[0] = 0f } }
     private fun brain() = Brain(book, asset("duel/net.txt").readText(), hog, null, Host.RIVALS[3].lv, 3, Smash(book, calm, names, 5))
@@ -33,7 +33,7 @@ class TwinTest {
     @Test fun `по трём картам угадываются остальные`() { val p = decks.guess(listOf("goblin_hut", "graveyard", "barb_barrel").map { id(it) }); assertTrue(p[id("furnace")] > .6f); assertTrue(p[id("golem")] < .05f); assertTrue(decks.size > 2000)
         val all = decks.guess(emptyList()); assertTrue(all[id("skeletons")] > all[id("barbarian_hut")]) }
     @Test fun `незнакомая колода не сбивает догадку`() { val odd = decks.guess(listOf("golem", "xbow", "balloon", "hog").map { id(it) }); assertTrue(odd.all { it in 0f..1f }); assertTrue(odd[id("skeletons")] > .1f) }
-    @Test fun `сеть имён знает Берсерка`() { assertTrue("berserker" in Zoom.NAMES); assertEquals(100, Zoom.NONE) }
+    @Test fun `сеть имён знает Берсерка`() { assertTrue("berserker" in Zoom.NAMES); assertEquals(101, Zoom.NONE) }
 
     // ── Судья ходов: выключен, но считает верно ──
     private fun field() = Duel(book).also { it.start(hog, hog, 1); it.elixir[0] = 10f; it.elixir[1] = 0f; it.time = 60f }

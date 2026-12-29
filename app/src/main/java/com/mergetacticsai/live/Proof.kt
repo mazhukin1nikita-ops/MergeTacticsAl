@@ -67,7 +67,7 @@ class Proof {
         val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers)
         val out = ArrayList<Spot>(spots.size)
         for ((i, s) in spots.withIndex()) { val m = mark[i]
-            if (outside(s) || m < 0 && still(s) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
+            if (outside(s) || m < 0 && (still(s) || throne(s)) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
             val hp = if (m < 0) -1f else badges[whose[i]].hp.let { if (it >= 0f) it else if (m == 1) 1f else -1f }
             out += Spot(s.side, s.x, s.y, s.p, s.name, if (m < 0) 0 else if (m == s.side) 1 else -1, m < 0 && blind(s), hp) }
         learn(out, now, towers); return out
@@ -77,6 +77,8 @@ class Proof {
     private fun outside(s: Spot) = (s.y < 1f || s.y > 31f) && (s.x < 5.6f || s.x > 12.4f)
     /** Внутри чужой башни стоять некому: облик башни или стрелок на ней. */
     private fun home(s: Spot, towers: BooleanArray) = s.y < 5f && s.x in 6.4f..11.6f || towers[3] && s.y in 2.9f..6.3f && abs(s.x - 3.5f) < 1.5f || towers[4] && s.y in 2.9f..6.3f && abs(s.x - 14.5f) < 1.5f
+    /** На месте чужого короля без значка — его пушка, облик башни или сам король: войско там не стоит. */
+    private fun throne(s: Spot) = s.y < 4.6f && s.x in 6.4f..11.6f
     private fun shrink(v: ByteArray) { for (y in 0 until SH) for (x in 0 until SW) { var r = 0; var g = 0; var b = 0
         for (j in 0 until 4) { var o = ((y * 4 + j) * W + x * 4) * 3; for (k in 0 until 4) { r += v[o].toInt() and 255; g += v[o + 1].toInt() and 255; b += v[o + 2].toInt() and 255; o += 3 } }
         val q = (y * SW + x) * 3; cur[q] = r shr 4; cur[q + 1] = g shr 4; cur[q + 2] = b shr 4 } }

@@ -1,6 +1,6 @@
 Модели cards.onnx, elixir.onnx, clock.onnx, tower.onnx и основа units.onnx — из проекта Clash Royale Build-A-Bot
 (https://github.com/Pbatch/ClashRoyaleBuildABot, версия от 26.11.2026, лицензия MIT, текст рядом).
-cards_vec.txt — векторы картинок карт из того же проекта, записанные текстом.
+cards_vec.txt — векторы картинок карт из того же проекта, записанные текстом; последние 15 строк посчитаны той же сетью по скриншотам коллекции автора приложения.
 
 Последние слои units.onnx («есть ли войско», «чьё оно», поправка к имени) обучены заново для этого приложения на размеченных
 кадрах Clash-Royale-Detection-Dataset (https://github.com/wty-yy/Clash-Royale-Detection-Dataset, автор wty-yy).

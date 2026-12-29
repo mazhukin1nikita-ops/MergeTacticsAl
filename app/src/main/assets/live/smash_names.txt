@@ -238,6 +238,10 @@ U Goblinstein 1454
 U GoblinsteinDoctor 1455
 P GoblinsteinDoctor 1459
 U GoldenKnight 684
+U BarbarianKing 861
+U Ronin 1110
+U MinionGiant 915
+P MinionGiant 916
 U LittlePrince 839
 P LittlePrince 840
 U MightyMiner 890
@@ -259,6 +263,9 @@ C boss_bandit 208
 C goblin_machine 648
 C goblinstein 683
 C golden_knight 684
+C barbarian_king 861
+C ronin 1110
+C minion_giant 915
 C heal_spirit 711
 C little_prince 839
 C mighty_miner 890

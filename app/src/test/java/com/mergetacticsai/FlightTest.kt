@@ -18,7 +18,7 @@ class FlightTest {
     private val hog = Host.DECKS.getValue("Хог 2.6").split(' ').map { book.cardIx.getValue(it) }.toIntArray()
     private fun frame(n: String): Frame { val i = Class.forName("javax.imageio.ImageIO").getMethod("read", java.io.InputStream::class.java).invoke(null, javaClass.getResourceAsStream("/frames/live_$n.jpg")); val c = i.javaClass
         val w = c.getMethod("getWidth").invoke(i) as Int; val h = c.getMethod("getHeight").invoke(i) as Int; val px = IntArray(w * h); val t = Int::class.javaPrimitiveType; c.getMethod("getRGB", t, t, t, t, IntArray::class.java, t, t).invoke(i, 0, 0, w, h, px, 0, w); return Frame(w, h, px) }
-    private fun spot(side: Int, x: Float, y: Float, unit: String, hp: Float = -1f, mark: Int = 1, p: Float = .85f) = Spot(side, x, y, p, FloatArray(110) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, mark, false, hp)
+    private fun spot(side: Int, x: Float, y: Float, unit: String, hp: Float = -1f, mark: Int = 1, p: Float = .85f) = Spot(side, x, y, p, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, mark, false, hp)
     private fun read(spots: List<Spot>, el: Int = 6, clock: Float = -1f, hand: IntArray = hog.copyOf(4), hp: IntArray = IntArray(6) { -1 }) = Reading(spots, clock, el, hp, BooleanArray(6) { true }, hand, hog[4])
     /** Подставная модель: [wait] — вероятность ждать, иначе первая разрешённая карта. */
     private inner class Say(val wait: () -> Float) : SmashNet { var obs = IntArray(0); var open = ByteArray(0); var asked = 0

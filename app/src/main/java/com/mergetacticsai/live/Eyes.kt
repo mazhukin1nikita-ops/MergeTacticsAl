@@ -267,7 +267,7 @@ object Look {
             if (!top || (s.here[(1 - side) * 576 + y * 18 + x] > p)) continue
             val c = y * 18 + x
             // Вершина карты «здесь войско» и лучшая клетка для имени часто соседние, поэтому имя берём пополам: своя клетка и лучшая вокруг.
-            val n = if (s.prob.isEmpty()) FloatArray(110) else FloatArray(110) { u -> val own = max(s.prob[u * 2 * 576 + c], s.prob[(u * 2 + 1) * 576 + c]); var near = own
+            val n = if (s.prob.isEmpty()) FloatArray(Names.N) else FloatArray(Names.N) { k -> val u = if (k < Names.HEADS) k else Names.STAND; val own = max(s.prob[u * 2 * 576 + c], s.prob[(u * 2 + 1) * 576 + c]); var near = own
                 for (dy in -1..1) for (dx in -1..1) { val a = x + dx; val b = y + dy; if (a !in 0..17 || b !in 0..31) continue; val o = b * 18 + a; near = max(near, max(s.prob[u * 2 * 576 + o], s.prob[(u * 2 + 1) * 576 + o])) }
                 (logit(own) + logit(near)) / 2f + s.fix[u * 576 + c] }
             // Положение — среднее по соседним клеткам, наполовину: так точнее, чем номер клетки.

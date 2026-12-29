@@ -13,13 +13,13 @@ class LiveTest {
     private fun asset(n: String) = listOf("src/main/assets/$n", "app/src/main/assets/$n").map { File(it) }.first { it.exists() }
     private val book = CardBook(asset("duel/cards.txt").readText() + "\n" + asset("live/cards_extra.txt").readText())
     private fun ids(name: String) = Host.DECKS.getValue(name).split(' ').map { book.cardIx.getValue(it) }.toIntArray()
-    private fun spot(side: Int, x: Float, y: Float, unit: String, p: Float = .8f) = Spot(side, x, y, p, FloatArray(110) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f })
+    private fun spot(side: Int, x: Float, y: Float, unit: String, p: Float = .8f) = Spot(side, x, y, p, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f })
     private fun read(spots: List<Spot>, clock: Float = -1f, el: Int = 5, hp: IntArray = IntArray(6) { -1 }, bars: BooleanArray = BooleanArray(6) { true }) = Reading(spots, clock, el, hp, bars, me.copyOf(4), me[4])
     private val me = ids("Мегарыцарь")
     private fun brain(foe: IntArray? = ids("Хог 2.6")) = Brain(book, asset("duel/net.txt").readText(), me, foe, Host.RIVALS[3].lv, 3)
 
     @Test fun `имена сети и симулятора совпадают`() {
-        assertEquals(110, Names.UNITS.size)
+        assertEquals(Names.N, Names.UNITS.size)
         for (u in Names.UNITS) Names.sim(u)?.let { assertTrue("$u → $it", it in book.unitIx) }
         assertEquals(setOf("giant_snowball", "phoenix_egg", "bomb"), Names.UNITS.filter { Names.sim(it) == null }.toSet())
     }

@@ -31,7 +31,7 @@ class Graph:
                 else: o=torch.matmul(x,y)
             elif t=='Gemm': o=F.linear(i[0].bfloat16(),i[1].bfloat16() if a.get('transB') else i[1].t().bfloat16(),i[2].bfloat16()).float() if s.bf else F.linear(i[0],i[1] if a.get('transB') else i[1].t(),i[2])
             elif t=='Conv':
-                p=a['pads']; o=F.conv2d(i[0].bfloat16(),i[1].bfloat16(),i[2].bfloat16() if len(i)>2 else None,a['strides'],p[:2],a['dilations']).float() if s.bf else F.conv2d(i[0],i[1],i[2] if len(i)>2 else None,a['strides'],p[:2],a['dilations'])
+                p=a['pads']; o=F.conv2d(i[0].bfloat16(),i[1].bfloat16(),i[2].bfloat16() if len(i)>2 else None,a['strides'],p[:2],a['dilations'],a.get('group',1)).float() if s.bf else F.conv2d(i[0],i[1],i[2] if len(i)>2 else None,a['strides'],p[:2],a['dilations'],a.get('group',1))
             elif t=='Add': o=i[0]+i[1]
             elif t=='Sub': o=i[0]-i[1]
             elif t=='Mul': o=i[0]*i[1]
@@ -85,6 +85,15 @@ class Graph:
             elif t=='Range': o=torch.arange(i[0].item(),i[1].item(),i[2].item(),dtype=i[0].dtype)
             elif t=='ScatterElements': o=i[0].scatter_add(a['axis'],i[1].long(),i[2]) if a.get('reduction')==b'add' else i[0].scatter(a['axis'],i[1].long(),i[2])
             elif t=='ScatterND': o=i[0].clone(); o[tuple(i[1].long().unbind(-1))]=i[2]
+            elif t=='Identity': o=i[0]
+            elif t=='Reciprocal': o=1/i[0]
+            elif t=='Floor': o=torch.floor(i[0])
+            elif t=='Or': o=i[0]|i[1]
+            elif t=='LessOrEqual': o=i[0]<=i[1]
+            elif t=='Max': o=torch.maximum(i[0],i[1])
+            elif t=='Abs': o=i[0].abs()
+            elif t=='Tanh': o=torch.tanh(i[0])
+            elif t=='Exp': o=torch.exp(i[0])
             else: raise Exception(t)
             if t=='Min':
                 for q in i[1:]: o=torch.minimum(o,q)

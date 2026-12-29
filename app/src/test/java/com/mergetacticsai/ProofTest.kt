@@ -17,7 +17,7 @@ class ProofTest {
     private val xmas = Geo(540, 1200, 29.268f, 23.491423f, 6.5880127f, 138.6f, 0f, 0f); private val blue = Geo(540, 1200, 28.9062f, 23.20103f, 9.844208f, 146.88f, 0f, 4.4f); private val cake = Geo(540, 1200, 28.7118f, 23.044998f, 11.593811f, 150.48f, 0f, 0f)
     private object None : Nets { override fun units(view: ByteArray) = throw IllegalStateException(); override fun cards(n: Int, img: ByteArray) = throw IllegalStateException(); override fun digits(kind: Digits, n: Int, img: ByteArray) = throw IllegalStateException() }
     private val hud = Hud(None, listOf("knight"), arrayOf(FloatArray(128)))
-    private fun spot(side: Int, x: Float, y: Float, unit: String, p: Float, mark: Int = 1) = Spot(side, x, y, p, FloatArray(110) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, mark)
+    private fun spot(side: Int, x: Float, y: Float, unit: String, p: Float, mark: Int = 1) = Spot(side, x, y, p, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, mark)
     private fun ids(s: String) = s.split(' ').map { book.cardIx.getValue(it) }.toIntArray()
     private val golem = ids("golem fireball zap bomber phoenix mini_pekka elite_barbarians night_witch")
     private fun brain() = Brain(book, asset("duel/net.txt").readText(), golem, null, Host.RIVALS[3].lv, 3)
@@ -35,7 +35,7 @@ class ProofTest {
         val b = Proof().find(xmas.view(frame("rec5_115"))).filter { it.side == 1 && it.y > 60 }; assertTrue("значков ${b.size}", b.size >= 6)
         val c = Proof().find(cake.view(frame("b2_61"))).count { it.side == 1 && it.y > 60 }; assertTrue("на другой арене $c", c >= 2) }
     @Test fun `своих варваров, которых сеть приняла за чужих, бот узнаёт`() {
-        val t = Tracker { false }; t.allowed[0] = BooleanArray(110) { Names.UNITS[it] == "elite_barbarian" }; t.allowed[1] = BooleanArray(110) { true }
+        val t = Tracker { false }; t.allowed[0] = BooleanArray(Names.N) { Names.UNITS[it] == "elite_barbarian" }; t.allowed[1] = BooleanArray(Names.N) { true }
         for (i in 0..6) t.update(listOf(spot(1, 13.6f, 20f - i * .3f, "elite_barbarian", .72f, 0)), i * .3f); assertEquals(1, t.list.size); assertEquals(0, t.list[0].side); assertTrue(t.turned > 0)
         // Такое же войско с красным значком — чужое.
         t.reset(); for (i in 0..6) t.update(listOf(spot(1, 13.6f, 12f + i * .3f, "elite_barbarian", .72f, 1)), i * .3f); assertEquals(1, t.list[0].side); assertTrue(t.list[0].firm)

@@ -26,6 +26,7 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         const val DELAY = 1f
         /** В первые секунды карты ещё нельзя ставить. */ const val START = 3.95f
         /** Показывать ли модели, к какой башне идёт войско без противника: выключается только для сравнений. */ @JvmField var HEADING = true
+        /** Не давать заклинаниям будить чужого короля. */ @JvmField var CALM = true
     }
     private val card = IntArray(book.cards.size) { -1 }; private val unit = IntArray(book.units.size) { -1 }; private val proj = IntArray(book.units.size) { -1 }; private val spell = IntArray(book.cards.size) { -1 }; private val buff = HashMap<String, Int>()
     init { for (l in text.lineSequence()) { val z = l.trim().split(' '); if (z.size < 3) continue; val v = z[2].toInt()
@@ -150,8 +151,12 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         open.fill(0); open[0] = 1; if (d.time < START) return
         val free0 = elixir - waits.sumOf { book.cards[it.card].cost }; field(d, s)
         for (i in 0..3) { if (s == 0 && d.shut shr i and 1 == 1) continue; val c = book.cards[d.deck[s][i]]; if (card[c.id] < 0 || c.cost > free0 + 1e-3f || waits.any { it.slot == i }) continue
-            for (r in 0..31) for (q in 0..17) if (fits(c, s, q, 31 - r)) open[1 + i * 576 + r * 18 + q] = 1 }
+            val calm = CALM && c.spell && c.dmg > 0f && c.r > 0f && !d.awake[1 - s]
+            for (r in 0..31) for (q in 0..17) if (fits(c, s, q, 31 - r) && !(calm && wakes(c.r, q + .5f, 31.5f - r))) open[1 + i * 576 + r * 18 + q] = 1 }
     }
+
+    /** Заденет ли заклинание чужого короля: удар будит его пушку, и дальше она бьёт по нашим войскам до конца боя. */
+    private fun wakes(r: Float, x: Float, y: Float): Boolean { val a = max(0f, abs(x - 9f) - 2f); val b = max(0f, abs(y - 3f) - 2f); return a * a + b * b < r * r }
 
     /** Можно ли сейчас вообще чем-нибудь сходить. */
     fun any(): Boolean { for (i in 1 until ACTS) if (open[i] != 0.toByte()) return true; return false }

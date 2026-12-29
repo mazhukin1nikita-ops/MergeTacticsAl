@@ -18,7 +18,7 @@ class SightTest {
         val w = c.getMethod("getWidth").invoke(i) as Int; val h = c.getMethod("getHeight").invoke(i) as Int; val px = IntArray(w * h); val t = Int::class.javaPrimitiveType; c.getMethod("getRGB", t, t, t, t, IntArray::class.java, t, t).invoke(i, 0, 0, w, h, px, 0, w); return Frame(w, h, px) }
     private object None : Nets { override fun units(view: ByteArray) = throw IllegalStateException(); override fun cards(n: Int, img: ByteArray) = throw IllegalStateException(); override fun digits(kind: Digits, n: Int, img: ByteArray) = throw IllegalStateException() }
     private val hud = Hud(None, listOf("knight"), arrayOf(FloatArray(128))); private val phone = Geo.guess(540, 1200)
-    private fun spot(side: Int, x: Float, y: Float, unit: String, hp: Float = -1f, mark: Int = 1, p: Float = .85f) = Spot(side, x, y, p, FloatArray(110) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, mark, false, hp)
+    private fun spot(side: Int, x: Float, y: Float, unit: String, hp: Float = -1f, mark: Int = 1, p: Float = .85f) = Spot(side, x, y, p, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, mark, false, hp)
     private fun read(spots: List<Spot>, t: Float, hp: IntArray = IntArray(6) { -1 }, fill: FloatArray? = null, weak: IntArray? = null, yard: FloatArray? = null, el: Int = 6, hand: IntArray = hog.copyOf(4)) = Reading(spots, 40f + t.toInt(), el, hp, BooleanArray(6) { true }, hand, hog[4], fill = fill, weak = weak, yard = yard)
     private fun brain() = Brain(book, asset("duel/net.txt").readText(), hog, null, Host.RIVALS[3].lv, 3)
 
@@ -42,7 +42,7 @@ class SightTest {
     // ── Имена ──
     private fun sure(name: String?, p: Float) = FloatArray(Zoom.NAMES.size + 1) { Math.log(((1 - p) / Zoom.NAMES.size).toDouble()).toFloat() }.also { it[if (name == null) Zoom.NONE else Zoom.NAMES.indexOf(name)] = Math.log(p.toDouble()).toFloat() }
     @Test fun `подарок убирается, войско получает верное имя`() { val s = spot(1, 2f, 16f, "wall_breaker"); assertNull(Zoom.merge(s, sure(null, .9f))); val r = Zoom.merge(s, sure("bowler", .9f))!!; assertEquals("bowler", Names.UNITS[r.name.indices.maxByOrNull { r.name[it] }!!]); assertEquals(s.x, r.x, 0f); assertEquals(1, r.mark) }
-    @Test fun `имена обеих сетей совпадают`() { assertEquals(100, Zoom.NAMES.size); assertTrue(Zoom.NAMES.all { it in Names.UNITS }); assertEquals("archer", Zoom.NAMES[0]) }
+    @Test fun `имена обеих сетей совпадают`() { assertEquals(101, Zoom.NAMES.size); assertTrue(Zoom.NAMES.all { it in Names.UNITS }); assertEquals("archer", Zoom.NAMES[0]) }
     @Test fun `вырезка берётся вокруг войска`() { val f = Frame(540, 1200, IntArray(540 * 1200) { val x = it % 540; val y = it / 540; if (abs(x - phone.sx(5f)) < 20 && abs(y - phone.sy(10f - Zoom.UP)) < 20) 0xFFFF0000.toInt() else 0xFF000000.toInt() }); val c = Zoom.cut(f, phone, listOf(spot(1, 5f, 10f, "knight"))); val at = (36 * 72 + 36) * 3; assertEquals(255, c[at].toInt() and 255); assertEquals(0, c[0].toInt() and 255) }
 
     // ── Колода соперника ──
