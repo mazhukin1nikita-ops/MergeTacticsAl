@@ -1,0 +1,37 @@
+import com.mergetacticsai.duel.*
+import com.mergetacticsai.lab.*
+import com.mergetacticsai.live.*
+import java.io.File
+import java.util.*
+import java.util.concurrent.atomic.*
+/**
+ * «Хог 2.6» у точного судьи (crsim) против соперника с колодой из боёв высших лиг. Одинаковые расклады для всех настроек.
+ * Аргументы: боёв потоков зерно соперник(top — модель, выученная на ходах топов; настройка — «Мастер») настройка…
+ * Настройка: golem | exact;ключи — точное поле | phone;ключи — зрение и задержка как на телефоне. Ключи — как в Hog.kt.
+ */
+class PhoneSeat(private val book: CardBook, private val w: Words, private val mk: (Long) -> Brain, private val seed: Long, private val rec: Float = .8f, private val falseP: Float = .15f, private val nameOk: Float = .7f, private val jit: Float = .3f, private val fps: Float = 3f, private val lag: Float = .35f, private val told: Float = 1.5f, private val wait: Float = 1f, private val bars: Float = 0f, private val from: Float = 0f, private val gap: Float = 0f) : Seat { private var ask = 0f
+
+ private val d = Duel(book); lateinit var brain: Brain; private lateinit var cam: Cam; private lateinit var r: Random; private var nf = 1f; private var todo: Order? = null; private var at = 0f; private var hold = 0f; private val air = IntArray(4) { -1 }; private val airAt = FloatArray(4); val used = IntArray(400); var plays = 0; var lost = 0
+ override fun reset() { ask = 0f; r = Random(seed * 48271 + 5); r.nextInt(); cam = Cam(book, r, rec, falseP, nameOk, jit, bars); brain = mk(seed or 1L); nf = 1.5f; todo = null; hold = 0f; air.fill(-1) }
+ override fun act(j: Judge, s: Int): Int { val o = j.obs[s]; val t = o[55] / 1000f; val z = todo
+  if (z != null) { if (t < at - .02f) return 0; todo = null; val i = (0..3).firstOrNull { o[7 + it] >= 0 && w.cards[o[7 + it]] == z.card.id } ?: return 0.also { lost++; if (System.getProperty("why") != null) println("t %.2f нет в руке %s: рука %s, решил %.2f, ждёт %d".format(t, z.card.key, (0..3).map { q -> if (o[7 + q] >= 0) book.cards[w.cards[o[7 + q]]].key else "-" }, at - lag, o[53])) }; val a = action(j.open[s], i, z.x, z.y); if (a == 0) { lost++; if (System.getProperty("why") != null) println("t %.2f %s эл %.2f цена %d ждёт %d резерв %d в голове эл %.2f, клетка %.1f %.1f, клеток открыто %d".format(t, z.card.key, o[2] / 10000f, z.card.cost, o[53], o[3] / 10000, brain.elixir, z.x, z.y, (0 until 576).count { j.open[s][1 + i * 576 + it] != 0.toByte() })) } else { plays++; used[z.card.id]++; air[i] = z.card.id; airAt[i] = t }; return a }
+  if (t < from) return 0; if (t < nf - .02f) return 0; nf = maxOf(nf + 1f / fps, t - .1f); w.fill(d, o, emptyList(), emptyList(), 5L)
+  // Как на телефоне: после нажатия место пустеет сразу, а эликсир спишется, когда карта ляжет.
+  val hand = IntArray(4) { if (o[7 + it] >= 0) w.cards[o[7 + it]] else Reading.NONE }; for (i in 0..3) if (air[i] >= 0) { if (hand[i] != air[i] || t - airAt[i] > 2f) air[i] = -1 else hand[i] = Reading.NONE }; val hp = IntArray(6) { i -> if (d.hp[i] <= 0f || (i % 3 == 2 && d.hp[i] >= 4823f) || r.nextFloat() < .15f) -1 else d.hp[i].toInt() }
+  val clk = if (t < 180f) 180f - Math.ceil((180f - t).toDouble()).toFloat() else 300f - Math.ceil((300f - t).toDouble()).toFloat()
+  val rd = Reading(cam.spots(d), clk, o[2] / 10000, hp, BooleanArray(6) { d.hp[it] > 0f }, hand, if (o[19] >= 0) w.cards[o[19]] else -1); brain.see(rd, t); if (t < hold - .02f) return 0
+  if (t < ask) return 0; ask = t + gap; val p = brain.decide(rd, told) ?: return 0; todo = p; if (System.getProperty("why") != null) println("  t %.2f решил %s, рука %s, ждёт %d".format(t, p.card.key, hand.map { if (it < 0) "-" else book.cards[it].key }, o[53])); at = t + lag; hold = if (wait > 0f) t + told + .1f else t + .2f; brain.played(p, told); return 0 } }
+object J45 { @JvmStatic fun main(z: Array<String>) { val n = z[0].toInt(); val base = z[2].toLong(); val ways = z.drop(4); val names = File(J3.A + "live/smash_names.txt").readText(); val ownNames = File("/home/claude/w/own/names_own.txt").readText(); val onnx = File(J3.A + "live/smash.onnx").readBytes(); val top = File(System.getProperty("own") ?: "/home/claude/w/own/h0m.onnx").readBytes()
+  val at = AtomicInteger(); val out = Array(ways.size) { Array(n) { FloatArray(4) { Float.NaN } } }; val bad = AtomicInteger(); val t0 = System.nanoTime()
+  (0 until z[1].toInt()).map { kotlin.concurrent.thread { val book = H.book; val j = Judge(J3.EXE, J3.TAB); val w = Words(book, names, onnx, j); val gn by lazy { OrtSmash(onnx, 1) }; val tn by lazy { OrtSmash(top, 1) }
+   while (true) { val q = at.getAndIncrement(); if (q >= n * ways.size) break; val k = q / ways.size; val v = q % ways.size; val r = Random(base * 7919 + k); r.nextInt(); val db = H.deck(r); val s = k % 2; val sd = base * 1000 + k * 2 + 1; val way = ways[v]; val y = H.Way(way)
+    val me: Seat = if (way.startsWith("golem")) SmashSeat(book, w, gn, names, sd) else if (way.startsWith("own")) OwnSeat(book, tn, ownNames, sd) else if (way.startsWith("exact")) OurSeat(book, w, H.P(y, sd), sd) else PhoneSeat(book, w, { x -> if (way.startsWith("phoneo")) Brain(book, y.text, H.hog, null, y.lv, x, Smash(book, tn, ownNames, x).also { it.heat = y.k("heat", .25f) }).also { it.trust = y.k("tr", 0f); y.tune(it) } else if (way.startsWith("phoneg")) Brain(book, y.text, H.hog, null, y.lv, x, Smash(book, gn, names, x)) else Brain(book, y.text, H.hog, null, y.lv, x, null).also { it.care = false; it.pace = false; y.tune(it) } }, sd, y.k("rec", .87f), y.k("false", .02f), y.k("name", .92f), y.k("jit", .3f), y.k("fps", 5.5f), y.k("lag", .27f), y.k("told", 1.5f), y.k("wait", 0f), y.k("bar", .8f), y.k("from", 4f), y.k("gap", 0f))
+    val foe: Seat = if (z[3] == "top") OwnSeat(book, tn, ownNames, sd + 1) else OurSeat(book, w, H.P(H.Way(z[3]), sd + 1), sd + 1)
+    val p = runCatching { bout(j, w, (base + k).toInt(), if (s == 0) H.hog else db, if (s == 0) db else H.hog, if (s == 0) me else foe, if (s == 0) foe else me) { g, x, y -> if (g.obs[s][2] >= 98_000 && g.obs[s][53] == 0) out[v][k][2] = (if (out[v][k][2].isNaN()) 0f else out[v][k][2]) + .25f; if ((if (s == 0) x else y) != 0) out[v][k][3] = (if (out[v][k][3].isNaN()) 0f else out[v][k][3]) + 1f } }.getOrElse { bad.incrementAndGet(); -1f }; if (p < 0f) { bad.incrementAndGet(); continue }; val o = j.obs[s]; fun hp(a: Int) = (0..2).sumOf { (o[a + it * 2].toDouble() / maxOf(1, o[a + it * 2 + 1])) }.toFloat()
+    out[v][k][0] = if (s == 0) p else 1f - p; out[v][k][1] = o[4] - o[5] + (hp(36) - hp(42)) / 3 }; j.close() } }.forEach { it.join() }
+  fun ci(l: List<Float>): String { val m = l.average(); return "%.3f ±%.3f".format(Locale.US, m, 1.96 * Math.sqrt(l.sumOf { (it - m) * (it - m) } / (l.size - 1) / l.size)) }
+  for ((v, o) in out.withIndex()) { val ok = o.indices.filter { !o[it][0].isNaN() && !out[0][it][0].isNaN() }
+   fun av(i: Int): String { val x = ok.map { q -> val f = o[q][i]; if (f.isNaN()) 0f else f }.average(); return "%.1f".format(Locale.US, x) }
+   val cmp = if (v > 0) " | к первой: победы " + ci(ok.map { o[it][0] - out[0][it][0] }) + " башни " + ci(ok.map { o[it][1] - out[0][it][1] }) else ""
+   println(ways[v] + ": боёв " + ok.size + ", карт " + av(3) + ", полная шкала " + av(2) + " с, побед " + ci(ok.map { o[it][0] }) + " башни " + ci(ok.map { o[it][1] }) + cmp) }
+  println("сбоев ${bad.get()}, %.2f боя в секунду".format(Locale.US, n * ways.size / ((System.nanoTime() - t0) / 1e9))); System.exit(0) } }

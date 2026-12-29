@@ -131,7 +131,9 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     private val units = Names.UNITS; private val sim = IntArray(Names.N) { i -> Names.sim(units[i])?.let { book.unitIx[it] } ?: -1 }
     /** Узнанные карты своей колоды. */
     var mine: IntArray = deck; private set
-    private val ai = Ai(book, seed = seed, net = net?.let { Net(it) }).also { it.pro = 3 }
+    val ai = Ai(book, seed = seed, net = net?.let { Net(it) }).also { it.pro = 3 }
+    /** Положение, как его видит бот: для учёбы. */ val view: Duel get() = now
+    /** Просчёт ждёт, пока прошлая карта ляжет на поле. С картой в пути он ошибался: у судьи против «Мастера» с колодами высших лиг 26 % побед с ожиданием и 13 % без него. */ @JvmField var calm = false
     val tracks = Tracker(still = { sim[it] >= 0 && book.units[sim[it]].building }, unlike = { a, b -> sim[a] >= 0 && sim[b] >= 0 && book.units[sim[a]].hp.let { p -> val q = book.units[sim[b]].hp; max(p, q) > 600f && min(p, q) < 320f } })
     private val now = Duel(book); private val tmp = Duel(book)
     /** Здоровье башен: сейчас и полное. */
@@ -489,10 +491,11 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     /** Что делать сейчас. [lag] — сколько пройдёт от кадра до появления карты на поле. */
     fun decide(r: Reading, lag: Float = .5f): Order? {
         val hand = r.hand; if (hand.none { it >= 0 }) { why = "карт в руке не вижу"; return null }
-        if (smash != null) return strong(smash, r, lag)
+        if (smash != null && trust <= 0f) return strong(smash, r, lag)
+        if (calm && casts.any { it.at > tick }) { world(hand, r.next); why = "карта в пути"; return null }
         val d = tmp.copyFrom(world(hand, r.next)); for (c in casts) if (c.at > tick) d.cast(0, c.card, c.x, c.y); var k = (lag / Duel.DT).toInt(); while (k-- > 0 && !d.over) d.step(); if (d.over) return null
         d.elixir[0] = min(d.elixir[0], elixir)
-        val seen = memory.hand(); val p = ai.decide(d, 0, level, if (seen.isEmpty()) null else seen) ?: run { why = "просчёт советует ждать"; return null }; why = "просчёт: польза ${"%.1f".format(java.util.Locale.US, p.v)}"
+        val seen = memory.hand(); val known = if (seen.isEmpty()) null else seen; val p = (if (smash != null) advised(smash, d, known, r.elixir) else ai.decide(d, 0, level, known)) ?: run { why = "просчёт советует ждать"; return null }; why = "просчёт: польза ${"%.1f".format(java.util.Locale.US, p.v)}"
         if (hand[p.slot] < 0) return null
         val c = book.cards[hand[p.slot]]; if (c.cost > r.elixir.let { if (it < 0) elixir.toInt() else it }) return null
         return Order(p.slot, c, p.x, p.y, p.v)
@@ -524,6 +527,15 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         if (r.hand[p.slot] < 0) { why = "карта ещё не пришла в руку"; return null }; val c = book.cards[r.hand[p.slot]]; if (c.cost > e - fly.sumOf { it.card.cost } + 1e-3f) { why = "не хватает эликсира на «${c.name}»"; return null }
         quiet = -1f; idle = -1f; gave = -1f; return Order(p.slot, c, p.x, p.y, p.v)
     }
+
+    /** Сколько капель весит совет модели, выученной на ходах топов, рядом с просчётом «Мастера»; 0 — модель ходит сама. */ @JvmField var trust = 0f; /** Насколько желание модели сходить сдвигает порог просчёта. */ @JvmField var lean = 0f; /** Сколько клеток на карту она предлагает. */ @JvmField var hints = 4
+    /** Модель предлагает ходы, просчёт проверяет их и свои, а решает сумма: выгода в каплях плюс привычность хода для топа. */
+    private fun advised(m: Smash, d: Duel, known: IntArray?, el: Int): Play? {
+        m.view(d, 0, d.elixir[0], rival, shown); m.decide(0, 0f); if (!m.any()) return null; val mine = m.ideas(0, hints)
+        val l = ai.plays(d, 0, level, known, mine); if (l.isEmpty()) return null; for (p in l) p.v += trust * m.taste(0, p)
+        val p = l.maxByOrNull { it.v }!!
+        // Топ в таком положении обычно ходит — порог ниже, обычно ждёт — выше.
+        val go = Math.log((m.play / (1f - m.play).coerceAtLeast(1e-3f)).coerceAtLeast(1e-4f).toDouble()).toFloat(); return if (p.v > ai.bar(d, 0) - lean * (go + 2.5f).coerceIn(-3f, 4f)) p else null }
 
     /** Проверяет решение модели; null — решает она одна. На одинаковых раскладах правила прибавки не дали (0.41.0), поэтому судья выключен. */ @JvmField var referee: Referee? = null
     /** Сколько раз судья отменил ход, поправил прицел, поставил здание заранее и отправил Хога. */ val fixes = IntArray(4)

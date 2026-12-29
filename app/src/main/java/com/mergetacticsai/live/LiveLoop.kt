@@ -50,10 +50,11 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
             try {
                 val book = CardBook(text("duel/cards.txt") + "\n" + text("live/cards_extra.txt")); val v = text("live/cards_vec.txt").lineSequence().filter { it.isNotBlank() }.map { it.split(' ') }.toList()
                 val open = { n: String -> app.assets.open("live/$n").use { it.readBytes() } }; nets = OrtNets(open, setup(open))
-                val names = text("live/smash_names.txt")
+                val names = text(if (level == LiveHost.HOG) "live/top_names.txt" else "live/smash_names.txt")
                 if (level == LiveHost.SMASH) { log("Загружаю GolemSmash"); big = OrtSmash(app.assets.open("live/smash.onnx").use { it.readBytes() }) }
-                val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull())
+                if (level == LiveHost.HOG) { log("Загружаю модель, выученную на ходах топов"); big = OrtSmash(app.assets.open("live/top.onnx").use { it.readBytes() }) }
+                val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: if (level == LiveHost.HOG) Host.RIVALS.last() else Host.RIVALS[3]
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), if (level == LiveHost.HOG) Master(text("live/master_hog.txt")) else null)
                 core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
                 var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 // Пауза между касаниями живёт между боями: один раз подобрали — дальше не ищем.

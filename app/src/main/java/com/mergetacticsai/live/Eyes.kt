@@ -214,7 +214,7 @@ class Hand(private val hud: Hud) {
     /** Узнанные карты колоды и сколько раз каждую видели. */
     private val seen = LinkedHashMap<Int, Int>(); private val doubt = IntArray(5) { -2 }; private val run = IntArray(5); private val dark = IntArray(5); private val times = IntArray(5); private var turn = 0
     /** Колода, которую вписал игрок: выбираем только из неё. Если на экране уверенно видны две чужие карты, вписали не то, и мы её забываем. */
-    private var own: Set<Int>? = null; private val alien = HashSet<Int>()
+    private var own: Set<Int>? = null; private val alien = HashSet<Int>(); /** Сколько раз подряд на месте карты колоды видели чужую. */ private val guest = HashMap<Int, Int>()
     /** Вписанная колода не совпала с тем, что на экране. */
     var wrong = false; private set
     val deck: List<String> get() = (own?.toList() ?: seen.entries.sortedByDescending { it.value }.take(8).map { it.key }).map { names[it] }
@@ -222,7 +222,7 @@ class Hand(private val hud: Hud) {
     var hot = -1
     fun name(i: Int) = if (slot[i] < 0) null else names[slot[i]]
     val nextName get() = if (next < 0) null else names[next]
-    fun reset(deck: List<String>? = null) { slot.fill(EMPTY); next = EMPTY; seen.clear(); alien.clear(); wrong = false; doubt.fill(-2); run.fill(0); dark.fill(0); times.fill(0); own = deck?.map { names.indexOf(it) }?.toSet()?.takeIf { it.size == 8 && -1 !in it } }
+    fun reset(deck: List<String>? = null) { slot.fill(EMPTY); next = EMPTY; seen.clear(); alien.clear(); guest.clear(); wrong = false; doubt.fill(-2); run.fill(0); dark.fill(0); times.fill(0); own = deck?.map { names.indexOf(it) }?.toSet()?.takeIf { it.size == 8 && -1 !in it } }
 
     /** Смотрит на руку. Чтобы не тратить время, уверенно узнанные карты перепроверяет по одной за кадр. */
     fun look(f: Frame, g: Geo) {
@@ -232,7 +232,9 @@ class Hand(private val hud: Hud) {
     }
     /** [v] — сходство вырезки с каждой картой. */
     fun put(i: Int, v: FloatArray) {
-        var o = own; if (o != null) { val top = v.indices.maxByOrNull { v[it] }!!; if (top != blank && top !in o && v[top] >= .85f && i < 4) { alien += top; if (alien.size >= 2) { own = null; o = null; wrong = true; seen.clear() } } }
+        var o = own; if (o != null) { val top = v.indices.maxByOrNull { v[it] }!!; if (top != blank && top !in o && v[top] >= .85f && i < 4) { alien += top; if (alien.size >= 2) { own = null; o = null; wrong = true; seen.clear() } }
+            // Одной чужой карты тоже хватит, если она держится: картинка явно похожа на неё, а не на карты вписанной колоды. До решения место считаем неизвестным.
+            else if (top != blank && top !in o && i < 4) { var near = 0f; for (k in o) near = max(near, v[k]); if (v[top] >= .66f && v[top] - near >= .12f) { val n = (guest[top] ?: 0) + 1; guest[top] = n; if (n < 4) { slot[i] = EMPTY; return }; own = null; o = null; wrong = true; seen.clear(); run.fill(0) } } }
         val full = o == null && seen.count { it.value >= 3 } >= 8; fun w(k: Int) = v[k] + (if (k in seen) .08f else 0f) - (if (full && k !in seen && k != blank) .25f else 0f)
         var b = -1; var c = -1f; for (k in v.indices) if ((o == null || k in o || k == blank) && (b < 0 || w(k) > w(b))) b = k
         for (k in v.indices) if (k != b && (o == null || k in o || k == blank) && v[k] > c) c = v[k]

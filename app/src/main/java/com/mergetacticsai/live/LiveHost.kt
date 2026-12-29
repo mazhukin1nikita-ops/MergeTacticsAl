@@ -17,7 +17,8 @@ class LiveHost(cards: String, private val phone: Phone) {
     companion object {
         /** Уровень, на котором ходы выбирает модель GolemSmash. */
         const val SMASH = "smash"
-        val LEVELS = Host.RIVALS.map { it.key to it.title } + (SMASH to "GolemSmash")
+        /** «Мастер», выученный на «Хоге 2.6» ([Master]). */ const val HOG = "hog"
+        val LEVELS = Host.RIVALS.map { it.key to it.title } + (HOG to "Мастер · Хог") + (SMASH to "GolemSmash")
         /** Колоды, которые можно поставить боту в игре, и сколько боёв из 100 с ними берёт GolemSmash у «Сильного» с ошибками зрения (FinS в tools/live/Blind.kt: первые три — 144 боя, ±8, остальные — 48, ±14; симулятор 0.37.0). */
         val TIPS = listOf(
             Tip("Голем GolemSmash", "golem mini_pekka phoenix bomber fireball zap elite_barbarians night_witch", 65),

@@ -23,7 +23,7 @@ class LiveCore(
     private var geo: Geo?, private val keep: (Geo) -> Unit, private val log: (String) -> Unit,
     /** Делает модель GolemSmash для нового боя; null — играет наш ИИ. */ private val smash: ((Long) -> Smash)? = null,
     /** Колода бота, если её вписали: тогда карты в руке узнаются надёжнее. */ private val own: List<String>? = null,
-    /** Какими колодами играют люди. */ private val decks: Decks? = null,
+    /** Какими колодами играют люди. */ private val decks: Decks? = null, /** «Мастер», выученный на своей колоде. */ private val master: Master? = null,
 ) {
     private val hud = Hud(nets, names, vecs); private val proof = Proof(); private val fit = Fit(hud); private val hand = Hand(hud)
     private val foeIds = foe?.map { book.cardIx.getValue(it) }?.toIntArray()
@@ -77,7 +77,7 @@ class LiveCore(
         val fast = if (turn % 5 == 0) hud.boost(f, g) else 0
         val two = turn % 3; val which = if (b.time < 4f || turn < 6) Hud.ALL else intArrayOf(two, two + 3); val (hp, bars) = hud.towers(f, g, which); val (part, up) = hud.bars(f, g); for (i in which) if (i % 3 != 2) bars[i] = up[i] || hp[i] > 0; hand.hot = wait?.m?.order?.slot ?: -1; hand.look(f, g)
         if (hand.wrong) say("Вписанная колода бота не совпала с картами на экране: читаю их сам")
-        if (hand.deck.size != deck.size || !deck.containsAll(hand.deck)) { deck = hand.deck; b.learn(deck.mapNotNull { book.cardIx[it] }.toIntArray()); if (deck.size == 8) say("Колоду прочитал: " + deck.joinToString(", ") { title(it) }) }
+        if (hand.deck.size != deck.size || !deck.containsAll(hand.deck)) { deck = hand.deck; b.learn(deck.mapNotNull { book.cardIx[it] }.toIntArray()); if (deck.size == 8) say("Колоду прочитал: " + deck.joinToString(", ") { title(it) }); if (master != null && deck.size == 8 && "hog" !in deck) say("«Мастер · Хог» учился только на колодах со Всадником на кабане: с этой колодой лучше другой уровень") }
         for (c in deck) if (c !in book.cardIx) say("Карту «$c» я играть не умею, пропускаю её")
         fun id(n: String?) = if (n == null) Reading.NONE else book.cardIx[n] ?: Reading.ODD
         val s = see.get(); val alive = BooleanArray(6) { b.hp[it] > 0f }; val spots = zoom(f, g, proof.check(view, Look.spots(s, Tracker.KEEP, alive), if (ck >= 0f) ck else if (turn < 3) 99f else b.time, now, alive), b.tracks.list)
@@ -92,7 +92,7 @@ class LiveCore(
         times(b); val again = retry; retry = null; b.why = "карта в пути"
         val t1 = System.nanoTime(); var m: Move? = null
         if (again != null && now < free + 2f) { m = again; b.failed(again.order); b.played(again.order, lag); wait = Wait(again, now, el, true) }
-        else if (wait == null && now >= free && now >= nextMove) { nextMove = now + if (smash != null) .1f else rival.lv.every * .5f
+        else if (wait == null && now >= free && now >= nextMove) { nextMove = now + if (master == null && smash != null) .1f else (master?.lv ?: rival.lv).every * .5f
             val o = b.decide(r, lag); if (o != null) { step = Steps(o.card.name).also { it.grab = grab; it.eyes = eyesMs / 1000f; it.mind = (System.nanoTime() - t1) / 1e9f; times.add(it) }; val c = g.slot(o.slot); m = Move(c[0] / f.w, c[1] / f.h, g.sx(o.x) / f.w, g.sy(o.y) / f.h, o, false); b.played(o, lag); wait = Wait(m, now, el, false); plays++; log("Ставлю «${o.card.name}» в клетку ${o.x.toInt()}, ${o.y.toInt()} (эликсир $el). Причина: ${b.why}") } else skips.merge(b.why.replace(DIGITS, "").trim(), 1, Int::plus) }
         thinkMs = ((System.nanoTime() - t1) / 1_000_000).toInt()
         last = Shot(view.copyOf(), json(b, r)); return m
@@ -138,7 +138,7 @@ class LiveCore(
     }
     private var waits = 0
     private fun title(k: String) = book.cardIx[k]?.let { book.cards[it].name } ?: k
-    private fun begin() { deck = emptyList(); turn = 0; waits = 0; brain = Brain(book, net, IntArray(0), foeIds, rival.lv, ++seed, smash?.invoke(System.nanoTime() or 1L), decks); hand.reset(own); proof.reset(); last = null; wait = null; retry = null; free = 0f; nextMove = 0f; gone = 0f; said = 0; told.clear(); times = Times(); step = null; skips.clear(); plays = 0; asks = 0; spared = 0; log("Бой начался") }
+    private fun begin() { deck = emptyList(); turn = 0; waits = 0; brain = Brain(book, master?.net ?: net, IntArray(0), foeIds, master?.lv ?: rival.lv, ++seed, smash?.invoke(System.nanoTime() or 1L), decks).also { master?.tune(it) }; hand.reset(own); proof.reset(); last = null; wait = null; retry = null; free = 0f; nextMove = 0f; gone = 0f; said = 0; told.clear(); times = Times(); step = null; skips.clear(); plays = 0; asks = 0; spared = 0; log("Бой начался") }
     private fun finish() { val b = brain ?: return; brain = null; val (my, his) = b.crowns(); score[0]++
         log("Бой окончен. Короны: бот $my, соперник $his. ${if (my > his) "Победа" else if (his > my) "Поражение" else "Ничья"}. Время ${b.time.toInt()} с. Убрано ложных отметок: ${proof.dropped}, своих принято за чужих и исправлено: ${b.tracks.turned}"); if (my > his) score[1]++ else if (his > my) score[2]++; last?.let { last = Shot(it.view, it.json) }; log(times.report()); log("Ходов $plays. Почему не ходил: " + skips.entries.sortedByDescending { it.value }.joinToString { "${it.key} — ${it.value}" }); log("Имён крупным планом $asks, взято из следа $spared. Судья: отменил ${b.fixes[0]}, поправил прицел ${b.fixes[1]}, здание заранее ${b.fixes[2]}, отправил Хога ${b.fixes[3]}") }
 

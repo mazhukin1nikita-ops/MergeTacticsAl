@@ -52,6 +52,9 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
     /** Шанс стороны 0 выиграть из этого положения. */
     fun chance(d: Duel) = (1.0 / (1.0 + Math.exp((-value(d, 0) * perDrop).toDouble()))).toFloat()
 
+    /** Доля оценки на полпути: на одном мгновении просчёт легко ошибается, а два взгляда сглаживают ошибку. 0 — как раньше. */ @JvmField var blend = 0f
+    /** Проигрывает поле [a] до горизонта и оценивает. */
+    private fun look(h: Float, s: Int): Float { if (blend <= 0f) { roll(a, h); return value(a, s) }; roll(a, h * .5f); val v = value(a, s); roll(a, h * .5f); return blend * v + (1f - blend) * value(a, s) }
     private fun roll(d: Duel, secs: Float) { var k = (secs / Duel.DT).toInt(); while (k-- > 0 && !d.over) d.step() }
 
     // ───────── Кандидаты ─────────
@@ -142,14 +145,14 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
     /** Все разумные ходы стороны [s] с оценкой, лучшие первыми. Оценка — прибавка к ожиданию, в каплях. [foe] — карты, которые соперник может сыграть сейчас. */
     fun plays(d: Duel, s: Int, lv: Level, foe: IntArray?, given: List<Play> = emptyList()): List<Play> {
         best.clear(); sims = 0
-        a.copyFrom(d); roll(a, lv.horizon); sims++
-        val base = value(a, s); val w = weights.w
+        a.copyFrom(d); sims++
+        val base = look(lv.horizon, s); val w = weights.w
         for (slot in 0..3) { if (!d.affordable(s, slot)) continue
             val card = book.cards[d.deck[s][slot]]; spots(d, s, card); val m = min(cn, lv.wide); val xs = cx.copyOf(m); val ys = cy.copyOf(m)
-            for (q in 0 until m) { a.copyFrom(d); if (!a.play(s, slot, xs[q], ys[q])) continue; roll(a, lv.horizon); sims++; best += Play(slot, xs[q], ys[q], value(a, s) - base) }
+            for (q in 0 until m) { a.copyFrom(d); if (!a.play(s, slot, xs[q], ys[q])) continue; sims++; best += Play(slot, xs[q], ys[q], look(lv.horizon, s) - base) }
         }
         // Ход игрока оцениваем так же строго, как свои: он всегда попадает во второй круг.
-        for (g in given) { a.copyFrom(d); if (a.play(s, g.slot, g.x, g.y)) { roll(a, lv.horizon); g.v = value(a, s) - base; best += g } }
+        for (g in given) { a.copyFrom(d); if (a.play(s, g.slot, g.x, g.y)) { g.v = look(lv.horizon, s) - base; best += g } }
         best.sortByDescending { it.v }
         if (lv.replies > 0 && foe != null && foe.isNotEmpty() && best.isNotEmpty()) {
             // Ответ соперника: что он сделает через секунду. У ожидания тоже есть ответ, поэтому сравниваем одно с другим.

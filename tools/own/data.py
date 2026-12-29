@@ -5,7 +5,7 @@ R='/home/claude/w/relog/out2/'
 def shard(i): return np.memmap(R+'%d.h'%i,D,'r'),np.memmap(R+'%d.e'%i,E,'r')
 def T(x,t=torch.float32): return torch.from_numpy(np.ascontiguousarray(x)).to(t)
 def batch(h,e,rng,noise=True,flip=None):
-    """h — строки заголовков, e — все войска куска. Возвращает словарь тензоров."""
+    """Клетки в записи отражены слева направо (ошибка выгрузки), здесь их возвращаем. h — строки заголовков, e — все войска куска. Возвращает словарь тензоров."""
     B=len(h); n=h['n'].astype(np.int64); bi=np.repeat(np.arange(B),n); st=np.cumsum(n)-n; ix=np.arange(n.sum())-np.repeat(st,n)+np.repeat(h['off'].astype(np.int64),n); r=e[ix]
     kind=r['f']&7; keep=kind!=3; own=(r['f']>>3&1)==0
     c=r['c'].astype(np.int64); x=r['x']/1000.; y=r['y']/1000.; hp=r['hp']/255.
@@ -31,7 +31,7 @@ def batch(h,e,rng,noise=True,flip=None):
     pl=h['plays'].reshape(B,6,5); pc=nm(pl[:,:,0].astype(np.int64)|pl[:,:,1].astype(np.int64)<<8); age=pl[:,:,2]/4.
     return dict(c=T(np.concatenate(ce),torch.int64),f=T(np.concatenate(fe)),g=T(np.concatenate(ge),torch.int64),G=T(g),hand=T(nm(h['hand']),torch.int64),hf=T(np.stack([(h['cost']&15)/10.,(h['cost']>>4)&1,(h['cost']>>5)&1],-1)),can=T((h['can'][:,None]>>np.arange(4)[None])&1,torch.bool),
         next=T(nm(h['next']),torch.int64),queue=T(nm(h['queue']),torch.int64),seen=T(nm(h['seen']),torch.int64),pc=T(pc,torch.int64),age=T(age),
-        act=T(h['act']),slot=T(h['slot'],torch.int64),tile=T(np.where(fl,(h['tile']//18)*18+17-h['tile']%18,h['tile']),torch.int64),res=T(np.sign(h['res'].astype(int)-4)),q=T(h['q']),B=B)
+        act=T(h['act']),slot=T(h['slot'],torch.int64),tile=T(np.where(~fl,(h['tile']//18)*18+17-h['tile']%18,h['tile']),torch.int64),res=T(np.sign(h['res'].astype(int)-4)),q=T(h['q']),B=B)
 def features(net,b):
     """Собирает карту и общий вектор."""
     e=net.ents(b['c'],b['f']); grid=torch.zeros(b['B']*576,48,dtype=e.dtype).index_add(0,b['g'],e).view(b['B'],32,18,48).permute(0,3,1,2)

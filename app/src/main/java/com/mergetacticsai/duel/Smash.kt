@@ -174,6 +174,11 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         return choose(s, z)
     }
     private var last: FloatArray? = null
+    /** Насколько модели по душе ход [p] стороны [s], в логарифмах: 0 — лучший её ход, −3 — в двадцать раз реже. Соседние клетки считаем вместе: сдвиг на клетку мало что меняет. */
+    fun taste(s: Int, p: Play): Float { val z = last ?: return 0f; val x = if (s == 0) p.x else 18f - p.x; val y = if (s == 0) p.y else 32f - p.y; val c = x.toInt().coerceIn(0, 17); val r = 31 - y.toInt().coerceIn(0, 31); val at = 7 + p.slot * 576
+        var top = -99f; for (i in 0 until 576) if (z[at + i] > top) top = z[at + i]; var here = -99f; for (b in -1..1) for (a in -1..1) if (c + a in 0..17 && r + b in 0..31) here = max(here, z[at + (r + b) * 18 + c + a] - (if (a == 0 && b == 0) 0f else .5f)); var card = -99f; for (i in 1..4) if (z[i] > card) card = z[i]; return (z[1 + p.slot] - card + here - top).coerceIn(-9f, 0f) }
+    /** Лучшие ходы модели: до [n] клеток на карту. */
+    fun ideas(s: Int, n: Int): List<Play> { val z = last ?: return emptyList(); val o = ArrayList<Play>(); for (i in 0..3) { if (z[1 + i] < z[0] - 9f) continue; val at = 7 + i * 576; val l = (0 until 576).filter { open[1 + i * 576 + it] != 0.toByte() }.sortedByDescending { z[at + it] }; for (k in l.take(n)) if (z[at + k] > -7f) o += Play(i, px(s, k % 18), py(s, k / 18)) }; return o }
     /** Куда модель сходила бы, если ждать нельзя. */
     fun forced(s: Int): Play? = last?.let { choose(s, it) }
     /** Лучший ход модели без карт, которые запрещены [ban]; null — ничего похожего на дело она не предлагает. */
