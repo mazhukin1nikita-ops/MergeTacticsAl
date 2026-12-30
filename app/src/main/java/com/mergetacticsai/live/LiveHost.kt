@@ -40,9 +40,9 @@ class LiveHost(cards: String, private val phone: Phone) {
     fun receive(cmd: String): String { val z = cmd.split('|')
         when (z[0]) {
             "init" -> return init()
-            "foe" -> { foe = cards(z[1]).takeIf { it.size == 8 }; phone.save("foe", foe?.joinToString(" ") ?: "") }
-            "own" -> { own = cards(z[1]).takeIf { it.size == 8 }; phone.save("own", own?.joinToString(" ") ?: "") }
-            "level" -> if (LEVELS.any { it.first == z[1] }) { level = z[1]; phone.save("mind", level) }
+            "foe" -> { val was = foe; foe = cards(z[1]).takeIf { it.size == 8 }; phone.save("foe", foe?.joinToString(" ") ?: ""); if (foe != was) again() }
+            "own" -> { val was = own; own = cards(z[1]).takeIf { it.size == 8 }; phone.save("own", own?.joinToString(" ") ?: ""); if (own != was) again() }
+            "level" -> if (LEVELS.any { it.first == z[1] }) { val was = level; level = z[1]; phone.save("mind", level); if (level != was) again() }
             "capture" -> phone.askCapture(); "access" -> phone.askAccess(); "game" -> phone.openGame(); "share" -> phone.share(); "forget" -> phone.forgetScreen()
             "start" -> if (phone.capture && phone.access) { phone.start(own, foe, level); if (z.getOrNull(1) == "game") phone.openGame() }
             "stop" -> phone.stop()
@@ -50,6 +50,8 @@ class LiveHost(cards: String, private val phone: Phone) {
         }
         return status()
     }
+    /** Уровень и колоды бот берёт при запуске. Сменили на ходу — запускаем заново, иначе он доиграет на прежних: так два боя «на GolemSmash» 30.12 сыграл «Мастер · Хог». */
+    private fun again() { if (phone.running && phone.capture && phone.access) phone.start(own, foe, level) }
     private fun init(): String { val b = StringBuilder("{\"cards\":["); book.cards.forEachIndexed { i, c -> if (i > 0) b.append(','); b.append("{\"key\":${q(c.key)},\"name\":${q(c.name)},\"icon\":${q(c.icon)},\"cost\":${c.cost}}") }
         b.append("],\"tips\":["); TIPS.forEachIndexed { i, e -> if (i > 0) b.append(','); b.append("{\"name\":${q(e.name)},\"cards\":${q(e.cards)},\"win\":${e.win}}") }
         b.append("],\"decks\":["); Host.DECKS.entries.forEachIndexed { i, e -> if (i > 0) b.append(','); b.append("{\"name\":${q(e.key)},\"cards\":${q(e.value)}}") }

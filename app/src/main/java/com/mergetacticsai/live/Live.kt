@@ -24,8 +24,9 @@ class LiveCore(
     /** Делает модель GolemSmash для нового боя; null — играет наш ИИ. */ private val smash: ((Long) -> Smash)? = null,
     /** Колода бота, если её вписали: тогда карты в руке узнаются надёжнее. */ private val own: List<String>? = null,
     /** Какими колодами играют люди. */ private val decks: Decks? = null, /** «Мастер», выученный на своей колоде. */ private val master: Master? = null,
+    /** Образцы значков эволюции, см. [Proof.teach]. */ marks: String = "",
 ) {
-    private val hud = Hud(nets, names, vecs); private val proof = Proof(); private val fit = Fit(hud); private val hand = Hand(hud)
+    private val hud = Hud(nets, names, vecs); private val proof = Proof().apply { teach(marks) }; private val fit = Fit(hud); private val hand = Hand(hud)
     private val foeIds = foe?.map { book.cardIx.getValue(it) }?.toIntArray()
     var brain: Brain? = null; private set
     val playing get() = brain != null

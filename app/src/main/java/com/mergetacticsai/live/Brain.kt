@@ -266,15 +266,20 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     fun crowns(): IntArray {
         // Пропало сразу несколько крепких башен — это камера отъехала, а не башни упали.
         val many = ends >= 2 && (0 until 6).count { it % 3 != 2 && hp[it] > 0f && full[it] > 0f && left[it] * 3 < ends } >= 2
+        // В дополнительное время бой кончает и боковая башня, поэтому крепкого короля упавшим не считаем: его полоса просто уехала вместе с камерой.
+        val alive = if (time > 181f) .35f else .97f
+        fun of(a: Int): Int { if (hp[a + 2] <= 0f) return 3; return (if (hp[a] <= 0f) 1 else 0) + (if (hp[a + 1] <= 0f) 1 else 0) }
+        // В дополнительное время при равном счёте падает ровно одна башня. Камера отъехала, пропали обе слабые — упала та, у которой оставалось меньше.
+        val over = synced && time in 181f..297f; val even = of(3) == of(0); val down = ArrayList<Int>()
         for (i in 0 until 6) { val side = i % 3 != 2
             // После боя башни не видно на большинстве кадров, а раньше она стояла — значит, упала последней.
-            val fell = if (ends >= 2) left[i] * 3 < ends && (if (side) full[i] > 0f && (!many || hp[i] < .5f) else hp[i] < .97f)
+            val fell = if (ends >= 2) left[i] * 3 < ends && (if (side) full[i] > 0f && (!many || hp[i] < .5f) else hp[i] < alive)
                 // Кадров после боя нет: верим тому, что полоса слабой башни пропала перед самым концом.
                 else side && hp[i] > 0f && hp[i] <= .3f && gone[i] >= 0f && time - gone[i] > .5f
-            if (fell) hp[i] = 0f }
+            if (fell) down += i }
+        if (over && !even) down.clear() else if (over && down.size > 1) { val i = down.minByOrNull { hp[it] * full[it].coerceAtLeast(1f) }!!; down.clear(); down += i }; for (i in down) hp[i] = 0f
         // Панель пропала, часы ещё шли, а дополнительного времени не было: так бой кончается, только когда упал король.
         if (ends >= 1 && synced && time < 178f && hp[2] > 0f && hp[5] > 0f) hp[if (hp[2] * 10f + hp[0] + hp[1] <= hp[5] * 10f + hp[3] + hp[4]) 2 else 5] = 0f
-        fun of(a: Int): Int { if (hp[a + 2] <= 0f) return 3; return (if (hp[a] <= 0f) 1 else 0) + (if (hp[a + 1] <= 0f) 1 else 0) }
         // В дополнительное время бой кончается с первой же упавшей башней. Счёт равный, а часы ещё шли — значит, упала самая слабая.
         if (ends >= 1 && synced && time in 181f..297f && of(3) == of(0)) (0 until 6).filter { hp[it] > 0f && hp[it] < .5f }.minByOrNull { hp[it] * full[it].coerceAtLeast(1f) }?.let { hp[it] = 0f }
         return intArrayOf(of(3), of(0))

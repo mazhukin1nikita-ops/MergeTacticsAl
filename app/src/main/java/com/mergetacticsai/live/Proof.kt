@@ -23,6 +23,7 @@ class Proof {
         private const val DIFF = 30
         /** Столько секунд место должно не меняться, чтобы стать частью арены. Под значком дольше: столько не живёт ни одна постройка боя. */
         const val HOLD = 20f; const val LONG = 100f; private const val RUIN = 3f
+        private const val SX = 15; private const val SY = 14; private const val ALIKE = .57f
         fun px(tx: Float) = Geo.GX + tx * Geo.GW
         fun py(ty: Float) = Geo.GY - Geo.VTOP + ty * Geo.GH
     }
@@ -177,6 +178,23 @@ class Proof {
             for (k in 0..1) { val l = box(loose[k], x, y, N, N); if (l + w < 66) continue; val s = box(solid[k], x, y, N, N); if (s < 20 || box(loose[k], x + 1, y, 7, 1) < 4 || max(box(solid[k], x + 1, y + 7, 7, 1), box(solid[k], x + 1, y + 8, 7, 1)) < 5) continue
                 all += Badge(k, x, y, l + w + s / 2) } }
         all.sortByDescending { it.q }; val out = ArrayList<Badge>(); for (b in all) if (out.none { abs(it.x - b.x) <= 5 && abs(it.y - b.y) <= 5 }) out += b
+        if (shapes.isNotEmpty()) match(v, out)
         return out
+    }
+
+    /** Образцы красного значка 15 × 14 точек: ромб эволюции и квадрат. Пусто — ищем только по правилу квадратика. */
+    private var shapes: List<FloatArray> = emptyList()
+    fun teach(text: String) { shapes = text.lines().filter { it.length == SX * SY * 3 }.map { l -> unit(FloatArray(l.length) { val c = l[it].code; (c - 80 - (if (c > 92) 1 else 0)).toFloat() }) } }
+    private fun unit(p: FloatArray): FloatArray { for (c in 0..2) { var m = 0f; for (i in c until p.size step 3) m += p[i]; m /= SX * SY; for (i in c until p.size step 3) p[i] -= m }; var q = 0f; for (z in p) q += z * z; q = 1f / Math.sqrt(q + 1e-6).toFloat(); for (i in p.indices) p[i] *= q; return p }
+    private val piece = FloatArray(SX * SY * 3)
+    /** У эволюции значок — красный ромб с золотым краем: по правилу квадратика он не находился, и чужого Мушкетёра-эволюцию бот считал своим. */
+    private fun match(v: ByteArray, out: ArrayList<Badge>) {
+        val more = ArrayList<Badge>()
+        for (y in 6..H - 11) for (x in 4..W - 12) { val inn = box(white, x, y, 7, 6); if (inn < 10 || inn > 36 || box(tall, x, y + 3, 7, 3) < 1 || box(pure, x, y, 7, 6) < 5 || box(white, x, y + 6, 7, 2) > 3) continue
+            if (box(loose[1], x, y + 6, 7, 3) < 6 || box(solid[1], x, y + 6, 7, 3) < 3 || box(loose[1], x, y, 7, 6) + inn < 28 || out.any { abs(it.x + 1 - x) <= 5 && abs(it.y + 1 - y) <= 5 }) continue
+            var i = 0; for (b in y - 3..y + 10) for (a in x - 4..x + 10) { val o = (b * W + a) * 3; for (c in 0..2) piece[i++] = (v[o + c].toInt() and 255).toFloat() }; unit(piece)
+            var best = 0f; for (t in shapes) { var q = 0f; for (k in t.indices) q += t[k] * piece[k]; best = max(best, q) }
+            if (best > ALIKE) more += Badge(1, x - 1, y - 1, (best * 100).toInt()) }
+        more.sortByDescending { it.q }; for (b in more) if (out.none { abs(it.x - b.x) <= 5 && abs(it.y - b.y) <= 5 }) out += b
     }
 }

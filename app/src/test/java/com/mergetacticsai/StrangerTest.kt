@@ -57,4 +57,15 @@ class StrangerTest {
         repeat(8) { see(4858, 4858, -1, 4858, 4858, -1, 150f) }; repeat(30) { see(-1, 4268, 5602, 4858, -1, 7475, 175f) }; assertEquals(0f, b.hp[0], 0f); assertEquals(0f, b.hp[4], 0f)
         for (k in 5 downTo 1) repeat(3) { see(-1, 4268, k * 200, 3817, -1, 7475, 210f) }; b.ending(intArrayOf(-1, 4268, 200, 3817, -1, 7475), up); b.ending(IntArray(6) { -1 }, BooleanArray(6)); b.ending(IntArray(6) { -1 }, BooleanArray(6)); b.ending(IntArray(6) { -1 }, BooleanArray(6))
         assertArrayEquals(intArrayOf(1, 3), b.crowns()) }
+    @Test fun `упала вторая боковая башня — это две короны и не три`() { val b = brain(); var t = 0f
+        fun see(h: IntArray, c: Float) { b.see(tower(5, h, BooleanArray(6) { h[it] > 0 || it % 3 == 2 }, FloatArray(6) { i -> if (h[i] <= 0) -1f else if (i % 3 == 2) h[i] / 7728f else h[i] / 4858f }, c), t); t += .25f }
+        repeat(8) { see(intArrayOf(4858, 4858, 7170, 4858, 4858, 7728), 150f) }; repeat(30) { see(intArrayOf(2922, -1, 7170, 3400, -1, 5646), 175f) }; for (h in listOf(2800, 2100, 1400, 260)) repeat(2) { see(intArrayOf(2922, -1, 7170, h, -1, 5646), 196f) }
+        b.ending(intArrayOf(2922, -1, 7170, -1, -1, 5646), BooleanArray(6) { it != 1 && it != 3 && it != 4 }); repeat(4) { b.ending(intArrayOf(2922, -1, 7170, -1, -1, -1), booleanArrayOf(true, false, true, false, false, false)) }
+        assertArrayEquals(intArrayOf(2, 1), b.crowns()) }
+    // Бой 30.12 19:00: у бота оставалось 4 % левой башни, у соперника 37 % правой. Обе уехали с экрана вместе с камерой, и бот записал ничью 1:1.
+    @Test fun `в дополнительное время падает одна башня, самая слабая`() { val b = brain(); var t = 0f
+        fun see(h: IntArray, c: Float) { b.see(tower(5, h, BooleanArray(6) { h[it] > 0 || it % 3 == 2 }, FloatArray(6) { i -> if (h[i] <= 0) -1f else if (i % 3 == 2) 1f else h[i] / 4858f }, c), t); t += .25f }
+        repeat(8) { see(intArrayOf(4858, 4858, -1, 4858, 4858, -1), 150f) }; for (h in listOf(3000, 1500, 600, 200)) repeat(4) { see(intArrayOf(h, 3100, -1, 4295, 1800, -1), 238f) }
+        b.ending(intArrayOf(-1, 3100, -1, 4295, -1, -1), booleanArrayOf(false, true, true, true, false, true)); repeat(4) { b.ending(intArrayOf(-1, 3100, -1, 4295, -1, -1), booleanArrayOf(false, true, true, true, false, false)) }
+        assertArrayEquals(intArrayOf(0, 1), b.crowns()) }
 }

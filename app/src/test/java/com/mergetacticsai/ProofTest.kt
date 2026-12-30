@@ -34,6 +34,10 @@ class ProofTest {
     @Test fun `красные значки видны над разрядниками и рекрутами`() {
         val b = Proof().find(xmas.view(frame("rec5_115"))).filter { it.side == 1 && it.y > 60 }; assertTrue("значков ${b.size}", b.size >= 6)
         val c = Proof().find(cake.view(frame("b2_61"))).count { it.side == 1 && it.y > 60 }; assertTrue("на другой арене $c", c >= 2) }
+    // Бой 30.12 19:00: значок эволюции — ромб, а не квадрат. Чужого Мушкетёра-эволюцию бот считал своим и не защищался.
+    @Test fun `красный ромб эволюции — чужое войско`() { val text = asset("live/badge.txt").readText()
+        for ((n, x, y) in listOf(Triple("b17_222", 4, 10), Triple("b17_147", 14, 9), Triple("b14_88", 11, 5))) { val v = Geo.guess(540, 1200).view(frame(n)); val old = Proof().find(v); val now = Proof().apply { teach(text) }.find(v); val add = now.filter { a -> old.none { it === a || it.x == a.x && it.y == a.y } }
+            println("$n: было ${old.size}, стало ${now.size}: ${add.map { "${it.side} ${it.x},${it.y} ${it.q}" }}"); assertTrue(n, add.any { it.side == 1 && it.q >= 70 }) } }
     @Test fun `своих варваров, которых сеть приняла за чужих, бот узнаёт`() {
         val t = Tracker { false }; t.allowed[0] = BooleanArray(Names.N) { Names.UNITS[it] == "elite_barbarian" }; t.allowed[1] = BooleanArray(Names.N) { true }
         for (i in 0..6) t.update(listOf(spot(1, 13.6f, 20f - i * .3f, "elite_barbarian", .72f, 0)), i * .3f); assertEquals(1, t.list.size); assertEquals(0, t.list[0].side); assertTrue(t.turned > 0)

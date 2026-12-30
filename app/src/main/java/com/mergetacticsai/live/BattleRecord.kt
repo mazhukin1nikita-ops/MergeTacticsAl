@@ -19,7 +19,9 @@ import java.util.zip.ZipOutputStream
 /** Запись обычного боя: кадр в секунду и журнал. По ней видно, где бот не разглядел или сходил зря. Готовый архив — в «Загрузки/MergeTacticsBot». */
 class BattleRecord(private val app: Context, private val head: String) {
     companion object { const val MAX = 22_000_000L; private fun clock(p: String) = SimpleDateFormat(p, Locale.US).format(Date())
-        fun file(app: Context) = File(File(app.cacheDir, "share").apply { mkdirs() }, "battle_last.zip") }
+        fun file(app: Context) = File(File(app.cacheDir, "share").apply { mkdirs() }, "battle_last.zip")
+        /** Журналы прошлых боёв без картинок: лежат в каждом новом архиве, чтобы по одному файлу было видно всю серию. */
+        const val PAST = 15; fun past(app: Context) = File(app.filesDir, "battles").apply { mkdirs() } }
     private val out = file(app); private var zip: ZipOutputStream? = runCatching { ZipOutputStream(FileOutputStream(out)) }.getOrNull()
     private val name = "battle_${clock("yyyyMMdd_HHmmss")}.zip"; private val text = StringBuilder("$head\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"); private var n = 0; private var bytes = 0L; @Volatile private var next = 0L
 
@@ -32,9 +34,13 @@ class BattleRecord(private val app: Context, private val head: String) {
     /** Сжатие идёт без замка: журнал и бой его не ждут. */
     @Synchronized private fun put(a: ByteArray, json: String?) { val z = zip ?: return
         z.putNextEntry(ZipEntry("f_%04d.jpg".format(Locale.US, ++n))); z.write(a); z.closeEntry(); bytes += a.size; if (json != null) line("ВИЖУ $json") }
+    /** Журнал без строк «ВИЖУ»: в них положение войск каждую секунду, без картинок оно не нужно. */
+    private fun brief() = text.lineSequence().filter { "| ВИЖУ {" !in it }.joinToString("\n")
     /** Закрывает архив. Короткие обрывки не сохраняем. */
     @Synchronized fun close(): Boolean { val z = zip ?: return false; zip = null
-        return runCatching { z.putNextEntry(ZipEntry("battle.txt")); z.write(text.toString().toByteArray()); z.closeEntry(); z.close(); if (n < 5) { out.delete(); return false }
+        return runCatching { z.putNextEntry(ZipEntry("battle.txt")); z.write(text.toString().toByteArray()); z.closeEntry()
+            val old = past(app).listFiles().orEmpty().sortedByDescending { it.name }; for (f in old.take(PAST)) { z.putNextEntry(ZipEntry("past/" + f.name)); z.write(f.readBytes()); z.closeEntry() }; for (f in old.drop(PAST)) f.delete()
+            if (n >= 5) File(past(app), name.replace(".zip", ".txt")).writeText(brief()); z.close(); if (n < 5) { out.delete(); return false }
             val v = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name); put(MediaStore.MediaColumns.MIME_TYPE, "application/zip"); put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/" + ScreenRecorder.FOLDER) }
             val u = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return false; app.contentResolver.openOutputStream(u)?.use { o -> FileInputStream(out).use { it.copyTo(o) } }; true }.getOrDefault(false) }
 }

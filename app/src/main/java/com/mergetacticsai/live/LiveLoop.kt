@@ -56,8 +56,8 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 if (level == LiveHost.SMASH) { log("Загружаю GolemSmash"); big = OrtSmash(app.assets.open("live/smash.onnx").use { it.readBytes() }) }
                 if (master != null) { log("Загружаю модель, которая подсказывает «Мастеру» ходы"); big = OrtSmash(app.assets.open("live/" + master.model).use { it.readBytes() }) }
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: if (level == LiveHost.HOG) Host.RIVALS.last() else Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master)
-                core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master, text("live/badge.txt"))
+                core = c; state = "wait"; log("Бот готов, уровень «${LiveHost.title(level)}». Начни бой: играть начну сам, как увижу поле")
                 var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 // Пауза между касаниями живёт между боями: один раз подобрали — дальше не ищем.
                 val pace = Pace(prefs.getLong("gap", Pace.SHORT)); c.tapped = { ok -> if (ok) { pace.landed(); if (pace.row == Pace.PROOF) log("Игра приняла ${pace.row} ходов подряд с паузой ${pace.gap} мс") } else { pace.missed(); prefs.edit().putLong("gap", pace.gap).apply(); log("Игра не заметила касание: пауза между касаниями теперь ${pace.gap} мс") } }
