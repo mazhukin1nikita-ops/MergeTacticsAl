@@ -66,7 +66,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 fun grab(): Triple<Bitmap, Frame, Float>? { val t = System.nanoTime(); val bmp = ScreenCaptureService.captureFrame() ?: return null; val px = IntArray(bmp.width * bmp.height); bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height); c.grab = (System.nanoTime() - t) / 1e9f; return Triple(bmp, Frame(bmp.width, bmp.height, px), (t - base) / 1e9f) }
                 var next: Triple<Bitmap, Frame, Float>? = null; var press: Job? = null; var write: Job? = null
                 while (isActive) {
-                    if (!canPlay()) { log("Пропал захват экрана или специальные возможности. Включи их и нажми «Запустить» ещё раз"); break }
+                    if (!canPlay()) { rec?.line("Пропал захват экрана или специальные возможности"); log("Пропал захват экрана или специальные возможности. Включи их и нажми «Запустить» ещё раз"); break }
                     val shot = next ?: grab(); next = null; if (shot == null) { delay(15); if (++quiet == 650) log("Экран не меняется уже 10 секунд"); continue }
                     quiet = 0; val (bmp, frame, at) = shot; val t0 = System.nanoTime()
                     // От кадра до карты: пока не измерили — 1,2 с, дальше то, что показывает сама игра.
@@ -81,8 +81,8 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     if (was && !c.playing) { faces(c.minis, true); state = "wait"; write?.join(); if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }
                     if (!c.playing) { val spent = (System.nanoTime() - t0) / 1_000_000; delay(maxOf(15L, 160L - spent)) }
                 }
-            } catch (e: CancellationException) { throw e
-            } catch (e: Throwable) { log("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
+            } catch (e: CancellationException) { rec?.line("Бота остановили, бой не доигран"); throw e
+            } catch (e: Throwable) { log("Ошибка: ${e.javaClass.simpleName}: ${e.message}"); rec?.line("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
             } finally { PanelView.hide(); rec?.close(); core?.last?.let { kept = it }; core?.close(); core = null; runCatching { nets?.close() }; runCatching { big?.close() }; state = "off" }
         }
     }
