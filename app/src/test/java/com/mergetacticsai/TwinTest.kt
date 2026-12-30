@@ -33,7 +33,7 @@ class TwinTest {
     @Test fun `по трём картам угадываются остальные`() { val p = decks.guess(listOf("goblin_hut", "graveyard", "barb_barrel").map { id(it) }); assertTrue(p[id("furnace")] > .6f); assertTrue(p[id("golem")] < .05f); assertTrue(decks.size > 2000)
         val all = decks.guess(emptyList()); assertTrue(all[id("skeletons")] > all[id("barbarian_hut")]) }
     @Test fun `незнакомая колода не сбивает догадку`() { val odd = decks.guess(listOf("golem", "xbow", "balloon", "hog").map { id(it) }); assertTrue(odd.all { it in 0f..1f }); assertTrue(odd[id("skeletons")] > .1f) }
-    @Test fun `сеть имён знает Берсерка`() { assertTrue("berserker" in Zoom.NAMES); assertEquals(101, Zoom.NONE) }
+    @Test fun `сеть имён знает Берсерка`() { assertTrue("berserker" in Zoom.NAMES); assertEquals(103, Zoom.NONE); assertTrue("goblin_demolisher" in Zoom.NAMES && "suspicious_bush" in Zoom.NAMES) }
 
     // ── Судья ходов: выключен, но считает верно ──
     private fun field() = Duel(book).also { it.start(hog, hog, 1); it.elixir[0] = 10f; it.elixir[1] = 0f; it.time = 60f }

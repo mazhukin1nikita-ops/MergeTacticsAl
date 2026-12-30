@@ -46,6 +46,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 'Roboto M
   <div class="box"><h2>Колода бота</h2><p class="mute">Карты, которыми играет этот телефон.</p><div id="obox"></div><button class="btn alt" onclick="edit(1)" id="obtn"></button></div>
   <div class="box"><h2>Колода соперника</h2><p class="mute">Карты, которыми играешь ты с другого телефона.</p><div id="fbox"></div><button class="btn alt" onclick="edit(0)" id="fbtn"></button></div>
   <div class="box"><h2>Кто выбирает ходы</h2><div class="seg" id="lv"></div><p class="mute" style="margin-bottom:0">GolemSmash — сильная готовая нейросеть. Остальные — прежний ИИ приложения, от слабого к сильному.</p></div>
+  <div class="box"><h2>Полоска поверх игры</h2><div class="need"><span>Эликсир и карты тренера</span><button id="pan" onclick="panel=!panel;cmd('panel|'+(panel?1:0));paint()"></button></div><p class="mute" style="margin-bottom:0">Сверху видно, сколько у соперника эликсира, что у него в руке и что вернётся следующим. «Мой» — твой эликсир по тому же счёту: сходится со шкалой игры, значит, счёту можно верить. Полоска есть только в боях с тренером игры. С живыми игроками её не будет: они на неё не соглашались.</p></div>
   <div class="box"><h2>Журнал</h2><pre id="log"></pre><div class="row"><button class="btn alt" onclick="cmd('share')">Отправить запись</button><button class="btn alt" onclick="cmd('forget');tick()">Подогнать экран</button></div></div>
   <p class="mute">Правила Supercell запрещают ботов, даже в дружеских боях: аккаунт на этом телефоне могут заблокировать. Ставь бота на запасной. Меню и рейтинговые бои бот сам не запускает.</p>
  </div></section>
@@ -65,7 +66,7 @@ const $=i=>document.getElementById(i),app=window.Android;
 if((app&&app.dark())||(!app&&/dark/.test(location.search)))document.documentElement.classList.add('dark');
 const cmd=s=>{if(app)return JSON.parse(app.send(s));const x=new XMLHttpRequest();x.open('POST','/live',false);x.send(s);return JSON.parse(x.responseText)};
 const exit=()=>app?app.exit():0,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let I=cmd('init'),C=I.cards,S=I.s,foe=I.foe?I.foe.split(' '):[],own=I.own?I.own.split(' '):[],level=I.level,side=0,ed=[],scr='home',filt=0;
+let I=cmd('init'),C=I.cards,S=I.s,foe=I.foe?I.foe.split(' '):[],own=I.own?I.own.split(' '):[],level=I.level,panel=I.panel,side=0,ed=[],scr='home',filt=0;
 const card=k=>C.find(c=>c.key===k),mini=k=>`<div class="mini"><i>${card(k).cost}</i>${card(k).icon}</div>`;
 function go(n){for(const e of document.querySelectorAll('.scr'))e.classList.toggle('on',e.id===n);scr=n}
 function back(){if(scr==='home')exit();else{go('home');paint()}}window.back=back;
@@ -79,6 +80,7 @@ function paint(){const ok=S.cap&&S.acc,t=TXT[S.state]||TXT.off;$('state').textCo
  $('fbox').innerHTML=foe.length?`<div class="deck">${foe.map(mini).join('')}</div>`:'<p class="mute" style="margin:0">Не указана, бот узнаёт карты сам. Если вписать все 8, он реже путает войска.</p>';$('fbtn').textContent=foe.length?'Изменить':'Вписать карты';
  $('obox').innerHTML=own.length?`<div class="deck">${own.map(mini).join('')}</div>`:'<p class="mute" style="margin:0">Не указана, бот читает карты с экрана. Лучше вписать: тогда он узнает даже карту в новом оформлении.</p>';$('obtn').textContent=own.length?'Изменить':'Вписать карты';
  $('lv').innerHTML=I.levels.map(l=>`<button class="${l.key===level?'on':''}" onclick="level='${l.key}';cmd('level|'+level);paint()">${l.title}</button>`).join('');
+ $('pan').textContent=panel?'Показана':'Скрыта';$('pan').setAttribute('aria-pressed',panel);
  $('log').textContent=S.log.length?S.log.slice(-14).join('\n'):'Пока пусто.'}
 function tick(){S=cmd('poll');if(scr==='home'&&!$('go').matches(':active'))paint();else if(scr==='sight')see()}
 function edit(o){side=o;ed=[...(o?own:foe)];filt=0;go('pick');paintPick()}

@@ -5,14 +5,14 @@ import kotlin.math.min
 
 /**
  * Имена войск крупным планом. Большая сеть видит всё поле уменьшенным и на незнакомой арене путает имена, а подарки у реки и облик башен
- * принимает за войска. Эта сеть смотрит на каждую отметку отдельно, вырезкой 72 × 72 из кадра, и кроме 101 войска знает ответ «здесь войска нет».
+ * принимает за войска. Эта сеть смотрит на каждую отметку отдельно, вырезкой 72 × 72 из кадра, и кроме 103 войск знает ответ «здесь войска нет».
  * Обучена для этого приложения (tools/names): кадры и вырезки — Clash-Royale-Detection-Dataset (wty-yy), фон — поля из записей боёв.
  */
 object Zoom {
     const val S = 72
     /** Сторона вырезки в клетках и на сколько клеток её середина выше отметки. */ const val WIN = 3.561f; const val UP = 1.04f
     /** Новых карт в наборе нет: про них по-прежнему отвечает большая сеть. */
-    private val NEW = setOf("bomb", "boss_bandit", "goblin_demolisher", "goblin_machine", "goblinstein", "goblinstein_doctor", "rune_giant", "spirit_empress", "spirit_empress_mounted", "suspicious_bush")
+    private val NEW = setOf("bomb", "boss_bandit", "goblin_machine", "goblinstein", "goblinstein_doctor", "rune_giant", "spirit_empress", "spirit_empress_mounted")
     val NAMES = Names.UNITS.filter { it !in NEW }; private val at = NAMES.map { Names.UNITS.indexOf(it) }.toIntArray(); private val fresh = NEW.map { Names.UNITS.indexOf(it) }.toIntArray()
     /** Номер ответа «не войско». */ val NONE = NAMES.size
     /** Сколько весит ответ большой сети рядом с ответом этой; с какой вероятности «не войско» отметку убираем. */ @JvmField var OLD = .25f; @JvmField var DROP = .6f

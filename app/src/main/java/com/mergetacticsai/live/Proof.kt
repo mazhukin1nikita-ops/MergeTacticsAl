@@ -23,6 +23,7 @@ class Proof {
         private const val DIFF = 30
         /** Столько секунд место должно не меняться, чтобы стать частью арены. Под значком дольше: столько не живёт ни одна постройка боя. */
         const val HOLD = 20f; const val LONG = 100f; private const val RUIN = 3f
+        /** На сколько точек ноги мелкого войска ниже верха его значка. */ private const val LOW = 21.4f
         private const val SX = 15; private const val SY = 14; private const val ALIKE = .57f
         fun px(tx: Float) = Geo.GX + tx * Geo.GW
         fun py(ty: Float) = Geo.GY - Geo.VTOP + ty * Geo.GH
@@ -37,6 +38,7 @@ class Proof {
     /** Сколько отметок убрано как рисунок арены. */
     var dropped = 0; private set
     fun reset() { ready = false; dropped = 0; badges = emptyList(); yard = null }
+    /** Красные значки без полосы, над которыми сеть никого не нашла: где под ними ноги, в клетках. */ val spare = ArrayList<FloatArray>()
     /** Середина фиолетового круга на нашей половине, в клетках: соперник бросил Кладбище. null — круга нет. */
     var yard: FloatArray? = null; private set
     private val tinted = BooleanArray(SW * SH)
@@ -66,7 +68,7 @@ class Proof {
         badges = seen.filter { live(it) }; for (b in badges) b.hp = bar(view, b)
         // Один значок иногда находится дважды, со сдвигом в несколько точек: полосу верно читает только левый.
         for (b in badges) badges.firstOrNull { it.side == b.side && b.x - it.x in 4..9 && abs(it.y - b.y) <= 3 }?.let { b.hp = it.hp }
-        val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers)
+        val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers); spare.clear(); for ((k, b) in badges.withIndex()) if (b.side == 1 && b.hp < 0f && k !in whose && badges.none { it !== b && it.hp >= 0f && abs(it.x - b.x) <= 9 && abs(it.y - b.y) <= 3 }) { val x = (b.x + 4.5f - Geo.GX) / Geo.GW; val y = (b.y + LOW + Geo.VTOP - Geo.GY) / Geo.GH; if (y in 6.5f..31f && x in 0f..18f) spare += floatArrayOf(x, y) }
         val out = ArrayList<Spot>(spots.size)
         for ((i, s) in spots.withIndex()) { val m = mark[i]
             if (outside(s) || core(s, towers) || m < 0 && (still(s) || throne(s) || inside(s, towers) || rubble(s, towers)) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
@@ -159,18 +161,20 @@ class Proof {
         l.sortBy { it.c }; val used = BooleanArray(badges.size); whose = IntArray(spots.size) { -1 }; for (p in l) if (!used[p.b] && mark[p.i] < 0) { used[p.b] = true; mark[p.i] = badges[p.b].side; whose[p.i] = p.b }
     }
 
-    private val white = IntArray((W + 1) * (H + 1)); private val tall = IntArray((W + 1) * (H + 1)); private val pure = IntArray((W + 1) * (H + 1)); private val loose = Array(2) { IntArray((W + 1) * (H + 1)) }; private val solid = Array(2) { IntArray((W + 1) * (H + 1)) }; private val run = IntArray(W)
+    private val white = IntArray((W + 1) * (H + 1)); private val tall = IntArray((W + 1) * (H + 1)); private val pure = IntArray((W + 1) * (H + 1)); private val loose = Array(2) { IntArray((W + 1) * (H + 1)) }; private val solid = Array(2) { IntArray((W + 1) * (H + 1)) }; private val run = IntArray(W); private val coin = IntArray((W + 1) * (H + 1)); private val wine = IntArray((W + 1) * (H + 1))
     private fun box(m: IntArray, x: Int, y: Int, w: Int, h: Int): Int { val a = y * (W + 1) + x; val b = a + h * (W + 1); return m[b + w] - m[a + w] - m[b] + m[a] }
     /** Ищет значки: тёмно-красный или синий квадратик с белыми или золотыми цифрами. */
     fun find(v: ByteArray): List<Badge> {
         run.fill(0)
         for (y in 0 until H) { var sw = 0; var st = 0; var sp = 0; var l0 = 0; var l1 = 0; var s0 = 0; var s1 = 0; val up = y * (W + 1); val at = up + W + 1; var o = y * W * 3
+            var c0 = 0; var w0 = 0
             for (x in 0 until W) { val r = v[o].toInt() and 255; val g = v[o + 1].toInt() and 255; val b = v[o + 2].toInt() and 255; o += 3
+                if (r - b > 95 && g >= 100 && r > 165 && r - g in 11..99) c0++; if (r - g > 45 && r in 86..204 && g < 92 && b < 110) w0++
                 val gold = r > 195 && g > 135 && b < 130 && r - g < 85; val mn = min(min(r, g), b); val w = gold || (mn > 128 && max(max(r, g), b) > 188); if (gold || w && mn > 172) sp++
                 if (w) { sw++; run[x]++ } else run[x] = 0
                 if (run[x] >= 4) st++
                 if (!w) { if (r - g > 34 && r - b > 6 && r > 85 && (b + 22 >= g || r - g > 70 && b + 50 >= g)) { l0++; if (r - g > 55 && g < 112 && b * 100 < r * 74 && b + 12 >= g) s0++ } else if (b - r > 34 && b > 95 && b - g > 8 && g + 14 >= r) { l1++; if (b - r > 50 && r < 118 && b - g > 14) s1++ } }
-                val q = at + x + 1; val u = up + x + 1; white[q] = white[u] + sw; tall[q] = tall[u] + st; pure[q] = pure[u] + sp; loose[1][q] = loose[1][u] + l0; loose[0][q] = loose[0][u] + l1; solid[1][q] = solid[1][u] + s0; solid[0][q] = solid[0][u] + s1 } }
+                val q = at + x + 1; val u = up + x + 1; coin[q] = coin[u] + c0; wine[q] = wine[u] + w0; white[q] = white[u] + sw; tall[q] = tall[u] + st; pure[q] = pure[u] + sp; loose[1][q] = loose[1][u] + l0; loose[0][q] = loose[0][u] + l1; solid[1][q] = solid[1][u] + s0; solid[0][q] = solid[0][u] + s1 } }
         val all = ArrayList<Badge>()
         // tall: белый столбик из четырёх точек, кончающийся в этой точке.
         for (y in 0..H - N) for (x in 0..W - N) { val inn = box(white, x + 1, y + 1, 7, 6); if (inn < 9 || inn > 36 || box(tall, x + 1, y + 4, 7, 3) < 1 || box(pure, x + 1, y + 1, 7, 6) < 5) continue
@@ -187,14 +191,18 @@ class Proof {
     fun teach(text: String) { shapes = text.lines().filter { it.length == SX * SY * 3 }.map { l -> unit(FloatArray(l.length) { val c = l[it].code; (c - 80 - (if (c > 92) 1 else 0)).toFloat() }) } }
     private fun unit(p: FloatArray): FloatArray { for (c in 0..2) { var m = 0f; for (i in c until p.size step 3) m += p[i]; m /= SX * SY; for (i in c until p.size step 3) p[i] -= m }; var q = 0f; for (z in p) q += z * z; q = 1f / Math.sqrt(q + 1e-6).toFloat(); for (i in p.indices) p[i] *= q; return p }
     private val piece = FloatArray(SX * SY * 3)
+    private fun like(v: ByteArray, x: Int, y: Int): Float { var i = 0; for (b in y - 3..y + 10) for (a in x - 4..x + 10) { val o = (b * W + a) * 3; for (c in 0..2) piece[i++] = (v[o + c].toInt() and 255).toFloat() }; unit(piece)
+        var best = 0f; for (t in shapes) { var q = 0f; for (k in t.indices) q += t[k] * piece[k]; best = max(best, q) }; return best }
     /** У эволюции значок — красный ромб с золотым краем: по правилу квадратика он не находился, и чужого Мушкетёра-эволюцию бот считал своим. */
     private fun match(v: ByteArray, out: ArrayList<Badge>) {
         val more = ArrayList<Badge>()
         for (y in 6..H - 11) for (x in 4..W - 12) { val inn = box(white, x, y, 7, 6); if (inn < 10 || inn > 36 || box(tall, x, y + 3, 7, 3) < 1 || box(pure, x, y, 7, 6) < 5 || box(white, x, y + 6, 7, 2) > 3) continue
             if (box(loose[1], x, y + 6, 7, 3) < 6 || box(solid[1], x, y + 6, 7, 3) < 3 || box(loose[1], x, y, 7, 6) + inn < 28 || out.any { abs(it.x + 1 - x) <= 5 && abs(it.y + 1 - y) <= 5 }) continue
-            var i = 0; for (b in y - 3..y + 10) for (a in x - 4..x + 10) { val o = (b * W + a) * 3; for (c in 0..2) piece[i++] = (v[o + c].toInt() and 255).toFloat() }; unit(piece)
-            var best = 0f; for (t in shapes) { var q = 0f; for (k in t.indices) q += t[k] * piece[k]; best = max(best, q) }
+            val best = like(v, x, y)
             if (best > ALIKE) more += Badge(1, x - 1, y - 1, (best * 100).toInt()) }
+        // Золотые цифры на тёмно-красном: такие значки у улучшенных карт. По правилу белых цифр их не было видно вовсе: в бою 30.12 21:21 красных значков стало 827 вместо 632.
+        for (y in 6..H - 11) for (x in 4..W - 12) { if (box(coin, x, y, 7, 6) < 15 || box(wine, x, y + 6, 7, 2) < 9 || box(wine, x, y - 2, 7, 2) < 5 || box(coin, x, y + 6, 7, 2) > 2 || box(coin, x, y - 2, 7, 2) > 3 || out.any { abs(it.x + 1 - x) <= 5 && abs(it.y + 1 - y) <= 5 }) continue
+            val best = like(v, x, y); if (best > ALIKE - .01f) more += Badge(1, x - 1, y - 1, (best * 100).toInt()) }
         more.sortByDescending { it.q }; for (b in more) if (out.none { abs(it.x - b.x) <= 5 && abs(it.y - b.y) <= 5 }) out += b
     }
 }

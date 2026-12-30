@@ -56,9 +56,10 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 if (level == LiveHost.SMASH) { log("Загружаю GolemSmash"); big = OrtSmash(app.assets.open("live/smash.onnx").use { it.readBytes() }) }
                 if (master != null) { log("Загружаю модель, которая подсказывает «Мастеру» ходы"); big = OrtSmash(app.assets.open("live/" + master.model).use { it.readBytes() }) }
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: if (level == LiveHost.HOG) Host.RIVALS.last() else Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master, text("live/badge.txt"))
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master, text("live/badge.txt"), text("live/coach.txt")); faces(c.minis, false)
+                c.learned = { d -> prefs.edit().putString("own", d.joinToString(" ")).apply(); log("Запомнил колоду бота на следующие бои") }
                 core = c; state = "wait"; log("Бот готов, уровень «${LiveHost.title(level)}». Начни бой: играть начну сам, как увижу поле")
-                var soon = 0L; var quiet = 0; val base = System.nanoTime()
+                var up = false; var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 // Пауза между касаниями живёт между боями: один раз подобрали — дальше не ищем.
                 val pace = Pace(prefs.getLong("gap", Pace.SHORT)); c.tapped = { ok -> if (ok) { pace.landed(); if (pace.row == Pace.PROOF) log("Игра приняла ${pace.row} ходов подряд с паузой ${pace.gap} мс") } else { pace.missed(); prefs.edit().putLong("gap", pace.gap).apply(); log("Игра не заметила касание: пауза между касаниями теперь ${pace.gap} мс") } }
                 /** Берёт свежий кадр: картинку и пиксели. */
@@ -71,19 +72,23 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     // От кадра до карты: пока не измерили — 1,2 с, дальше то, что показывает сама игра.
                     val was = c.playing; val m = c.frame(frame, at, if (c.real > 0f) c.real else 1.2f)
                     if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nПриложение: ${runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"}\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${LiveHost.title(level)}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
+                    val b = if (prefs.getString("panel", "") == "0") null else c.board(); if (b != null) { PanelView.show(b); up = true } else if (up) { PanelView.hide(); up = false }
                     // Нажимаем в стороне: бот в это время уже смотрит следующий кадр.
                     if (m != null) { press?.join(); press = launch { val t = System.nanoTime(); act(m, pace.gap); c.pressed((System.nanoTime() - t) / 1e9f) }; soon = System.currentTimeMillis() + 900 }
                     if (c.playing) { next = grab(); next?.let { c.ahead(it.second) } }
                     val now = System.currentTimeMillis(); val s = soon in 1..now; if (s) soon = 0L
                     val book0 = rec; val json = c.last?.json; if (book0 != null && (c.playing || was) && book0.wants(now, s)) { write?.join(); write = launch { book0.frame(bmp, json, s); bmp.recycle() } } else bmp.recycle()
-                    if (was && !c.playing) { state = "wait"; write?.join(); if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }
+                    if (was && !c.playing) { faces(c.minis, true); state = "wait"; write?.join(); if (rec?.close() == true) log("Запись боя: Загрузки/MergeTacticsBot"); rec = null }
                     if (!c.playing) { val spent = (System.nanoTime() - t0) / 1_000_000; delay(maxOf(15L, 160L - spent)) }
                 }
             } catch (e: CancellationException) { throw e
             } catch (e: Throwable) { log("Ошибка: ${e.javaClass.simpleName}: ${e.message}")
-            } finally { rec?.close(); core?.last?.let { kept = it }; core?.close(); core = null; runCatching { nets?.close() }; runCatching { big?.close() }; state = "off" }
+            } finally { PanelView.hide(); rec?.close(); core?.last?.let { kept = it }; core?.close(); core = null; runCatching { nets?.close() }; runCatching { big?.close() }; state = "off" }
         }
     }
+    /** Мини-карты: снимки войск соперника с прошлых боёв. Лежат только на телефоне. */
+    private fun faces(m: HashMap<String, ByteArray>, save: Boolean) { runCatching { val d = java.io.File(app.filesDir, "mini").apply { mkdirs() }; val n = Zoom.S * Zoom.S * 3
+        if (save) for ((k, b) in m) java.io.File(d, k).writeBytes(b) else for (f in d.listFiles().orEmpty()) if (f.length() == n.toLong()) m[f.name] = f.readBytes() } }
     fun stop() { if (job?.isActive == true) log("Бот остановлен"); job?.cancel(); job = null }
 
     private suspend fun act(m: Move, gap: Long) { val (w, h) = screen()
