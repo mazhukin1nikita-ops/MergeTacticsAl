@@ -172,6 +172,11 @@ class MainActivity : ComponentActivity() {
         if (uri != null) loadScreenshot(uri)
     }
 
+    /** Файл с картинками карт: распаковываем в память приложения, никуда больше они не уходят. */
+    private val pickPics = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch(Dispatchers.IO) { val n = runCatching { contentResolver.openInputStream(uri)?.use { liveLoop.addArt(it) } ?: 0 }.getOrDefault(0); liveLoop.log(if (n > 0) "Загрузил картинки карт: $n" else "В этом файле нет картинок карт. Нужен karty.zip") }
+    }
+
     /** Скриншот из галереи для тактической карты: читаем, ищем занятые клетки, показываем под сеткой. */
     private fun loadScreenshot(uri: Uri) {
         scope.launch {
@@ -518,6 +523,11 @@ class MainActivity : ComponentActivity() {
         override fun askAccess() { runOnUiThread { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
         override fun openGame() { runOnUiThread { packageManager.getLaunchIntentForPackage("com.supercell.clashroyale")?.let { startActivity(it) } ?: liveLoop.log("Clash Royale на этом телефоне не установлена") } }
         override fun share() { runOnUiThread { shareBattle() } }
+        override fun askPics() { runOnUiThread { pickPics.launch(arrayOf("*/*")) } }
+        override val pics get() = liveLoop.arts
+        override fun rival() = liveLoop.foe()
+        override fun trust(on: Boolean) { liveLoop.trust(on) }
+        override val friends get() = liveLoop.friendCount
         // Два бота сразу мешали бы друг другу: кадр экрана достаётся только одному.
         override fun start(own: List<String>?, foe: List<String>?, level: String) { controller.forceStop(); loop.stop(); localLoop.stop(); liveLoop.start(scope, own, foe, level) }
         override fun stop() { liveLoop.stop() }

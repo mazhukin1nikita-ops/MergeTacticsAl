@@ -2,9 +2,11 @@ package com.mergetacticsai.live
 
 import java.util.Locale
 
-/** Мини-карта: снимок войска с поля, а пока его нет — значок. */
-class Mini(@JvmField val key: String, @JvmField val icon: String, @JvmField val cost: Int, /** 72 × 72, RGB. */ @JvmField val pic: ByteArray? = null)
-/** Что показывает полоска: эликсир соперника, четыре карты у него в руке и четыре в очереди. null — карта ещё неизвестна. */
+/** Картинка: по три байта на точку. */
+class Pic(@JvmField val w: Int, @JvmField val h: Int, @JvmField val rgb: ByteArray)
+/** Мини-карта: картинка карты, а если её не загружали — снимок войска с поля или значок. */
+class Mini(@JvmField val key: String, @JvmField val icon: String, @JvmField val cost: Int, @JvmField val pic: Pic? = null)
+/** Что показывает полоска: эликсир соперника, четыре карты у него в руке (1–4) и четыре в очереди (5–8). null — карта ещё неизвестна. */
 class Board(@JvmField val foe: Float, /** Была догадка: число приблизительное. */ @JvmField val rough: Boolean, @JvmField val hand: List<Mini?>, @JvmField val queue: List<Mini?>,
     /** Свой эликсир по тому же счёту и сколько его на шкале игры: сходятся — счёту можно верить. */ @JvmField val mine: Float, @JvmField val real: Int)
 
@@ -13,7 +15,7 @@ interface Pen {
     fun box(x: Float, y: Float, w: Float, h: Float, color: Int, round: Float = 0f)
     fun drop(x: Float, y: Float, w: Float, h: Float, color: Int)
     /** [x] — середина строки, [y] — её низ. */ fun text(s: String, x: Float, y: Float, size: Float, color: Int, edge: Int = 0)
-    fun pic(rgb: ByteArray, x: Float, y: Float, w: Float, h: Float, dim: Boolean)
+    fun pic(p: Pic, x: Float, y: Float, w: Float, h: Float, dim: Boolean)
 }
 
 /**
@@ -31,14 +33,14 @@ object Panel {
         val x0 = 98f; val one = 39f; p.box(x0 - 4, 16f, one * 10 + 8, 40f, BLACK, 8f); p.box(x0, 20f, one * 10, 32f, DARK, 5f); if (b.foe > .05f) p.box(x0, 20f, one * b.foe, 32f, PINK, 5f); for (i in 1..9) p.box(x0 + one * i - 1f, 20f, 2f, 32f, 0x66000000)
         p.drop(8f, 4f, 84f, 82f, DEEP); p.text(if (b.rough) "≈${b.foe.toInt()}" else if (b.foe >= 9.95f) "10" else say(b.foe), 50f, 70f, 40f, if (b.rough) GOLD else WHITE, BLACK)
         p.text("мой: счёт ${say(b.mine)}  игра ${if (b.real < 0) "?" else b.real}", 296f, 80f, 22f, if (b.real < 0 || kotlin.math.abs(b.mine - b.real - .5f) <= 1f) WHITE else GOLD, BLACK)
-        for (i in 0..3) card(p, b.hand.getOrNull(i), 10f + i * 100f, 92f, 96f, 140f, b.foe, 0)
-        for (i in 0..3) card(p, b.queue.getOrNull(i), 596f + i * 70f, 10f, 66f, 80f, 99f, i + 1)
+        for (i in 0..3) card(p, b.hand.getOrNull(i), 10f + i * 100f, 92f, 96f, 140f, b.foe, i + 1)
+        for (i in 0..3) card(p, b.queue.getOrNull(i), 596f + i * 70f, 10f, 66f, 80f, 99f, i + 5)
     }
     private fun card(p: Pen, m: Mini?, x: Float, y: Float, w: Float, h: Float, have: Float, turn: Int) {
-        p.box(x, y, w, h, if (turn == 1) GOLD else BLACK, 10f); p.box(x + 3, y + 3, w - 6, h - 6, SLATE, 8f); val big = h > 100
+        p.box(x, y, w, h, if (turn == 5) GOLD else BLACK, 10f); p.box(x + 3, y + 3, w - 6, h - 6, SLATE, 8f); val big = h > 100
         if (m == null) p.text("?", x + w / 2, y + h * .66f, if (big) 64f else 40f, GREY)
         else { val poor = have < m.cost; if (m.pic != null) p.pic(m.pic, x + 3, y + 3, w - 6, h - 6, poor) else p.text(m.icon, x + w / 2, y + h * .58f, if (big) 60f else 40f, WHITE); if (poor) p.box(x + 3, y + 3, w - 6, h - 6, 0x77303540, 8f)
             val s = if (big) 46f else 32f; p.drop(x + w / 2 - s / 2, y + h - s - 1, s, s, if (poor) 0xFF6B5570.toInt() else DEEP); p.text("${m.cost}", x + w / 2, y + h - s * .2f, s * .62f, WHITE, BLACK) }
-        if (turn > 0) { p.box(x + 2, y + 2, 22f, 24f, BLACK, 6f); p.text("$turn", x + 13f, y + 21f, 20f, if (turn == 1) GOLD else WHITE) }
+        val n = if (big) 30f else 22f; p.box(x + 2, y + 2, n, n + 2, BLACK, 6f); p.text("$turn", x + 2 + n / 2, y + n * .9f, n * .9f, if (turn == 5) GOLD else WHITE)
     }
 }

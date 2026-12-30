@@ -56,7 +56,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                 if (level == LiveHost.SMASH) { log("Загружаю GolemSmash"); big = OrtSmash(app.assets.open("live/smash.onnx").use { it.readBytes() }) }
                 if (master != null) { log("Загружаю модель, которая подсказывает «Мастеру» ходы"); big = OrtSmash(app.assets.open("live/" + master.model).use { it.readBytes() }) }
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: if (level == LiveHost.HOG) Host.RIVALS.last() else Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master, text("live/badge.txt"), text("live/coach.txt")); faces(c.minis, false)
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master, text("live/badge.txt"), text("live/coach.txt")); faces(c.minis, false); c.art = { pics(it) }; c.face = { rec?.face(it) }; c.friends = friends()
                 c.learned = { d -> prefs.edit().putString("own", d.joinToString(" ")).apply(); log("Запомнил колоду бота на следующие бои") }
                 core = c; state = "wait"; log("Бот готов, уровень «${LiveHost.title(level)}». Начни бой: играть начну сам, как увижу поле")
                 var up = false; var soon = 0L; var quiet = 0; val base = System.nanoTime()
@@ -86,6 +86,22 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
             } finally { PanelView.hide(); rec?.close(); core?.last?.let { kept = it }; core?.close(); core = null; runCatching { nets?.close() }; runCatching { big?.close() }; state = "off" }
         }
     }
+    /** Картинки карт, которые игрок загрузил файлом: лежат только на телефоне. */ private val art = HashMap<String, Pic?>(); val artDir get() = java.io.File(app.filesDir, "cards").apply { mkdirs() }
+    val arts get() = artDir.list()?.size ?: 0
+    @Synchronized private fun pics(k: String): Pic? = art.getOrPut(k) { runCatching { val b = android.graphics.BitmapFactory.decodeFile(java.io.File(artDir, "$k.jpg").path) ?: return@runCatching null; val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); val o = ByteArray(p.size * 3); for (i in p.indices) { o[i * 3] = (p[i] shr 16).toByte(); o[i * 3 + 1] = (p[i] shr 8).toByte(); o[i * 3 + 2] = p[i].toByte() }; Pic(b.width, b.height, o).also { _ -> b.recycle() } }.getOrNull() }
+    /** Раскладывает архив «имя карты.jpg». Чужие имена и слишком большие файлы пропускаем. */
+    fun addArt(zip: java.io.InputStream): Int { var n = 0; java.util.zip.ZipInputStream(zip).use { z -> while (true) { val e = z.nextEntry ?: break; val name = e.name.substringAfterLast('/'); if (e.isDirectory || n >= 300 || !NAME.matches(name)) continue
+        val b = ByteArrayOutputStream(); val part = ByteArray(8192); while (b.size() <= 400_000) { val r = z.read(part); if (r < 0) break; b.write(part, 0, r) }; if (b.size() in 200..400_000) { java.io.File(artDir, name).writeBytes(b.toByteArray()); n++ } } }; synchronized(this) { art.clear() }; return n }
+    private val NAME = Regex("[a-z_]{2,30}\\.jpg")
+    /** Соперники, которые знают про бота и согласны на полоску: буквы имени, по файлу на человека. */
+    private val pals get() = java.io.File(app.filesDir, "friends").apply { mkdirs() }
+    private fun friends() = pals.listFiles().orEmpty().map { f -> val b = java.nio.ByteBuffer.wrap(f.readBytes()); FloatArray(b.remaining() / 4) { b.getFloat() } }
+    val friendCount get() = pals.list()?.size ?: 0
+    /** Последний живой соперник остаётся и после того, как бот остановлен. */ private var last: LiveCore.Stranger? = null
+    private fun who(): LiveCore.Stranger? { core?.let { last = it.stranger ?: if (it.coach) null else last }; return last }
+    fun foe(): String { val s = who()?.shot ?: return ""; val b = Bitmap.createBitmap(IntArray(s.w * s.h) { val o = it * 3; (255 shl 24) or ((s.rgb[o].toInt() and 255) shl 16) or ((s.rgb[o + 1].toInt() and 255) shl 8) or (s.rgb[o + 2].toInt() and 255) }, s.w, s.h, Bitmap.Config.ARGB_8888); val o = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 85, o); b.recycle(); return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP) }
+    fun trust(on: Boolean) { if (!on) { pals.listFiles().orEmpty().forEach { it.delete() }; core?.friends = emptyList(); log("Забыл всех отмеченных соперников"); return }
+        val s = who() ?: return; val b = java.nio.ByteBuffer.allocate(s.name.size * 4); for (z in s.name) b.putFloat(z); java.io.File(pals, "${System.currentTimeMillis()}").writeBytes(b.array()); core?.trust(s); last = null; log("Отметил соперника: он знает про бота и согласен на полоску") }
     /** Мини-карты: снимки войск соперника с прошлых боёв. Лежат только на телефоне. */
     private fun faces(m: HashMap<String, ByteArray>, save: Boolean) { runCatching { val d = java.io.File(app.filesDir, "mini").apply { mkdirs() }; val n = Zoom.S * Zoom.S * 3
         if (save) for ((k, b) in m) java.io.File(d, k).writeBytes(b) else for (f in d.listFiles().orEmpty()) if (f.length() == n.toLong()) m[f.name] = f.readBytes() } }

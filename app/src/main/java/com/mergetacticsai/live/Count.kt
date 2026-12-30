@@ -18,21 +18,30 @@ class Count(private val book: CardBook) {
     class Play(@JvmField val card: Int, @JvmField var at: Float, @JvmField val cost: Float, /** Для догадки: в каком промежутке она могла быть сыграна. */ @JvmField val since: Float = at, @JvmField val till: Float = at)
     val plays = ArrayList<Play>()
     /** Сколько эликсира у соперника сейчас. */ var elixir = START; private set
-    /** Что у него в руке: известные карты, на месте неизвестных −1. */ val hand = IntArray(4) { -1 }
-    /** Что вернётся в руку, по очереди: первая — следующая. */ val queue = IntArray(4) { -1 }
+    /**
+     * Круг из восьми карт: первые четыре в руке, пятая — следующая. Сыгранная карта встаёт восьмой, остальные за ней сдвигаются на одну вперёд.
+     * −1 — карту ещё не видели.
+     */
+    val line = IntArray(8) { -1 }
+    /** Что у него в руке. */ val hand get() = line.copyOfRange(0, 4)
+    /** Что вернётся в руку, по очереди: первая — следующая. */ val queue get() = line.copyOfRange(4, 8)
     /** Была догадка, и с тех пор шкала ещё не наполнилась до конца: число приблизительное. */ var rough = false; private set
 
-    /** [shown] — карты, которые бот видел; [now] — секунда боя; [from] — с какой секунды смотрим; [deck] — колода соперника, если известна целиком. */
-    fun run(shown: List<Shown>, now: Float, from: Float = 0f, deck: Collection<Int> = emptyList()): Float {
-        plays.clear(); for (s in shown.sortedBy { it.at }) add(s, from, deck)
+    /** [shown] — карты, которые бот видел; [now] — секунда боя; [from] — с какой секунды смотрим; [deck] — колода соперника, если известна целиком;
+     *  [fresh] — войска, которые уже на поле, но ещё не узнаны: эликсир за них потрачен. */
+    fun run(shown: List<Shown>, now: Float, from: Float = 0f, deck: Collection<Int> = emptyList(), fresh: List<Play> = emptyList()): Float {
+        plays.clear(); val wait = fresh.sortedBy { it.at }.toMutableList()
+        for (s in shown.sortedBy { it.at }) { while (wait.isNotEmpty() && wait[0].at <= s.at) plays += wait.removeAt(0); add(s, from, deck) }; plays += wait
         var e = min(MAX, START + gain(from)); var t = from; rough = false
         for (p in plays) { val a = max(t, min(p.at, now)); val was = e + gain(a) - gain(t); if (was >= MAX) rough = false; e = min(MAX, was); t = a
             if (p.card < 0 || e < p.cost - SLACK) rough = true; e = max(0f, e - p.cost) }
         val was = e + gain(max(now, t)) - gain(t); if (was >= MAX) rough = false; elixir = min(MAX, was)
-        val last = plays.takeLast(4); queue.fill(-1); for ((i, p) in last.withIndex()) queue[4 - last.size + i] = p.card
-        val known = (plays.mapNotNull { p -> p.card.takeIf { it >= 0 } } + deck).distinct().filter { c -> last.none { it.card == c } }
-        // Первой в руке стоит та карта, что лежит в ней дольше всех.
-        val order = known.sortedBy { c -> plays.indexOfLast { it.card == c } }.take(4); for (i in 0..3) hand[i] = order.getOrElse(i) { -1 }
+        val l = ArrayList<Int>(); repeat(8) { l += -1 }
+        for (p in plays) { var i = if (p.card >= 0) l.indexOf(p.card) else -1; if (i < 0) i = (0..3).firstOrNull { l[it] < 0 } ?: -1
+            // Рука вся известна, а сыграно что-то невидимое: вероятнее всего, заклинание.
+            if (i < 0) i = if (p.card >= 0) l.indexOf(-1).coerceAtLeast(0) else (0..3).firstOrNull { book.cards[l[it]].spell } ?: 0
+            l.removeAt(i); l += p.card }
+        for (i in 0..7) line[i] = l[i]
         return elixir
     }
 
@@ -53,8 +62,6 @@ class Count(private val book: CardBook) {
     private fun put(m: Play, from: Float) { var best = -1f; var k = plays.count { it.at <= m.since }; var e = min(MAX, START + gain(from)); var t = from
         for (j in 0..plays.size) { val a = if (j < plays.size) min(plays[j].at, m.till) else m.till; e = min(MAX, e + max(0f, gain(max(a, t)) - gain(t))); t = max(a, t); if (a > m.since && a <= m.till && e > best) { best = e; k = j; m.at = max(m.since + .1f, a - .3f) }; if (j == plays.size || plays[j].at >= m.till) break; e = max(0f, e - plays[j].cost) }
         plays.add(k, m) }
-
-    /** Через сколько карт вернётся карта, стоящая в очереди на месте [i]. */ fun wait(i: Int) = i + 1
 
     companion object {
         /** Сколько осталось к секунде [now] после этих трат: пары «когда, сколько». */

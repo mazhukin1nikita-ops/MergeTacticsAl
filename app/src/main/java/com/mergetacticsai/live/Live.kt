@@ -84,7 +84,7 @@ class LiveCore(
         fun id(n: String?) = if (n == null) Reading.NONE else book.cardIx[n] ?: Reading.ODD
         val s = see.get(); val alive = BooleanArray(6) { b.hp[it] > 0f }; val spots = swarm(zoom(f, g, proof.check(view, Look.spots(s, Tracker.KEEP, alive), if (ck >= 0f) ck else if (turn < 3) 99f else b.time, now, alive), b.tracks.list))
         val r = Reading(spots, ck, el, hp, bars, IntArray(4) { id(hand.name(it)) }, id(hand.nextName), BooleanArray(6) { it in which }, part, fast, hud.weak.clone(), proof.yard)
-        b.see(r, now); if (turn in 2..60 && !coach && turn % 2 == 0 && referee.sees(f)) { coach = true; say("Соперник — тренер игры") }; if (turn == 61 && !coach) say("Соперник — не тренер: полоску с его эликсиром и картами не показываю"); portrait(f, g, b); eyesMs = ((System.nanoTime() - t0) / 1_000_000).toInt()
+        b.see(r, now); meet(f); portrait(f, g, b); if (b.faces.isNotEmpty()) { for (q in b.faces) face(Zoom.cut(f, g, listOf(Spot(1, q.x, q.y, 1f, NO)))); b.faces.clear() }; eyesMs = ((System.nanoTime() - t0) / 1_000_000).toInt()
         while (said < b.log.size) log(b.log[said++])
         // Подгонку, сделанную в спешке, уточняем в первые секунды боя: тогда целы все башни. Считает её отдельный поток, а бот в это время играет.
         val ready = fitting; if (ready != null && ready.isDone) { fitting = null; val (q, note) = runCatching { ready.get() }.getOrDefault(null to ""); if (q != null) { if (q != g) proof.reset(); geo = q; keep(q); fits = 0; log("Экран подогнан точнее: $note") } }
@@ -104,7 +104,7 @@ class LiveCore(
     private fun zoom(f: Frame, g: Geo, l: List<Spot>, tr: List<Track>): List<Spot> { if (l.isEmpty()) return l
         // Войско, чьё имя уже доказано, крупно смотрим через два кадра на третий: имя берём из его следа, а время идёт на новых.
         val old = arrayOfNulls<Spot>(l.size); for ((i, s) in l.withIndex()) { val near = tr.filter { hypot(it.x + it.vx * .2f - s.x, it.y + it.vy * .2f - s.y) < 1.6f }; val t = near.singleOrNull() ?: continue
-            if (t.side == s.side && t.hits >= 6 && t.mass > 1f && t.sure > SURE && t.doubt in 0f..<.35f && (t.id + turn) % 3 != 0 && l.none { it !== s && hypot(it.x - s.x, it.y - s.y) < 1.8f }) old[i] = Spot(s.side, s.x, s.y, s.p, FloatArray(t.name.size) { t.name[it] / t.mass }, s.mark, s.blind, s.hp, t.doubt) }
+            if (t.side == s.side && t.hits >= 6 && t.mass > 1f && t.sure > SURE && t.doubt in 0f..<.35f && t.clash == 0 && (t.id + turn) % 3 != 0 && l.none { it !== s && hypot(it.x - s.x, it.y - s.y) < 1.8f }) old[i] = Spot(s.side, s.x, s.y, s.p, FloatArray(t.name.size) { t.name[it] / t.mass }, s.mark, s.blind, s.hp, t.doubt) }
         val ask = l.filterIndexed { i, _ -> old[i] == null }; spared += l.size - ask.size; asks += ask.size; if (ask.isEmpty()) return old.map { it!! }
         val p = nets.names(ask.size, Zoom.cut(f, g, ask)) ?: return l; var k = 0; return l.indices.mapNotNull { i -> old[i] ?: Zoom.merge(l[i], p[k++]) } }
     /** Из пятнадцати скелетов Армии сеть отмечала двух или трёх, и бот шёл в неё Хогом. Лишние красные значки рядом с мелким войском — такие же, как оно. */
@@ -114,16 +114,26 @@ class LiveCore(
             val q = at ?: break; val s = by!!; free.remove(q); if (best < .3f) continue; val n = Spot(1, q[0], q[1], .6f, s.name, 1, false, 1f, s.odd); out += n; herd += n }
         return if (out.size - l.size < 2) l else out }
     private fun small(n: FloatArray): Boolean { var b = 0; for (i in n.indices) if (n[i] > n[b]) b = i; return b in LITTLE }
-    private val referee = Tutor(tutor); /** Идёт бой с тренером игры, а не с человеком. */ var coach = false; private set
+    private val referee = Tutor(tutor); /** Соперник — тренер игры или человек, который знает про бота и согласен: можно показывать полоску. */ var coach = false; private set
+    /** Имена тех, кто знает про бота и согласен, см. [Header]. */ var friends: List<FloatArray> = emptyList()
+    /** Последний живой соперник, о котором ещё не спрашивали: буквы имени и картинка. */ class Stranger(val name: FloatArray, val shot: Pic); @Volatile var stranger: Stranger? = null
+    private fun meet(f: Frame) { if (turn > 61 || coach) return
+        if (turn >= 2 && turn % 2 == 0 && turn <= 60) { if (referee.sees(f)) { coach = true; stranger = null; say("Соперник — тренер игры") } else if (friends.any { Header.like(f, it) > Header.SAME }) { coach = true; stranger = null; say("Этот соперник знает про бота: показываю полоску") } }
+        if (!coach && turn == 8) stranger = Header.letters(f)?.let { Stranger(it, Header.shot(f)) }
+        if (!coach && turn == 61) say("Соперник — живой игрок. Полоску не показываю: если он знает про бота и согласен, отметь это в окне бота") }
+    /** Игрок отметил последнего соперника: полоска появится сразу, если бой ещё идёт. */
+    fun trust(s: Stranger) { friends = friends + listOf(s.name); if (stranger === s) { stranger = null; if (playing) coach = true } }
     /** Снимки войск соперника с поля: ими бот рисует мини-карты. Живут между боями. */ val minis = HashMap<String, ByteArray>(); private val best = HashMap<String, Float>()
     private fun portrait(f: Frame, g: Geo, b: Brain) { if (turn % 3 != 0) return
         for (t in b.tracks.list) { if (t.side != 1 || t.card < 0 || t.unit < 0 || t.hits < 3 || b.tick - t.last > .05f || t.y < 1.5f || t.y > 30f) continue; val c = book.cards[t.card]; if (!b.shows(c, t.unit)) continue
             // Лучший снимок — уверенное имя, целое войско и никого рядом.
             val v = min(t.sure, 6f) + (if (t.hp < 0f || t.hp > .8f) 2f else 0f) - b.tracks.list.count { it !== t && hypot(it.x - t.x, it.y - t.y) < 1.6f } + min(t.hits, 6) * .3f
             if (v > (best[c.key] ?: 1.5f) + .3f) { best[c.key] = v; minis[c.key] = Zoom.cut(f, g, listOf(Spot(1, t.x, t.y, 1f, t.name))) } } }
+    /** Картинка карты, если её загрузили. */ var art: (String) -> Pic? = { null }
+    /** Снимок 72 × 72 каждой карты, которую бот засчитал сопернику: идёт в запись, чтобы потом проверить, не обознался ли он. */ var face: (ByteArray) -> Unit = {}
     /** Что показать на полоске; null — боя нет, соперник не тренер или счёт ещё не начат. */
     fun board(): Board? { val b = brain ?: return null; if (!playing || !coach || b.time < 3f) return null
-        fun mini(c: Int) = if (c < 0) null else book.cards[c].let { Mini(it.key, it.icon, it.cost, minis[it.key]) }
+        fun mini(c: Int) = if (c < 0) null else book.cards[c].let { Mini(it.key, it.icon, it.cost, art(it.key) ?: minis[it.key]?.let { p -> Pic(Zoom.S, Zoom.S, p) }) }
         return Board(b.rival, b.count.rough, b.count.hand.map { mini(it) }, b.count.queue.map { mini(it) }, b.mineCount, last?.el ?: -1) }
     private fun hypot(a: Float, b: Float) = kotlin.math.sqrt(a * a + b * b)
     /** Колода бота: какую вписали, а потом — какую сам прочитал с экрана. Иначе он каждый бой первые полминуты искал бы Пушку, которой в колоде давно нет. */ private var mine = own; var learned: (List<String>) -> Unit = {}
@@ -166,7 +176,7 @@ class LiveCore(
     private fun finish() { val b = brain ?: return; brain = null; val (my, his) = b.crowns(); score[0]++
         log("Бой окончен. Короны: бот $my, соперник $his. ${if (my > his) "Победа" else if (his > my) "Поражение" else "Ничья"}. Время ${b.time.toInt()} с. Убрано ложных отметок: ${proof.dropped}, своих принято за чужих и исправлено: ${b.tracks.turned}"); if (my > his) score[1]++ else if (his > my) score[2]++; last?.let { last = Shot(it.view, it.json) }; log(times.report()); log("Ходов $plays. Почему не ходил: " + skips.entries.sortedByDescending { it.value }.joinToString { "${it.key} — ${it.value}" }); log("Имён крупным планом $asks, взято из следа $spared. Судья: отменил ${b.fixes[0]}, поправил прицел ${b.fixes[1]}, здание заранее ${b.fixes[2]}, отправил Хога ${b.fixes[3]}") }
 
-    private fun json(b: Brain, r: Reading): String { val q = StringBuilder("{\"time\":${b.time.toInt()},\"el\":${r.elixir},\"foe\":${"%.1f".format(java.util.Locale.US, b.rival)},\"turn\":[${(b.count.hand + b.count.queue).joinToString(",") { c -> if (c < 0) "\"?\"" else "\"${book.cards[c].key}\"" }}],\"hand\":["); r.hand.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append(if (h < 0) "\"\"" else "\"${book.cards[h].key}\"") }
+    private fun json(b: Brain, r: Reading): String { val q = StringBuilder("{\"time\":${b.time.toInt()},\"el\":${r.elixir},\"foe\":${"%.1f".format(java.util.Locale.US, b.rival)},\"mine\":${"%.1f".format(java.util.Locale.US, b.mineCount)},\"turn\":[${(b.count.hand + b.count.queue).joinToString(",") { c -> if (c < 0) "\"?\"" else "\"${book.cards[c].key}\"" }}],\"hand\":["); r.hand.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append(if (h < 0) "\"\"" else "\"${book.cards[h].key}\"") }
         q.append("],\"next\":\"${if (r.next < 0) "" else book.cards[r.next].key}\",\"deck\":\"${deck.joinToString(" ")}\",\"hp\":["); b.hp.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append((h * 100).toInt()) }; q.append("],\"seen\":["); b.memory.seen.forEachIndexed { i, c -> if (i > 0) q.append(','); q.append("\"${book.cards[c].key}\"") }; q.append("],\"units\":["); var n = 0
         for (t in b.tracks.list) { if (!t.firm || t.unit < 0) continue; if (n++ > 0) q.append(','); q.append("[${t.side},${"%.1f".format(java.util.Locale.US, t.x)},${"%.1f".format(java.util.Locale.US, t.y)},\"${b.title(t.unit)}\"]") }
         return q.append("],\"eyes\":$eyesMs,\"net\":$netMs,\"think\":$thinkMs,\"why\":\"${b.why.replace('"', '\'')}\"}").toString() }
