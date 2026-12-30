@@ -89,10 +89,10 @@ class LiveCore(
         if (fitting == null && fits in 1..3 && now > refit && b.time < 60f) { refit = now + 2.5f; fits++; fitting = spare.submit(Callable { val was = aside.rate(f, g); val q = aside.run(f, g); (if (q != null && aside.score >= 5.4f && aside.rate(f, q) > was + .5f) q else null) to aside.note }) }
         if (now - asked > 2.5f && b.tracks.list.any { it.side == 1 && it.marks >= 3 && it.hits >= 3 && it.doubt > .55f }) { strange = true; asked = now }
         confirm(r, now)
-        times(b); val again = retry; retry = null; b.why = "карта в пути"
+        times(b); val again = retry; retry = null; b.why = if (wait != null) "карта в пути" else "между решениями"
         val t1 = System.nanoTime(); var m: Move? = null
         if (again != null && now < free + 2f) { m = again; b.failed(again.order); b.played(again.order, lag); wait = Wait(again, now, el, true) }
-        else if (wait == null && now >= free && now >= nextMove) { nextMove = now + if (master == null && smash != null) .1f else (master?.lv ?: rival.lv).every * .5f
+        else if (!mute && wait == null && now >= free && now >= nextMove) { nextMove = now + if (master == null && smash != null) .1f else (master?.lv ?: rival.lv).every * .5f
             val o = b.decide(r, lag); if (o != null) { step = Steps(o.card.name).also { it.grab = grab; it.eyes = eyesMs / 1000f; it.mind = (System.nanoTime() - t1) / 1e9f; times.add(it) }; val c = g.slot(o.slot); m = Move(c[0] / f.w, c[1] / f.h, g.sx(o.x) / f.w, g.sy(o.y) / f.h, o, false); b.played(o, lag); wait = Wait(m, now, el, false); plays++; log("Ставлю «${o.card.name}» в клетку ${o.x.toInt()}, ${o.y.toInt()} (эликсир $el). Причина: ${b.why}") } else skips.merge(b.why.substringBefore(" (").replace(DIGITS, "").trim(), 1, Int::plus) }
         thinkMs = ((System.nanoTime() - t1) / 1_000_000).toInt()
         last = Shot(view.copyOf(), json(b, r)); return m
@@ -106,6 +106,8 @@ class LiveCore(
         val ask = l.filterIndexed { i, _ -> old[i] == null }; spared += l.size - ask.size; asks += ask.size; if (ask.isEmpty()) return old.map { it!! }
         val p = nets.names(ask.size, Zoom.cut(f, g, ask)) ?: return l; var k = 0; return l.indices.mapNotNull { i -> old[i] ?: Zoom.merge(l[i], p[k++]) } }
     private fun hypot(a: Float, b: Float) = kotlin.math.sqrt(a * a + b * b)
+    /** Только смотреть и помнить, ходов не делать: для разбора записей. */ @JvmField var mute = false
+    /** Карты в руке по номерам. */ fun palm() = IntArray(4) { i -> hand.name(i)?.let { book.cardIx[it] } ?: -1 }
     /** С какой уверенности имя войска считаем доказанным. */ @JvmField var SURE = 8f
     /** Сколько войск за бой смотрели крупно и сколько обошлись именем из следа. */ var asks = 0; private set
     var spared = 0; private set
