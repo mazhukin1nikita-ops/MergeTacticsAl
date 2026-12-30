@@ -10,7 +10,7 @@ import kotlin.math.pow
 interface SmashNet { /** Семь чисел «ждать, карта 1–4, способность 1–2», потом 4 × 576 клеток. */ fun run(obs: IntArray, open: ByteArray): FloatArray }
 
 /** Карта соперника, показанная на поле: номер карты, когда и где. */
-class Shown(@JvmField val card: Int, @JvmField val at: Float, @JvmField val x: Float, @JvmField val y: Float)
+class Shown(@JvmField val card: Int, @JvmField val at: Float, @JvmField val x: Float, @JvmField val y: Float, /** Когда долетит брошенное заклинание: до этого никто не знает, куда оно летит. */ @JvmField val land: Float = at)
 
 /**
  * Играет моделью GolemSmash (автор willyy5, лицензия MIT, первое место в рейтинге TowerBench на декабрь 2026-го).
@@ -46,6 +46,7 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
     /** Своя команда, которая ещё не сработала. */
     class Wait(val slot: Int, val card: Int, val x: Float, val y: Float, val left: Float)
 
+    /** Через сколько тысячных секунды придёт следующая карта вместо сыгранной; −1 — неизвестно. */ @JvmField var draw = -1
     /**
      * Описывает поле глазами стороны [s]. [elixir] — свой эликсир, [foeElixir] — расчётный эликсир соперника, [shown] — его карты по порядку,
      * [waits] — свои карты в пути.
@@ -57,7 +58,7 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         val t = d.time; val tick = Math.round(t * 20f) + 1; o[0] = tick; o[2] = (elixir * 10000f).toInt(); o[3] = waits.sumOf { book.cards[it.card].cost } * 10000; o[4] = d.crowns[s]; o[5] = d.crowns[e]
         val dk = d.deck[s]
         for (i in 0..3) { val shut = s == 0 && d.shut shr i and 1 == 1; o[7 + i] = if (shut) -1 else card[dk[i]]; o[11 + i] = if (shut) 0 else book.cards[dk[i]].cost; o[15 + i] = if (waits.any { it.slot == i }) 1 else 0 }
-        if ((0..3).any { o[7 + it] < 0 }) o[6] = 500; val same = order(dk); o[19] = card[dk[4]]; for (i in 0..7) { o[20 + i] = card[same[i]]; o[192 + i] = 11; o[200 + i] = -1 }
+        o[6] = if (draw >= 0) draw else if ((0..3).any { o[7 + it] < 0 }) 500 else 0; val same = order(dk); o[19] = card[dk[4]]; for (i in 0..7) { o[20 + i] = card[same[i]]; o[192 + i] = 11; o[200 + i] = -1 }
         val seen = shown.map { it.card }.distinct().take(8); for (i in 0..7) o[28 + i] = if (i < seen.size) card[seen[i]] else -1
         // Левая и правая — как их видит игрок: у стороны 1 поле повёрнуто.
         fun tower(at: Int, k: Int) { o[at] = d.hp[k].toInt().let { if (d.hp[k] > 0f) max(1, it) else 0 }; o[at + 1] = d.u(k).hp.toInt() }
@@ -68,7 +69,7 @@ class Smash(private val book: CardBook, private val net: SmashNet, text: String,
         for (k in 0..1) { o[101 + k * 6] = -1; o[102 + k * 6] = -1; o[103 + k * 6] = 0; o[105 + k * 6] = -1 }
         o[114] = shown.size; o[115] = (foeElixir.coerceIn(0f, 10f) * 10000f).toInt()
         for (i in 0..7) { val a = 116 + i * 9; val p = shown.getOrNull(shown.size - 1 - i); if (p == null) { o[a] = -1; o[a + 1] = -1; continue }
-            val c = book.cards[p.card]; o[a] = card[p.card]; o[a + 1] = card[p.card]; o[a + 3] = max(1, Math.round((t - p.at) * 20f)); o[a + 4] = fx(p.x); o[a + 5] = fy(p.y); o[a + 6] = kind(c); o[a + 7] = 3; o[a + 8] = o[a + 3] }
+            val c = book.cards[p.card]; o[a] = card[p.card]; o[a + 1] = card[p.card]; o[a + 3] = max(1, Math.round((t - p.at) * 20f)); val up = t < p.land; o[a + 4] = if (up) -1 else fx(p.x); o[a + 5] = if (up) -1 else fy(p.y); o[a + 6] = kind(c); o[a + 7] = if (up) 1 else 3; o[a + 8] = o[a + 3] - Math.round((p.land - p.at) * 20f) }
         for (i in 0..3) o[188 + i] = card[dk[4 + i]]
         rows(d, s, ::fx, ::fy); mask(d, s, elixir, waits)
     }

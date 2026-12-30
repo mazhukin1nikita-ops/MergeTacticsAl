@@ -53,6 +53,8 @@ class Words(val book: CardBook, smashNames: String, onnx: ByteArray, j: Judge) {
         val back = old.withIndex().associate { it.value to it.index }; for (i in to.indices) to[i] = back[j.names[i]] ?: -1
         val bb = oldBuffs.withIndex().associate { it.value to it.index }; for (i in toBuff.indices) toBuff[i] = bb[j.buffs[i]] ?: -1 }
 
+    private val rolls = mapOf("LogProjectileRolling" to "log", "LogProjectile" to "log", "BarbLogProjectileRolling" to "barb_barrel", "BarbLogProjectile" to "barb_barrel").mapNotNull { (n, c) -> j.names.indexOf(n).takeIf { it >= 0 }?.let { it to (book.cardIx[c] ?: -1) } }.toMap()
+    /** Заклинание по номеру судьи: и то, что летит, и то, что катится. */ fun spell(i: Int) = rolls[i] ?: spells[i]
     /** Поле судьи в номерах модели. */
     fun smash(o: IntArray, z: IntArray) { o.copyInto(z); fun f(i: Int) { if (z[i] >= 0) z[i] = to[z[i]] }
         for (i in 7..10) f(i); f(19); for (i in 20..35) f(i); for (k in 0..3) f(65 + k * 4); f(101); f(107); for (k in 0..7) { f(116 + k * 9); f(117 + k * 9) }; for (i in 188..191) f(i)

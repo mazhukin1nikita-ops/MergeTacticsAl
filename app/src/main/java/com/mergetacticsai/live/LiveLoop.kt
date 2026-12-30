@@ -70,7 +70,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     quiet = 0; val (bmp, frame, at) = shot; val t0 = System.nanoTime()
                     // От кадра до карты: пока не измерили — 1,2 с, дальше то, что показывает сама игра.
                     val was = c.playing; val m = c.frame(frame, at, if (c.real > 0f) c.real else 1.2f)
-                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${LiveHost.title(level)}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
+                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nПриложение: ${runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"}\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${LiveHost.title(level)}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
                     // Нажимаем в стороне: бот в это время уже смотрит следующий кадр.
                     if (m != null) { press?.join(); press = launch { val t = System.nanoTime(); act(m, pace.gap); c.pressed((System.nanoTime() - t) / 1e9f) }; soon = System.currentTimeMillis() + 900 }
                     if (c.playing) { next = grab(); next?.let { c.ahead(it.second) } }

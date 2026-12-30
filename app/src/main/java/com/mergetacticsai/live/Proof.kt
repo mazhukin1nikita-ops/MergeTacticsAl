@@ -44,11 +44,12 @@ class Proof {
         var n = 0; for (i in 0 until SW * SH) { val q = i * 3; val r = cur[q] - back[q]; val g = cur[q + 1] - back[q + 1]; val b = cur[q + 2] - back[q + 2]; val t = known[i] && b - g > 22f && r - g > 4f; tinted[i] = t; if (t) n++ }
         if (n < SW * SH * .022f || shade > .3f) return null
         val one = Geo.GW / 4; val high = Geo.GH / 4; var best = 0f; var at: FloatArray? = null
-        fun try1(cx: Float, cy: Float) { val x = px(cx) / 4; val y = py(cy) / 4; var a = 0; var s = 0; var e = 0; var o = 0
+        fun try1(cx: Float, cy: Float) { val x = px(cx) / 4; val y = py(cy) / 4; var a = 0; var s = 0; var e = 0; var o = 0; var w = 0; var z0 = 0; var q = 0; var q0 = 0
             for (v in max(0, (y - 5.6f * high).toInt())..min(SH - 1, (y + 5.6f * high).toInt())) for (u in max(0, (x - 5.6f * one).toInt())..min(SW - 1, (x + 5.6f * one).toInt())) {
                 val dx = (u + .5f - x) / one; val dy = (v + .5f - y) / high; val d = dx * dx + dy * dy; val i = v * SW + u
+                if (d < 8.4f) { q0++; if (tinted[i]) q++ } else if (d in 11f..15.2f) { z0++; if (tinted[i]) w++ }
                 if (d < 12.25f) { a++; if (tinted[i]) s++ } else if (d in 21.2f..31.4f) { e++; if (tinted[i]) o++ } }
-            val z = if (a < 60) 0f else s / a.toFloat(); if (z > best && (e == 0 || o < e * .14f)) { best = z; at = floatArrayOf(cx, cy, z, if (e == 0) 0f else o / e.toFloat()) } }
+            val z = if (a < 60) 0f else s / a.toFloat(); if (z > best && (e == 0 || o < e * .14f)) { best = z; at = floatArrayOf(cx, cy, z, if (e == 0) 0f else o / e.toFloat(), w / max(1f, z0.toFloat()), q / max(1f, q0.toFloat())) } }
         // Сначала крупным шагом, потом вокруг лучшего места.
         for (cy in 18..30) for (cx in 1..17) try1(cx.toFloat(), cy.toFloat()); val a = at ?: return null; for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) try1(a[0] + dx * .5f, a[1] + dy * .5f)
         return if (best > .32f) at else null
