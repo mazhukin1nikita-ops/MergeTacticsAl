@@ -21,7 +21,7 @@ class StrangerTest {
 
     @Test fun `лиловый круг Ярости — не Кладбище`() {
         fun go(edge: (Float) -> Float): List<String> { val b = brain(); var t = 0f; while (t < 8f) { b.see(read(emptyList(), yard = if (t in 4f..7f) floatArrayOf(4f, 23f, .7f, 0f, .7f * edge(t - 4f), .7f) else null), t); t += .25f }; return paid(b) }
-        assertEquals(listOf("Кладбище"), go { 1f }); assertEquals("край круга пустой: это Ярость Дровосека", emptyList<String>(), go { a -> if (a < .3f) .85f else .5f - .1f * a }) }
+        assertEquals(listOf("Кладбище"), go { 1f }); assertEquals("край круга пустой: это Ярость Дровосека", emptyList<String>(), go { a -> if (a < 1.1f) .85f else .3f }) }
 
     @Test fun `рассыпавшаяся Армия скелетов — не карта Скелеты`() { val b = brain(); var t = 0f
         while (t < 7f) { val l = ArrayList<Spot>(); if (t > 2f) for (i in 0..4) l += spot(1, 6f + i * 1.1f, 9f + (t - 2f) * 1.2f, "skeleton"); if (t > 4.2f) for (i in 0..1) l += spot(1, 5f - i, 12f + (t - 4.2f) * 1.2f + i, "skeleton"); b.see(read(l), t); t += .25f }
@@ -48,4 +48,13 @@ class StrangerTest {
         b.see(read(emptyList(), air = listOf(Bolt(c, 9f, 5f))), t); assertTrue("одна вспышка — ещё не карта", paid(b).isEmpty()); for (k in 1..5) { t += .2f; b.see(read(emptyList(), air = listOf(Bolt(c, 9f - k * .4f, 5f + k * 1.55f))), t); b.world(hog.copyOf(4), hog[4]) }
         assertEquals(1, paid(b).size); val d = b.world(hog.copyOf(4), hog[4]); assertTrue("бочка летит в просчёте", (0 until d.pn).any { d.ps[it] == 1 && d.pc[it] == c })
         while (t < 9f) { t += .2f; b.see(read(emptyList()), t); b.world(hog.copyOf(4), hog[4]) }; assertEquals("второй раз не платим", 1, paid(b).size) }
+
+    private fun tower(el: Int, hp: IntArray, bars: BooleanArray, fill: FloatArray? = null, clock: Float = -1f) = Reading(emptyList(), clock, el, hp, bars, hog.copyOf(4), hog[4], fill = fill)
+    @Test fun `«6» над спящим королём — не здоровье`() { fun go(on: Boolean): Float { Brain.BARE = on; try { val b = brain(); var t = 0f; while (t < 9f) { b.see(tower(6, IntArray(6) { if (it % 3 == 2) (if (it == 5 && t > 2f) 6 else -1) else 4858 }, BooleanArray(6) { it % 3 != 2 }), t); t += .25f }; return b.hp[5] } finally { Brain.BARE = true } }
+        assertEquals(1f, go(true), 0f); assertTrue("без правила бот верил, что король при смерти", go(false) < .01f) }
+    @Test fun `счёт в дополнительное время не бывает ничьей`() { val b = brain(); var t = 0f; val up = BooleanArray(6) { true }
+        fun see(l: Int, r: Int, k: Int, fl: Int, fr: Int, fk: Int, c: Float) { val h = intArrayOf(l, r, k, fl, fr, fk); b.see(tower(5, h, BooleanArray(6) { h[it] > 0 || it % 3 == 2 }, FloatArray(6) { i -> if (h[i] <= 0) -1f else if (i % 3 == 2) h[i] / 7678f else h[i] / 4858f }, c), t); t += .25f }
+        repeat(8) { see(4858, 4858, -1, 4858, 4858, -1, 150f) }; repeat(30) { see(-1, 4268, 5602, 4858, -1, 7475, 175f) }; assertEquals(0f, b.hp[0], 0f); assertEquals(0f, b.hp[4], 0f)
+        for (k in 5 downTo 1) repeat(3) { see(-1, 4268, k * 200, 3817, -1, 7475, 210f) }; b.ending(intArrayOf(-1, 4268, 200, 3817, -1, 7475), up); b.ending(IntArray(6) { -1 }, BooleanArray(6)); b.ending(IntArray(6) { -1 }, BooleanArray(6)); b.ending(IntArray(6) { -1 }, BooleanArray(6))
+        assertArrayEquals(intArrayOf(1, 3), b.crowns()) }
 }

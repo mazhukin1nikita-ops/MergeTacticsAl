@@ -168,9 +168,9 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
      */
     fun bars(f: Frame, g: Geo): Pair<FloatArray, BooleanArray> { val up = BooleanArray(6); val n = 66; val on = IntArray(n + 1); val off = IntArray(n + 1)
         val part = FloatArray(6) { i -> if (i % 3 == 2) return@FloatArray king(f, g, i >= 3).also { up[i] = it >= 0f }
-            // Чужие полосы на разных аренах висят на разной высоте: у высоких башен ниже.
+            // Полосы у разных обликов башен висят на разной высоте: у чужих высоких башен ниже, у своих — выше. Своих бот искал слишком низко и на половине арен не видел их вовсе.
             val x = if (i % 3 == 0) 79.3f else 260.7f; val y = if (i >= 3) 123.4f else 419f; var top = 0; var cut = 0; var best = 0f
-            for (row in (if (i >= 3) -13..13 else -8..8)) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
+            for (row in (if (i >= 3) -13..13 else -17..8)) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
                 for (q in 0 until n) { val p = f.px[py * f.w + g.sx((x + q * .58f - Geo.GX) / Geo.GW).toInt().coerceIn(0, f.w - 1)]; val r = p shr 16 and 255; val v = p shr 8 and 255; val c = p and 255
                     on[q + 1] = on[q] + if (if (i >= 3) r - v > 95 && r > 165 && c - v > 18 else c > 185 && v > 140 && c - r > 50) 1 else 0
                     off[q + 1] = off[q] + if (if (i >= 3) r in 46..140 && v < 75 && c < 130 && r - v > 12 else c < 150 && r < 80 && v < 110 && c - r > 10) 1 else 0 }
@@ -182,7 +182,7 @@ class Hud(private val nets: Nets, private val names: List<String>, private val v
     /** Полоса короля: появляется после первого удара, она длиннее, в жёлтой рамке, а пустая часть у неё серая. После удара закрашенная часть на миг белеет. */
     private fun king(f: Frame, g: Geo, foe: Boolean): Float {
         val n = 60; val y = if (foe) 59.2f else 500.5f; val on = IntArray(n + 1); val off = IntArray(n + 1); var top = 0; var cut = 0
-        for (row in -4..4) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
+        for (row in (if (foe) -4..4 else -12..6)) { val py = g.sy((y + row * .5f - Geo.GY) / Geo.GH).toInt().coerceIn(0, f.h - 1)
             for (q in 0 until n) { val p = f.px[py * f.w + g.sx((165.6f + q * .82f - Geo.GX) / Geo.GW).toInt().coerceIn(0, f.w - 1)]; val r = p shr 16 and 255; val v = p shr 8 and 255; val c = p and 255
                 val white = r > 225 && v > 225 && c > 225; val full = if (foe) r > 165 && r - v > 95 && c - v > 18 else c > 185 && v > 135 && c - r > 50
                 on[q + 1] = on[q] + if (white || full) 1 else 0; off[q + 1] = off[q] + if (r in 55..150 && abs(r - v) < 34 && r - c in -12..52) 1 else 0 }

@@ -161,7 +161,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         /** С каким перевесом имени верим новой карте соперника и карте, которую уже видели. */ @JvmField var SURE = 5f; @JvmField var MAYBE = 2f
         /** Насколько список известных колод склоняет выбор имени и сколько самое большее. */ @JvmField var TWINS = true /* не считать своё войско дважды; выключается только для сравнений */; @JvmField var HINT = .6f; @JvmField var HOLD = 1.5f
         /** Верить полосам здоровья над войсками; выключается только для сравнений. */ @JvmField var BARS = true
-        /** Новые правила учёта колоды соперника; выключается только для сравнений. */ @JvmField var LOOSE = true; /** Дробная часть эликсира, полное время высадки и приход следующей карты; выключается только для сравнений. */ @JvmField var FRAC = true
+        /** Новые правила учёта колоды соперника; выключается только для сравнений. */ /** Не верить двузначному здоровью короля без полосы; выключается только для сравнений. */ @JvmField var BARE = true; @JvmField var LOOSE = true; /** Дробная часть эликсира, полное время высадки и приход следующей карты; выключается только для сравнений. */ @JvmField var FRAC = true
         /** Писать в журнал, почему карта соперника посчитана или нет: для разбора записей. */ var WHY = false }
     /** Очередь карт бота: что уже сыграно, появится нескоро. */
     private val queue = ArrayList<Int>()
@@ -212,7 +212,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
             if (i % 3 == 2 && full[i] == 0f && part >= 0f) full[i] = 4824f * (full[i / 3 * 3].takeIf { it > 0f } ?: 3052f) / 3052f
             // Число, которое спорит с полосой здоровья, прочитано неверно: из «1461» получается «146». Неуверенное число берём, только если полоса его подтверждает.
             val w = r.weak?.get(i) ?: -1; val sum = part >= 0f && full[i] > 0f
-            val v = if (v0 > 0) (if (sum && abs(v0 / full[i] - part) > .09f) -1 else v0) else if (w > 0 && sum && abs(w / full[i] - part) < .035f && w <= hp[i] * full[i] + 3) w else -1
+            val v = if (v0 > 0) (if (sum && abs(v0 / full[i] - part) > .09f || BARE && bare(i, v0, part)) -1 else v0) else if (w > 0 && sum && abs(w / full[i] - part) < .035f && w <= hp[i] * full[i] + 3) w else -1
             // Башню сочли упавшей, а полоса снова видна: значит, её просто закрывало войско.
             if (hp[i] <= 0f && i % 3 != 2 && r.looked?.get(i) != false) { if (r.bars[i] && part > 0f) { if (++back[i] >= 3) { hp[i] = part; gone[i] = -1f; back[i] = 0; log += "башня " + (if (i < 3) "бота" else "соперника") + " стоит, обознался" } } else back[i] = 0 }
             if (v > 0 && hp[i] > 0f) {
@@ -224,7 +224,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
                 if (mute[i] > 0 && abs(part - bar[i]) < .03f && part < hp[i] - .03f) hp[i] = part
                 if (part > hp[i] + .07f) { if (++rise[i] >= 5) { hp[i] = part; rise[i] = 0 } } else rise[i] = 0
                 bar[i] = part; mute[i]++
-            } else if (i % 3 != 2 && hp[i] > 0f && r.looked?.get(i) != false) { if (r.bars[i]) gone[i] = -1f else { if (gone[i] < 0f) { gone[i] = time; miss[i] = 0 }; miss[i]++; if (time - gone[i] > 2.5f && miss[i] >= 4 && full[i] > 0f) { hp[i] = 0f; log += "упала башня " + (if (i < 3) "бота" else "соперника") } } } }
+            } else if (i % 3 != 2 && hp[i] > 0f && r.looked?.get(i) != false) { if (r.bars[i] || BARE && w >= 100) gone[i] = -1f else { if (gone[i] < 0f) { gone[i] = time; miss[i] = 0 }; miss[i]++; if (time - gone[i] > 2.5f && miss[i] >= 4 && full[i] > 0f) { hp[i] = 0f; log += "упала башня " + (if (i < 3) "бота" else "соперника") } } } }
         flying(r); tracks.update(r.spots, tick); if (r.air.isNotEmpty() || bolts.isNotEmpty()) bolt(r.air); doubt(); if (r.yard != null) ring(r.yard) else if (rings > 0) rings--; charge()
     }
 
@@ -234,6 +234,12 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
      */
     private fun part(n: Int, dt: Float, rate: Float): Float { if (eInt < 0) return 0f; if (n > eInt) return min(.5f, dt * rate * .5f)
         val was = min(10f, eInt + min(.99f, (time - eAt) * rate)); val cost = sent.firstOrNull { was - it.card.cost in n - .4f..n + 1.4f }?.card?.cost ?: Math.round(was - n - .5f); return (was - cost - n).coerceIn(0f, .97f) }
+
+    /**
+     * Число над королём без полосы. До первого удара у короля нет ни числа, ни полосы, а сеть иногда читает там «6» от его уровня. Тренер Чеддер, 30.12:
+     * бот решил, что у чужого короля 6 здоровья, бросил в него Огненный шар и разбудил его пушку. Двузначному числу без полосы не верим.
+     */
+    private fun bare(i: Int, v: Int, part: Float) = i % 3 == 2 && part < 0f && v < 100 && hp[i] > .12f
 
     private var synced = false; private var skew = 0f; private var skews = 0; private var boost = 0; private var boostAt = -99f
     /**
@@ -258,15 +264,19 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     fun resume() { ends = 0; left.fill(0) }
     /** Итог боя: сколько корон у бота и у соперника. */
     fun crowns(): IntArray {
+        // Пропало сразу несколько крепких башен — это камера отъехала, а не башни упали.
+        val many = ends >= 2 && (0 until 6).count { it % 3 != 2 && hp[it] > 0f && full[it] > 0f && left[it] * 3 < ends } >= 2
         for (i in 0 until 6) { val side = i % 3 != 2
             // После боя башни не видно на большинстве кадров, а раньше она стояла — значит, упала последней.
-            val fell = if (ends >= 2) left[i] * 3 < ends && (if (side) full[i] > 0f else hp[i] < .97f)
+            val fell = if (ends >= 2) left[i] * 3 < ends && (if (side) full[i] > 0f && (!many || hp[i] < .5f) else hp[i] < .97f)
                 // Кадров после боя нет: верим тому, что полоса слабой башни пропала перед самым концом.
                 else side && hp[i] > 0f && hp[i] <= .3f && gone[i] >= 0f && time - gone[i] > .5f
             if (fell) hp[i] = 0f }
         // Панель пропала, часы ещё шли, а дополнительного времени не было: так бой кончается, только когда упал король.
         if (ends >= 1 && synced && time < 178f && hp[2] > 0f && hp[5] > 0f) hp[if (hp[2] * 10f + hp[0] + hp[1] <= hp[5] * 10f + hp[3] + hp[4]) 2 else 5] = 0f
         fun of(a: Int): Int { if (hp[a + 2] <= 0f) return 3; return (if (hp[a] <= 0f) 1 else 0) + (if (hp[a + 1] <= 0f) 1 else 0) }
+        // В дополнительное время бой кончается с первой же упавшей башней. Счёт равный, а часы ещё шли — значит, упала самая слабая.
+        if (ends >= 1 && synced && time in 181f..297f && of(3) == of(0)) (0 until 6).filter { hp[it] > 0f && hp[it] < .5f }.minByOrNull { hp[it] * full[it].coerceAtLeast(1f) }?.let { hp[it] = 0f }
         return intArrayOf(of(3), of(0))
     }
 
@@ -389,9 +399,9 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         // Круг стоит на месте девять секунд. Вспышки, следы и сияние войск бывают такого же цвета, но прыгают или сразу гаснут.
         if (WHY) log += "?? круг ${at.joinToString(" ") { "%.2f".format(java.util.Locale.US, it) }}"
         val old = circleAt; if (rings == 0 || old == null || abs(old[0] - at[0]) + abs(old[1] - at[1]) > 1.1f) { ringAt = tick; rings = 0; circleAt = at; bright = 0f }; if (rings == 0) { wide = 0f; wides = 0 }; rings = min(4, rings + 1); ringSeen = tick; bright = max(bright, at.getOrElse(2) { 1f }); val c = yard ?: return
-        // Ярость Дровосека оставляет такой же лиловый круг, но радиусом три клетки, а не четыре: у края она уже пустая. Первую вспышку не считаем, она шире самого круга.
-        val edge = if (at.size > 5) at[4] / max(.05f, at[5]) else 1f; if (tick - ringAt >= .7f) { wide = if (wides == 0) edge else wide * .5f + min(edge, 1.5f) * .5f; wides++ }
-        if (LOOSE && (wides == 0 || edge < .8f || wide < .72f)) return
+        // Ярость Дровосека оставляет такой же лиловый круг, но радиусом три клетки, а не четыре: у края она уже пустая. Первую секунду не смотрим: вспышка шире самого круга.
+        val edge = if (at.size > 5) at[4] / max(.05f, at[5]) else 1f; if (tick - ringAt >= 1.2f) { wide += min(edge, 1.3f); wides++ }
+        if (LOOSE && (wides < 2 || wide / wides < .66f)) return
         if (rings < 2 || tick - ringAt < .7f || bright < .42f || tick - yardAt < 10f || foe?.contains(c.id) == false || tracks.list.any { it.side == 1 && it.unit >= 0 && units[it.unit] == "lumberjack" }) return
         yardAt = ringAt; circle = at; deep.clear(); buy(c, ringAt, at[0], at[1])
     }
@@ -643,6 +653,10 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         if (p == null && !busy) { f.early(d, hand, e)?.let { fixes[2]++; p = it; why = "судья: ${f.why}" }; if (p == null) f.rush(d, hand, e, tick)?.let { fixes[3]++; p = it; why = "судья: ${f.why}" } }
         return p }
 
+    /**
+     * Ходить за молчащую GolemSmash просчётом, когда башня под ударом. Выключено: без подстраховки она выигрывает чаще. У судьи вся подстраховка против никакой:
+     * с точным полем 29 % против 43 % (83 расклада), со зрением телефона 10 % против 17 % (121). Без одного этого шага, на других раскладах, — 15 % (115).
+     */ @JvmField var rescue = false
     /** Подстраховка включена; спрашивать модель с поправкой на редкие кадры. */ @JvmField var care = true; @JvmField var pace = true
     /** Когда спросили модель в прошлый раз; с какого времени она молчит под ударом и с полным эликсиром. */ private var asked = -1f; private var quiet = -1f; private var idle = -1f; private var gave = -1f
     /** Сколько раз подстраховка сходила за модель: под ударом и при полном эликсире. */ val saved = IntArray(2)
@@ -655,7 +669,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         val t = tmp.copyFrom(d); t.elixir[0] = 0f; t.elixir[1] = 0f; var k = (AHEAD / Duel.DT).toInt(); while (k-- > 0 && !t.over) t.step()
         val hurt = (d.hp[0] - max(0f, t.hp[0])) + (d.hp[1] - max(0f, t.hp[1])) + 1.5f * (d.hp[2] - max(0f, t.hp[2]))
         if (hurt < HURT) quiet = -1f else if (quiet < 0f) quiet = tick
-        if (quiet >= 0f && tick - quiet >= WAIT) { val q = ai.plays(d.also { it.elixir[0] = e }, 0, LOOK, null).firstOrNull(); if (q != null && q.v >= GAIN) { saved[0]++; why = "модель молчит, башня под ударом: ход просчёта"; return q } }
+        if (rescue && quiet >= 0f && tick - quiet >= WAIT) { val q = ai.plays(d.also { it.elixir[0] = e }, 0, LOOK, null).firstOrNull(); if (q != null && q.v >= GAIN) { saved[0]++; why = "модель молчит, башня под ударом: ход просчёта"; return q } }
         // Башня упала, враг на нашей половине, эликсир есть, а модель уверена, что надо ждать: она сдалась. Так она ведёт себя и на точном повторе игры.
         val lost = d.hp[0] <= 0f || d.hp[1] <= 0f; val near = (6 until d.n).any { d.side[it] == 1 && d.hp[it] > 0f && d.y[it] > 16f }
         if (!lost || !near || e < GIVE || m.play > .05f) gave = -1f else if (gave < 0f) gave = tick

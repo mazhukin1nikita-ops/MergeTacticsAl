@@ -69,7 +69,7 @@ class FlightTest {
         m.view(d, 0, 10f, 5f, emptyList()); assertEquals(listOf(3500, 25500), listOf(m.obs[a + 15], m.obs[a + 16])); d.tower(3, 0f); m.view(d, 0, 10f, 5f, emptyList()); assertEquals(9000, m.obs[(0 until m.obs[48]).map { 224 + it * 34 }.first { m.obs[it + 1] == 1 } + 15]) }
 
     // ── Молчание ──
-    @Test fun `молчит под Гигантом — ходит подстраховка`() { fun play(care: Boolean): Order? { val b = brain(Say { .9999f }); b.care = care; var o: Order? = null; for (i in 0..14) { val r = read(listOf(spot(1, 3.5f, 20f + i * .2f, "giant", 1f)), 9, if (i == 0) 60f else -1f); b.see(r, i * .3f); o = b.decide(r, 1.35f); if (o != null) break }; return o }
+    @Test fun `молчит под Гигантом — ходит подстраховка`() { fun play(care: Boolean): Order? { val b = brain(Say { .9999f }); b.care = care; b.rescue = care; var o: Order? = null; for (i in 0..14) { val r = read(listOf(spot(1, 3.5f, 20f + i * .2f, "giant", 1f)), 9, if (i == 0) 60f else -1f); b.see(r, i * .3f); o = b.decide(r, 1.35f); if (o != null) break }; return o }
         assertNull(play(false)); val o = play(true); assertNotNull(o); assertTrue("${o!!.y}", o.card.spell || o.y > 16f) }
     @Test fun `после падения башни бот не сдаётся`() { fun go(down: Boolean): Int { val b = brain(Say { .9999f }); val hp = IntArray(6) { if (it % 3 == 2) -1 else 3052 }; var n = 0; var t = 0f
             while (t < 14f) { val gone = down && t > 1.5f; val bars = BooleanArray(6) { !(gone && it == 1) }; val r = Reading(listOf(spot(1, 9f, 19f, "ice_spirit", 1f)), if (t == 0f) 60f else -1f, 7, hp.clone().also { if (gone) it[1] = -1 }, bars, hog.copyOf(4), hog[4]); b.see(r, t); val o = b.decide(r, 1.35f); if (o != null) n++; t += .3f }
