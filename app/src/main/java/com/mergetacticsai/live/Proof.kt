@@ -67,7 +67,7 @@ class Proof {
         val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers)
         val out = ArrayList<Spot>(spots.size)
         for ((i, s) in spots.withIndex()) { val m = mark[i]
-            if (outside(s) || m < 0 && (still(s) || throne(s) || inside(s, towers)) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
+            if (outside(s) || core(s, towers) || m < 0 && (still(s) || throne(s) || inside(s, towers) || rubble(s, towers)) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
             val hp = if (m < 0) -1f else badges[whose[i]].hp.let { if (it >= 0f) it else if (m == 1) 1f else -1f }
             out += Spot(s.side, s.x, s.y, s.p, s.name, if (m < 0) 0 else if (m == s.side) 1 else -1, m < 0 && blind(s), hp) }
         learn(out, now, towers); return out
@@ -78,9 +78,13 @@ class Proof {
     /** Внутри чужой башни стоять некому: облик башни или стрелок на ней. */
     private fun home(s: Spot, towers: BooleanArray) = s.y < 5f && s.x in 6.4f..11.6f || towers[3] && s.y in 2.9f..6.3f && abs(s.x - 3.5f) < 1.5f || towers[4] && s.y in 2.9f..6.3f && abs(s.x - 14.5f) < 1.5f
     /** На месте чужого короля без значка — его пушка, облик башни или сам король: войско там не стоит. */
-    private fun throne(s: Spot) = s.y < 4.6f && s.x in 6.4f..11.6f
+    private fun throne(s: Spot) = s.y < 4.6f && s.x in 6.4f..11.6f || s.side == 1 && s.y < 5.7f && s.x in 7.4f..10.6f
     /** Внутри нашей целой башни без значка — стрелок на ней или её облик. Бот принимал его за своего Мушкетёра и думал, что башню уже защищают. */
     private fun inside(s: Spot, towers: BooleanArray) = (0..1).any { towers[it] && s.y in 24.1f..27.2f && abs(s.x - (if (it == 0) 3.5f else 14.5f)) < 1.45f } || towers[2] && s.y in 27.5f..29.4f && abs(s.x - 9f) < 1.6f
+    /** Своё войско внутри нашей целой башни стоять не может ни со значком, ни без: значком бывает и число над самой башней. */
+    private fun core(s: Spot, towers: BooleanArray) = s.side == 0 && (0..1).any { towers[it] && s.y in 24.4f..26.9f && abs(s.x - (if (it == 0) 3.5f else 14.5f)) < 1.25f }
+    /** Своё войско без значка на месте упавшей чужой башни — её обломки: полминуты, пока арена не выучена, бот видел там своего Ледяного голема. */
+    private fun rubble(s: Spot, towers: BooleanArray) = s.side == 0 && (3..4).any { !towers[it] && abs(s.x - (if (it == 3) 3.5f else 14.5f)) < 1.3f && s.y in 5f..8.2f }
     private fun shrink(v: ByteArray) { for (y in 0 until SH) for (x in 0 until SW) { var r = 0; var g = 0; var b = 0
         for (j in 0 until 4) { var o = ((y * 4 + j) * W + x * 4) * 3; for (k in 0 until 4) { r += v[o].toInt() and 255; g += v[o + 1].toInt() and 255; b += v[o + 2].toInt() and 255; o += 3 } }
         val q = (y * SW + x) * 3; cur[q] = r shr 4; cur[q + 1] = g shr 4; cur[q + 2] = b shr 4 } }
@@ -95,7 +99,7 @@ class Proof {
         if (shade > .22f) { return }
         busy.fill(false); for (s in seen) if (s.mark != 0) area(s) { busy[it] = true }
         val ruin = BooleanArray(SW * SH); for (t in 0 until 6) if (t % 3 != 2 && !towers[t]) { val cx = if (t % 3 == 0) 3.5f else 14.5f; val cy = if (t >= 3) 5f else 27f
-            for (y in (py(cy - 3.4f) / 4).toInt()..(py(cy + 2f) / 4).toInt()) for (x in (px(cx - 2.2f) / 4).toInt()..(px(cx + 2.2f) / 4).toInt()) if (x in 0 until SW && y in 0 until SH) ruin[y * SW + x] = true }
+            for (y in (py(cy - 3.4f) / 4).toInt()..(py(cy + 3f) / 4).toInt()) for (x in (px(cx - 2.2f) / 4).toInt()..(px(cx + 2.2f) / 4).toInt()) if (x in 0 until SW && y in 0 until SH) ruin[y * SW + x] = true }
         for (i in 0 until SW * SH) { val q = i * 3
             if (same(i)) { if (now - since[i] > (if (ruin[i]) RUIN else if (busy[i]) LONG else HOLD) && (!known[i] || far(i))) { for (k in q..q + 2) back[k] = cur[k].toFloat(); known[i] = true } }
             else { since[i] = now; for (k in q..q + 2) cand[k] = cur[k] }

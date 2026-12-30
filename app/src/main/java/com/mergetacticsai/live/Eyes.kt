@@ -232,9 +232,11 @@ class Hand(private val hud: Hud) {
     }
     /** [v] — сходство вырезки с каждой картой. */
     fun put(i: Int, v: FloatArray) {
-        var o = own; if (o != null) { val top = v.indices.maxByOrNull { v[it] }!!; if (top != blank && top !in o && v[top] >= .85f && i < 4) { alien += top; if (alien.size >= 2) { own = null; o = null; wrong = true; seen.clear() } }
-            // Одной чужой карты тоже хватит, если она держится: картинка явно похожа на неё, а не на карты вписанной колоды. До решения место считаем неизвестным.
-            else if (top != blank && top !in o && i < 4) { var near = 0f; for (k in o) near = max(near, v[k]); if (v[top] >= .66f && v[top] - near >= .12f) { val n = (guest[top] ?: 0) + 1; guest[top] = n; if (n < 4) { slot[i] = EMPTY; return }; own = null; o = null; wrong = true; seen.clear(); run.fill(0) } } }
+        var o = own; var odd = false; if (o != null && i < 4) { val top = v.indices.maxByOrNull { v[it] }!!; var near = 0f; for (k in o) near = max(near, v[k])
+            // Картинка похожа не на карты вписанной колоды, а на другую. Одной такой хватит, если она держится; до решения место считаем неизвестным.
+            // Раньше уверенных (0,85) должно было быть две разных, и одна чужая карта жила весь бой под именем своей.
+            if (top != blank && top !in o && v[top] >= .66f && v[top] - near >= .12f) { odd = true; if (v[top] >= .85f) alien += top; val n = (guest[top] ?: 0) + 1; guest[top] = n
+                if (n < 4 && alien.size < 2) { slot[i] = EMPTY; return }; own = null; o = null; wrong = true; seen.clear(); run.fill(0) } }
         val full = o == null && seen.count { it.value >= 3 } >= 8; fun w(k: Int) = v[k] + (if (k in seen) .08f else 0f) - (if (full && k !in seen && k != blank) .25f else 0f)
         var b = -1; var c = -1f; for (k in v.indices) if ((o == null || k in o || k == blank) && (b < 0 || w(k) > w(b))) b = k
         for (k in v.indices) if (k != b && (o == null || k in o || k == blank) && v[k] > c) c = v[k]
@@ -243,7 +245,7 @@ class Hand(private val hud: Hud) {
         val sure = b != blank && if (o != null || k(b)) v[b] >= .5f && gap > (if (k(b)) 0f else .1f) else v[b] >= .82f && gap > .1f || v[b] >= SURE && gap > .1f && run[i] >= 2 || v[b] >= .58f && gap > .14f && run[i] >= 4
         if (sure) { dark[i] = 0; keep(i, b); return }
         // Незнакомая картинка держится, а из вписанной колоды не показалась ровно одна карта: значит, это она в новом оформлении.
-        dark[i]++; val left = if (i < 4) o?.filter { (seen[it] ?: 0) < 2 } else null; if (left != null && left.size == 1 && dark[i] >= 5 && v[blank] < .6f && slot.none { it == left[0] }) set(i, left[0])
+        dark[i]++; val left = if (i < 4 && !odd) o?.filter { (seen[it] ?: 0) < 2 } else null; if (left != null && left.size == 1 && dark[i] >= 5 && v[blank] < .6f && slot.none { it == left[0] }) set(i, left[0])
     }
     private fun keep(i: Int, b: Int) { if (cur(i) == b) times[i]++ else { set(i, b); times[i] = 1 }; seen.merge(b, 1, Int::plus) }
     private fun k(c: Int) = c in seen
