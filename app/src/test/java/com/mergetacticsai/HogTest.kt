@@ -38,4 +38,16 @@ class HogTest {
         fun move(slot: Int): Order? { val b = Brain(book, asset("duel/net.txt").readText(), hog.map { id(it) }.toIntArray(), null, Host.RIVALS.last().lv, 3, com.mergetacticsai.duel.Smash(book, wish(slot, 14 * 18 + (if (slot == 0) 1 else 3)), names, 5)); b.trust = 3f; b.lean = 1f; val hand = IntArray(4) { id(hog[it]) }
             val r = Reading(emptyList(), -1f, 10, IntArray(6) { -1 }, BooleanArray(6) { true }, hand, id(hog[4])); b.see(r, 0f); b.see(r, 20f); return b.decide(r, 1f) }
         assertEquals("hog", move(0)?.card?.key); assertEquals("ice_golem", move(2)?.card?.key) }
+
+    // ───── 30.12: «в 2-м бою стоял и всё» ─────
+    /** Полная шкала, пустое поле. С секунды [from] до [to]; башня [fell] сначала видна, потом пропала. Сколько секунд прошло до первого хода; −1 — не сходил. */
+    private fun stood(b: Brain, from: Float, fell: Int, secs: Float = 9f, alive: Boolean = true): Float { b.LIVE = alive; val hand = IntArray(4) { id(hog[it]) }; var t = 0f
+        while (t < 4.5f + secs) { val up = BooleanArray(6) { it != fell || t < 1f }; b.see(Reading(emptyList(), from + kotlin.math.floor(t), 10, IntArray(6) { if (up[it]) 2000 else -1 }, up, hand, id(hog[4])), t); if (t >= 4.5f && b.decide(Reading(emptyList(), from + kotlin.math.floor(t), 10, IntArray(6) { -1 }, up, hand, id(hog[4])), .7f) != null) return t - 4.5f; t += .35f }; return -1f }
+    private fun master(net: String? = null) = Master(asset("live/master_hog.txt").readText()).let { m -> Brain(book, net ?: m.net ?: asset("duel/net.txt").readText(), hog.map { id(it) }.toIntArray(), null, m.lv, 3).also { m.tune(it); it.trust = 0f } }
+    @Test fun `в добавочное время с пропавшей башней бот ходит`() { for (t in intArrayOf(0, 1, 3, 4)) { val b = master(); b.WATCH = false; assertTrue("башня $t", stood(b, 200f, t) in 0f..1f) } }
+    @Test fun `без исправления он в этом же положении стоял до конца`() { val b = master(); b.WATCH = false; assertEquals(-1f, stood(b, 200f, 3, alive = false), 0f); assertEquals("просчёт считает бой оконченным", b.why) }
+    @Test fun `в последние секунды добавочного времени бот тоже ходит`() { val b = master(); b.WATCH = false; assertTrue(stood(b, 291f, -1) in 0f..1f) }
+    @Test fun `сторож не даёт стоять с полной шкалой, даже если расчёт сломан`() { val b = master(); val s = stood(b, 200f, 3, alive = false); assertTrue("$s", s in 2f..3.5f); assertEquals(1, b.woken); assertTrue(b.why, b.why.startsWith("сторож")) }
+    @Test fun `в записи стоит настоящее название уровня`() { assertEquals("Мастер · Хог", LiveHost.title(LiveHost.HOG)); assertEquals("GolemSmash", LiveHost.title(LiveHost.SMASH)) }
+    @Test fun `подсказчик уровня лежит в приложении вместе с именами`() { val m = Master(asset("live/master_hog.txt").readText()); assertTrue(asset("live/" + m.model).length() > 1_000_000); assertTrue(asset("live/" + m.names).readLines().size > 20); assertTrue(m.smash); assertEquals("top.onnx", Master("by=top;r=0").model) }
 }

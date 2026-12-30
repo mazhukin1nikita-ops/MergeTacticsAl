@@ -149,7 +149,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     private class Cast(val card: CardDef, val x: Float, val y: Float, val at: Float)
     private val casts = ArrayList<Cast>(); private val lastPaid = FloatArray(book.cards.size) { -99f }
     val log = ArrayList<String>()
-    companion object { /** Во столько логитов чужое имя должно обходить своё. */ var ALIEN = 2.8f; /** На столько логитов общее имя пачки может уступать своему имени каждого. */ var PACK = 2.5f
+    companion object { /** Сколько секунд бот может стоять с полной шкалой, прежде чем ходить станет сторож. */ const val STAND = 2.5f; /** Во столько логитов чужое имя должно обходить своё. */ var ALIEN = 2.8f; /** На столько логитов общее имя пачки может уступать своему имени каждого. */ var PACK = 2.5f
         /** Подстраховка: на сколько секунд вперёд смотреть, сколько урона башням — уже беда, сколько терпеть молчание модели, какой ход считать полезным. */
         var AHEAD = 6f; var HURT = 500f; var WAIT = .8f; var FULL = 2f; var GAIN = 2f; /** С каким эликсиром и через сколько секунд молчания после падения башни ходить за модель. */ var GIVE = 6f; var CALM = 1f; val LOOK = Ai.Level(5.5f, 0, 1, 0f, .3f)
         /** Показывать модели поле с поправкой на задержку; выключается только для сравнений. */ @JvmField var AHEAD_ON = true
@@ -438,7 +438,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
                 val m = d.n; d.cast(0, c.card, c.x, c.y); for (i in m until d.n) { if (twin.isNotEmpty() && d.deploy[i] > 0f) d.deploy[i] = max(.01f, d.deploy[i] - (done - first)); seenAt[d.uid[i]] = done + d.deploy[i] + .1f }; q.remove() } }
             d.over = false; d.winner = -1; d.elixir[0] = 5f; d.elixir[1] = 5f; towers(d); d.step(); done += Duel.DT
         }
-        d.time = time; done = tick; d.over = false; d.winner = -1; d.elixir[0] = elixir; d.elixir[1] = rival; towers(d)
+        d.time = time; done = tick; d.over = false; d.winner = -1; d.elixir[0] = elixir; d.elixir[1] = rival; towers(d); if (LIVE) alive(d)
         val used = BooleanArray(Duel.MAX); val n0 = d.n
         class M(val c: Float, val t: Track, val j: Int)
         val pairs = ArrayList<M>(); val hit = HashSet<Track>(); val firm = tracks.list.filter { it.firm && it.unit >= 0 && sim[it.unit] >= 0 }
@@ -476,6 +476,12 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     private fun land(free: Boolean, x: Float, y: Float) = if (free || y <= Duel.RIVER_TOP || y >= Duel.RIVER_BOT || abs(x - 3.5f) < 1.4f || abs(x - 14.5f) < 1.4f) y else if (y < 16f) Duel.RIVER_TOP - .05f else Duel.RIVER_BOT + .05f
     private val kinds = IntArray(book.units.size) { i -> val n = book.units[i].name; book.unitIx[when (n) { "Goblin", "BarrelGoblin" -> "Goblin_Stab"; "DeliveryRecruit" -> "Recruit"; "ThreeMusk" -> "Musketeer"; "GoblinDemolisherRun" -> "GoblinDemolisher"; "BushGoblin" -> "Goblin_Stab"; "PhoenixSmall" -> "Phoenix"; else -> n }] ?: i }
     private fun kind(u: Int) = kinds[u]
+    /**
+     * Раз карты в руке ещё видны, бой идёт. А по правилам после 180-й секунды при неравных коронах он окончен: значит, ошиблись часы или башня.
+     * Просчёту такое поле кажется доигранным, выгоды нет ни у одного хода, и бот стоял до конца боя. Поэтому считаем с запасом до конца.
+     */
+    private fun alive(d: Duel) { val cap = if (d.crowns[0] != d.crowns[1] && d.time >= Duel.NORMAL - 8f && time >= Duel.NORMAL) Duel.NORMAL - 8f else if (d.time > Duel.TOTAL - 8f) Duel.TOTAL - 8f else return; d.time = min(d.time, cap) }
+    @JvmField var LIVE = true
     private fun towers(d: Duel) {
         for (i in 0 until 6) { val f = book.units[if (i % 3 == 2) book.king else book.princess].hp; d.tower(i, f * hp[i]) }
         for (s in 0..1) { d.crowns[s] = (if (hp[(1 - s) * 3] <= 0f) 1 else 0) + (if (hp[(1 - s) * 3 + 1] <= 0f) 1 else 0); d.awake[s] = hp[s * 3 + 2] < .999f || hp[s * 3] <= 0f || hp[s * 3 + 1] <= 0f }
@@ -492,12 +498,26 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     fun decide(r: Reading, lag: Float = .5f): Order? {
         val hand = r.hand; if (hand.none { it >= 0 }) { why = "карт в руке не вижу"; return null }
         if (smash != null && trust <= 0f) return strong(smash, r, lag)
+        val o = plan(r, lag); if (o != null) { stuck = -1f; return o }
+        return if (WATCH) watch(r) else null
+    }
+    /** С какого времени шкала полная, а хода нет; сколько раз сторож сходил сам. */ private var stuck = -1f; var woken = 0; private set
+    @JvmField var WATCH = true
+    /** Сторож: что бы ни сломалось в расчёте, с полной шкалой бот не стоит дольше [STAND] секунд. */
+    private fun watch(r: Reading): Order? {
+        if (r.elixir < 10 || casts.any { it.at > tick }) { stuck = -1f; return null }; if (stuck < 0f) stuck = tick; if (tick - stuck < STAND) return null
+        val was = why; val d = world(r.hand, r.next); val m = smash; var p: Play? = null
+        if (m != null) { m.view(d, 0, elixir, rival, shown); m.decide(0, 0f); p = m.forced(0) }
+        if (p == null || r.hand[p.slot] < 0) { val i = (0..3).filter { r.hand[it] >= 0 && !book.cards[r.hand[it]].spell }.minByOrNull { book.cards[r.hand[it]].cost } ?: return null; p = Play(i, 9f, 27f, 0f) }
+        stuck = -1f; woken++; why = "сторож: полная шкала, а хода нет ($was)"; return Order(p.slot, book.cards[r.hand[p.slot]], p.x, p.y, 0f)
+    }
+    private fun plan(r: Reading, lag: Float): Order? { val hand = r.hand
         if (calm && casts.any { it.at > tick }) { world(hand, r.next); why = "карта в пути"; return null }
-        val d = tmp.copyFrom(world(hand, r.next)); for (c in casts) if (c.at > tick) d.cast(0, c.card, c.x, c.y); var k = (lag / Duel.DT).toInt(); while (k-- > 0 && !d.over) d.step(); if (d.over) return null
+        val d = tmp.copyFrom(world(hand, r.next)); for (c in casts) if (c.at > tick) d.cast(0, c.card, c.x, c.y); var k = (lag / Duel.DT).toInt(); while (k-- > 0 && !d.over) d.step(); if (d.over) { why = "просчёт считает бой оконченным"; return null }
         d.elixir[0] = min(d.elixir[0], elixir)
-        val seen = memory.hand(); val known = if (seen.isEmpty()) null else seen; val p = (if (smash != null) advised(smash, d, known, r.elixir) else ai.decide(d, 0, level, known)) ?: run { why = "просчёт советует ждать"; return null }; why = "просчёт: польза ${"%.1f".format(java.util.Locale.US, p.v)}"
-        if (hand[p.slot] < 0) return null
-        val c = book.cards[hand[p.slot]]; if (c.cost > r.elixir.let { if (it < 0) elixir.toInt() else it }) return null
+        val seen = memory.hand(); val known = if (seen.isEmpty()) null else seen; val p = (if (smash != null) advised(smash, d, known, r.elixir) else ai.decide(d, 0, level, known)) ?: run { why = "просчёт советует ждать$hold"; return null }; why = "просчёт: польза ${"%.1f".format(java.util.Locale.US, p.v)}"
+        if (hand[p.slot] < 0) { why = "карта ещё не пришла в руку"; return null }
+        val c = book.cards[hand[p.slot]]; if (c.cost > r.elixir.let { if (it < 0) elixir.toInt() else it }) { why = "не хватает эликсира на выбранную карту"; return null }
         return Order(p.slot, c, p.x, p.y, p.v)
     }
 
@@ -529,13 +549,22 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     }
 
     /** Сколько капель весит совет модели, выученной на ходах топов, рядом с просчётом «Мастера»; 0 — модель ходит сама. */ @JvmField var trust = 0f; /** Насколько желание модели сходить сдвигает порог просчёта. */ @JvmField var lean = 0f; /** Сколько клеток на карту она предлагает. */ @JvmField var hints = 4
+    /** С какого эликсира ждать уже нельзя; 0 — можно всегда. Без этого на спокойном поле бот стоял с полной шкалой: выгоды просчёт не видит, поле не меняется, и ответ всё тот же. */ @JvmField var brim = 0f; /** Вес совета модели в ходе от полной шкалы. */ @JvmField var press = 0f
+    /** Насколько сильно модель может удерживать от хода. На телефоне она видит поле хуже, чем при обучении, и зря ждёт с 8–9 каплями. */ @JvmField var shy = 3f
     /** Модель предлагает ходы, просчёт проверяет их и свои, а решает сумма: выгода в каплях плюс привычность хода для топа. */
     private fun advised(m: Smash, d: Duel, known: IntArray?, el: Int): Play? {
+        hold = ""
         m.view(d, 0, d.elixir[0], rival, shown); m.decide(0, 0f); if (!m.any()) return null; val mine = m.ideas(0, hints)
-        val l = ai.plays(d, 0, level, known, mine); if (l.isEmpty()) return null; for (p in l) p.v += trust * m.taste(0, p)
+        val l = ai.plays(d, 0, level, known, mine); if (l.isEmpty()) return null
+        // Полная шкала: эликсир уже пропадает, ждать нельзя. Заклинание в пустоту хуже пропавшей капли, поэтому берём войско или здание, а место — привычное для топа.
+        val must = brim > 0f && d.elixir[0] >= brim; for (p in l) p.v += (if (must) max(trust, press) else trust) * m.taste(0, p)
         val p = l.maxByOrNull { it.v }!!
+        if (must) { hold = ""; return if (p.v > 0f || !book.cards[d.deck[0][p.slot]].spell) p else l.filter { !book.cards[d.deck[0][it.slot]].spell }.maxByOrNull { it.v } ?: p }
         // Топ в таком положении обычно ходит — порог ниже, обычно ждёт — выше.
-        val go = Math.log((m.play / (1f - m.play).coerceAtLeast(1e-3f)).coerceAtLeast(1e-4f).toDouble()).toFloat(); return if (p.v > ai.bar(d, 0) - lean * (go + 2.5f).coerceIn(-3f, 4f)) p else null }
+        val go = Math.log((m.play / (1f - m.play).coerceAtLeast(1e-3f)).coerceAtLeast(1e-4f).toDouble()).toFloat(); val bar = ai.bar(d, 0) - lean * (go + 2.5f).coerceIn(-shy, 4f)
+        if (p.v > bar) return p
+        hold = " (лучше всех «${book.cards[d.deck[0][p.slot]].name}»: ${"%.1f".format(java.util.Locale.US, p.v)} при пороге ${"%.1f".format(java.util.Locale.US, bar)}, желание ${"%.0f".format(java.util.Locale.US, m.play * 100)}%)"; return null }
+    /** Чем кончился последний отказ от хода: идёт в запись, чтобы потом было видно, почему бот стоял. */ private var hold = ""
 
     /** Проверяет решение модели; null — решает она одна. На одинаковых раскладах правила прибавки не дали (0.41.0), поэтому судья выключен. */ @JvmField var referee: Referee? = null
     /** Сколько раз судья отменил ход, поправил прицел, поставил здание заранее и отправил Хога. */ val fixes = IntArray(4)

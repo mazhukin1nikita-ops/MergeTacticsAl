@@ -44,17 +44,19 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
         prefs.edit().putString("speed", "$ver|$b").apply(); return b }
 
     fun start(scope: CoroutineScope, own: List<String>?, foe: List<String>?, level: String) {
-        stop(); state = "load"
+        val old = job; stop(); state = "load"
         job = scope.launch(Dispatchers.Default) {
+            // Прошлый запуск ещё закрывает свои сети: дождёмся, иначе он закроет и новые, и бот будет стоять.
+            old?.join(); state = "load"
             var nets: OrtNets? = null; var big: OrtSmash? = null; var rec: BattleRecord? = null
             try {
                 val book = CardBook(text("duel/cards.txt") + "\n" + text("live/cards_extra.txt")); val v = text("live/cards_vec.txt").lineSequence().filter { it.isNotBlank() }.map { it.split(' ') }.toList()
                 val open = { n: String -> app.assets.open("live/$n").use { it.readBytes() } }; nets = OrtNets(open, setup(open))
-                val names = text(if (level == LiveHost.HOG) "live/top_names.txt" else "live/smash_names.txt")
+                val master = if (level == LiveHost.HOG) Master(text("live/master_hog.txt")) else null; val names = text("live/" + (master?.names ?: "smash_names.txt"))
                 if (level == LiveHost.SMASH) { log("Загружаю GolemSmash"); big = OrtSmash(app.assets.open("live/smash.onnx").use { it.readBytes() }) }
-                if (level == LiveHost.HOG) { log("Загружаю модель, выученную на ходах топов"); big = OrtSmash(app.assets.open("live/top.onnx").use { it.readBytes() }) }
+                if (master != null) { log("Загружаю модель, которая подсказывает «Мастеру» ходы"); big = OrtSmash(app.assets.open("live/" + master.model).use { it.readBytes() }) }
                 val mind = big; val rival = Host.RIVALS.firstOrNull { it.key == level } ?: if (level == LiveHost.HOG) Host.RIVALS.last() else Host.RIVALS[3]
-                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), if (level == LiveHost.HOG) Master(text("live/master_hog.txt")) else null)
+                val c = LiveCore(book, runCatching { text("duel/net.txt") }.getOrNull(), nets, v.map { it[0] }, v.map { q -> FloatArray(q.size - 1) { q[it + 1].toFloat() } }.toTypedArray(), foe, rival, geo(), { keep(it) }, { log(it); rec?.line(it) }, mind?.let { m -> { seed: Long -> Smash(book, m, names, seed) } }, own, runCatching { Decks(text("live/decks.txt"), book) }.getOrNull(), master)
                 core = c; state = "wait"; log("Бот готов. Начни дружеский бой: играть начну сам, как увижу поле")
                 var soon = 0L; var quiet = 0; val base = System.nanoTime()
                 // Пауза между касаниями живёт между боями: один раз подобрали — дальше не ищем.
@@ -68,7 +70,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     quiet = 0; val (bmp, frame, at) = shot; val t0 = System.nanoTime()
                     // От кадра до карты: пока не измерили — 1,2 с, дальше то, что показывает сама игра.
                     val was = c.playing; val m = c.frame(frame, at, if (c.real > 0f) c.real else 1.2f)
-                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${if (mind != null) "GolemSmash" else rival.title}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
+                    if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${LiveHost.title(level)}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
                     // Нажимаем в стороне: бот в это время уже смотрит следующий кадр.
                     if (m != null) { press?.join(); press = launch { val t = System.nanoTime(); act(m, pace.gap); c.pressed((System.nanoTime() - t) / 1e9f) }; soon = System.currentTimeMillis() + 900 }
                     if (c.playing) { next = grab(); next?.let { c.ahead(it.second) } }
