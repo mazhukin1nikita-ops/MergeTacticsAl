@@ -35,13 +35,15 @@ class Frame(@JvmField val w: Int, @JvmField val h: Int, @JvmField val px: IntArr
 }
 
 /** Что сеть войск увидела на поле. Клетки идут строками сверху вниз. */
-class Seen(/** [2 × 576]: есть ли войско — своё, чужое. */ @JvmField val here: FloatArray, /** [220 × 576]: исходная сеть, канал 2i — своё i-е войско, 2i+1 — чужое. */ @JvmField val prob: FloatArray, /** [110 × 576]: поправка к имени. */ @JvmField val fix: FloatArray)
+class Seen(/** [2 × 576]: есть ли войско — своё, чужое. */ @JvmField val here: FloatArray, /** [220 × 576]: исходная сеть, канал 2i — своё i-е войско, 2i+1 — чужое. */ @JvmField val prob: FloatArray, /** [110 × 576]: поправка к имени. */ @JvmField val fix: FloatArray) { /** Где летит бочка, см. [Barrels]. */ @JvmField var fly: FloatArray? = null }
 
 /** Нейросети. На телефоне их считает ONNX Runtime, в проверках на компьютере — он же через мост. */
 interface Nets {
     fun units(view: ByteArray): Seen
     /** Лёгкая сеть: только где стоят войска и чьи они, [2 × 576]. Имена потом даёт [names]. null — такой сети нет, тогда работает [units]. */
     fun find(view: ByteArray): FloatArray? = null
+    /** Маленькая сеть: где на виде поля летит Бочка с гоблинами. null — такой сети нет. */
+    fun fly(view: ByteArray): FloatArray? = null
     /** [n] картинок 56 × 72 → вектор каждой. */
     fun cards(n: Int, img: ByteArray): Array<FloatArray>
     /** [n] картинок для чтения цифр → вероятности по столбцам. */

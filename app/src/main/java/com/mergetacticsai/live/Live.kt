@@ -6,6 +6,7 @@ import com.mergetacticsai.duel.Smash
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import kotlin.math.abs
 import kotlin.math.min
 
 /** Куда нажать: карта и клетка, в долях экрана. [drag] — перетащить, а не нажать дважды. */
@@ -55,13 +56,14 @@ class LiveCore(
     var real = -1f; private set
     /** Сколько ушло на захват последнего кадра. */ @Volatile var grab = 0f
     /** Сколько миллисекунд занимает поиск часиков. */ private var dialMs = 0f
+    /** Последний разобранный кадр: для разбора записей. */ private var lastR: Reading? = null
     private var step: Steps? = null
     /** Сколько раз бот решил не ходить и почему. */ private val skips = HashMap<String, Int>(); private var plays = 0; private val DIGITS = Regex("[0-9]+%?")
     /** Сеть войск для следующего кадра можно запустить заранее, пока решается ход по этому. */
     private var early: Pair<Frame, Future<Seen>>? = null; private var other = ByteArray(Geo.VW * Geo.VH * 3)
     private fun scan(f: Frame, g: Geo, to: ByteArray): Future<Seen> { val old = strange; strange = false; return pool.submit(Callable { val z = System.nanoTime(); g.view(f, to); val here = nets.find(to)
         // Имена даёт вторая сеть. Большую зовём, только когда та не узнаёт войско: новых карт она не знает.
-        val s = if (here == null) nets.units(to) else if (old) nets.units(to).let { Seen(here, it.prob, it.fix) } else Seen(here, NO, NO); netMs = ((System.nanoTime() - z) / 1_000_000).toInt(); s }) }
+        val s = if (here == null) nets.units(to) else if (old) nets.units(to).let { Seen(here, it.prob, it.fix) } else Seen(here, NO, NO); s.fly = nets.fly(to); netMs = ((System.nanoTime() - z) / 1_000_000).toInt(); s }) }
     /** На поле есть войско, которое вторая сеть не узнаёт; когда большую сеть звали в последний раз. */ private var strange = false; private var asked = -9f
     private val NO = FloatArray(0)
     fun ahead(f: Frame) { val g = geo ?: return; if (brain == null || early != null) return; early = f to scan(f, g, other) }
@@ -83,9 +85,9 @@ class LiveCore(
         if (hand.deck.size != deck.size || !deck.containsAll(hand.deck)) { deck = hand.deck; b.learn(deck.mapNotNull { book.cardIx[it] }.toIntArray()); if (deck.size == 8) { say("Колоду прочитал: " + deck.joinToString(", ") { title(it) }); if (deck.toSet() != mine?.toSet() && deck.all { it in book.cardIx }) { mine = deck.toList(); learned(deck.toList()) } }; if (master != null && !master.smash && deck.size == 8 && "hog" !in deck) say("«Мастер · Хог» учился только на колодах со Всадником на кабане: с этой колодой лучше другой уровень") }
         for (c in deck) if (c !in book.cardIx) say("Карту «$c» я играть не умею, пропускаю её")
         fun id(n: String?) = if (n == null) Reading.NONE else book.cardIx[n] ?: Reading.ODD
-        val z0 = System.nanoTime(); val dials = Dials.look(f, g); dialMs += ((System.nanoTime() - z0) / 1e6f - dialMs) * .05f; val s = see.get(); val alive = BooleanArray(6) { b.hp[it] > 0f }; val spots = swarm(zoom(f, g, proof.check(view, Look.spots(s, Tracker.KEEP, alive), if (ck >= 0f) ck else if (turn < 3) 99f else b.time, now, alive), b.tracks.list))
-        val r = Reading(spots, ck, el, hp, bars, IntArray(4) { id(hand.name(it)) }, id(hand.nextName), BooleanArray(6) { it in which }, part, fast, hud.weak.clone(), proof.yard, emptyList(), dials)
-        b.see(r, now); meet(f); portrait(f, g, b); if (b.faces.isNotEmpty()) { for (q in b.faces) face(Zoom.cut(f, g, listOf(Spot(1, q.x, q.y, 1f, NO)))); b.faces.clear() }; eyesMs = ((System.nanoTime() - t0) / 1_000_000).toInt()
+        val z0 = System.nanoTime(); val dials = Dials.look(f, g); dialMs += ((System.nanoTime() - z0) / 1e6f - dialMs) * .05f; val s = see.get(); val alive = BooleanArray(6) { b.hp[it] > 0f }; val air = flying(s); val spots = swarm(zoom(f, g, proof.check(view, Look.spots(s, Tracker.KEEP, alive).filter { q -> q.mark > 0 || barrels.none { abs(it.x - q.x) < 1.5f && abs(it.y - q.y) < 1.9f } }, if (ck >= 0f) ck else if (turn < 3) 99f else b.time, now, alive), b.tracks.list))
+        val r = Reading(spots, ck, el, hp, bars, IntArray(4) { id(hand.name(it)) }, id(hand.nextName), BooleanArray(6) { it in which }, part, fast, hud.weak.clone(), proof.yard, air, dials)
+        lastR = r; b.see(r, now); meet(f); portrait(f, g, b); if (b.faces.isNotEmpty()) { for (q in b.faces) face(Zoom.cut(f, g, listOf(Spot(1, q.x, q.y, 1f, NO)))); b.faces.clear() }; eyesMs = ((System.nanoTime() - t0) / 1_000_000).toInt()
         while (said < b.log.size) log(b.log[said++])
         // Подгонку, сделанную в спешке, уточняем в первые секунды боя: тогда целы все башни. Считает её отдельный поток, а бот в это время играет.
         val ready = fitting; if (ready != null && ready.isDone) { fitting = null; val (q, note) = runCatching { ready.get() }.getOrDefault(null to ""); if (q != null) { if (q != g) proof.reset(); geo = q; keep(q); fits = 0; log("Экран подогнан точнее: $note") } }
@@ -114,6 +116,10 @@ class LiveCore(
         while (true) { var best = NEAR; var at: FloatArray? = null; var by: Spot? = null; for (q in free) for (s in herd) { val d = hypot(q[0] - s.x, q[1] - s.y); if (d < best) { best = d; at = q; by = s } }
             val q = at ?: break; val s = by!!; free.remove(q); if (best < .3f) continue; val n = Spot(1, q[0], q[1], .6f, s.name, 1, false, 1f, s.odd); out += n; herd += n }
         return if (out.size - l.size < 2) l else out }
+    /** Летящие бочки соперника. Своя такая карта в колоде — не ищем: своя летит так же. */
+    private fun flying(s: Seen): List<Bolt> { barrels = emptyList(); val c = book.cardIx["goblin_barrel"] ?: return emptyList(); if ("goblin_barrel" in deck) return emptyList(); barrels = Barrels.read(s.fly)
+        return barrels.map { f -> val g = f.ground(book.cards[c].proj); Bolt(c, g[0], g[1]) } }
+    /** Бочки этого кадра. Обычное зрение принимает их за войска: такие отметки убираем. */ private var barrels: List<Barrels.Fly> = emptyList()
     private fun small(n: FloatArray): Boolean { var b = 0; for (i in n.indices) if (n[i] > n[b]) b = i; return b in LITTLE }
     private val referee = Tutor(tutor); /** Соперник — тренер игры или человек, который знает про бота и согласен: можно показывать полоску. */ var coach = false; private set
     /** Имена тех, кто знает про бота и согласен, см. [Header]. */ var friends: List<FloatArray> = emptyList()
@@ -175,10 +181,10 @@ class LiveCore(
     private fun title(k: String) = book.cardIx[k]?.let { book.cards[it].name } ?: k
     private fun begin() { deck = emptyList(); turn = 0; waits = 0; brain = Brain(book, master?.net ?: net, IntArray(0), foeIds, master?.lv ?: rival.lv, ++seed, smash?.invoke(System.nanoTime() or 1L), decks).also { master?.tune(it) }; hand.reset(mine); proof.reset(); coach = false; best.clear(); last = null; wait = null; retry = null; free = 0f; nextMove = 0f; gone = 0f; said = 0; told.clear(); times = Times(); step = null; skips.clear(); plays = 0; asks = 0; spared = 0; log("Бой начался") }
     private fun finish() { val b = brain ?: return; brain = null; val (my, his) = b.crowns(); score[0]++
-        log("Бой окончен. Короны: бот $my, соперник $his. ${if (my > his) "Победа" else if (his > my) "Поражение" else "Ничья"}. Время ${b.time.toInt()} с. Убрано ложных отметок: ${proof.dropped}, своих принято за чужих и исправлено: ${b.tracks.turned}"); if (my > his) score[1]++ else if (his > my) score[2]++; last?.let { last = Shot(it.view, it.json) }; log(times.report()); log("Ходов $plays. Почему не ходил: " + skips.entries.sortedByDescending { it.value }.joinToString { "${it.key} — ${it.value}" }); log("Имён крупным планом $asks, взято из следа $spared. Судья: отменил ${b.fixes[0]}, поправил прицел ${b.fixes[1]}, здание заранее ${b.fixes[2]}, отправил Хога ${b.fixes[3]}"); b.puts.filter { it.real }.let { l -> log("Часиков соперника ${l.size}, из них не узнал ${l.count { it.card < 0 }}, искал ${"%.1f".format(java.util.Locale.US, dialMs)} мс на кадр") } }
+        log("Бой окончен. Короны: бот $my, соперник $his. ${if (my > his) "Победа" else if (his > my) "Поражение" else "Ничья"}. Время ${b.time.toInt()} с. Убрано ложных отметок: ${proof.dropped}, своих принято за чужих и исправлено: ${b.tracks.turned}"); if (my > his) score[1]++ else if (his > my) score[2]++; last?.let { last = Shot(it.view, it.json) }; log(times.report()); log("Ходов $plays. Почему не ходил: " + skips.entries.sortedByDescending { it.value }.joinToString { "${it.key} — ${it.value}" }); log("Имён крупным планом $asks, взято из следа $spared. Судья: отменил ${b.fixes[0]}, поправил прицел ${b.fixes[1]}, здание заранее ${b.fixes[2]}, отправил Хога ${b.fixes[3]}"); b.puts.filter { it.real }.let { l -> log("Часиков соперника ${l.size}, из них не узнал ${l.count { it.card < 0 }}, искал ${"%.1f".format(java.util.Locale.US, dialMs)} мс на кадр. Своих войск-призраков отсеял ${b.spooks.size}") } }
 
     private fun json(b: Brain, r: Reading): String { val q = StringBuilder("{\"time\":${b.time.toInt()},\"el\":${r.elixir},\"foe\":${"%.1f".format(java.util.Locale.US, b.rival)},\"mine\":${"%.1f".format(java.util.Locale.US, b.mineCount)},\"turn\":[${(b.count.hand + b.count.queue).joinToString(",") { c -> if (c < 0) "\"?\"" else "\"${book.cards[c].key}\"" }}],\"hand\":["); r.hand.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append(if (h < 0) "\"\"" else "\"${book.cards[h].key}\"") }
         q.append("],\"next\":\"${if (r.next < 0) "" else book.cards[r.next].key}\",\"deck\":\"${deck.joinToString(" ")}\",\"hp\":["); b.hp.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append((h * 100).toInt()) }; q.append("],\"seen\":["); b.memory.seen.forEachIndexed { i, c -> if (i > 0) q.append(','); q.append("\"${book.cards[c].key}\"") }; q.append("],\"units\":["); var n = 0
-        for (t in b.tracks.list) { if (!t.firm || t.unit < 0) continue; if (n++ > 0) q.append(','); q.append("[${t.side},${"%.1f".format(java.util.Locale.US, t.x)},${"%.1f".format(java.util.Locale.US, t.y)},\"${b.title(t.unit)}\"]") }
-        return q.append("],\"eyes\":$eyesMs,\"net\":$netMs,\"think\":$thinkMs,\"why\":\"${b.why.replace('"', '\'')}\"}").toString() }
+        for (t in b.tracks.list) { if (!t.firm || t.unit < 0 || t.side == 0 && !t.own && Brain.ALIBI) continue; if (n++ > 0) q.append(','); q.append("[${t.side},${"%.1f".format(java.util.Locale.US, t.x)},${"%.1f".format(java.util.Locale.US, t.y)},\"${b.title(t.unit)}\"]") }
+        q.append("],\"ghost\":${b.tracks.list.count { it.firm && it.unit >= 0 && it.side == 0 && !it.own }}"); return q.append(",\"eyes\":$eyesMs,\"net\":$netMs,\"think\":$thinkMs,\"why\":\"${b.why.replace('"', '\'')}\"}").toString() }
 }

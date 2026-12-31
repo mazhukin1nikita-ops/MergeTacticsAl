@@ -70,8 +70,10 @@ class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoClos
 
     override fun units(view: ByteArray) = run(unit, view, 1, Geo.VH, Geo.VW) { Seen(floats(it, "pres"), floats(it, "tile_probs"), floats(it, "names")) }
     override fun find(view: ByteArray) = eye?.let { s -> run(s, view, 1, Geo.VH, Geo.VW) { floats(it, "pres") } }
+    private val air = runCatching { env.createSession(open("fly.onnx"), opt) }.getOrNull()
+    override fun fly(view: ByteArray) = air?.let { s -> run(s, view, 1, Geo.VH, Geo.VW) { floats(it, "fly") } }
     override fun names(n: Int, img: ByteArray) = zoom?.let { s -> run(s, img, n, Zoom.S, Zoom.S) { rows(floats(it, "names"), n) } }
     override fun cards(n: Int, img: ByteArray) = run(card, img, n, 72, 56) { rows(floats(it, "embeddings"), n) }
     override fun digits(kind: Digits, n: Int, img: ByteArray) = run(digit.getValue(kind), img, n, kind.h, kind.w) { rows(floats(it, "probs"), n) }
-    override fun close() { unit.close(); eye?.close(); zoom?.close(); card.close(); digit.values.forEach { it.close() }; opt.close(); one.close(); plain.close() }
+    override fun close() { unit.close(); eye?.close(); air?.close(); zoom?.close(); card.close(); digit.values.forEach { it.close() }; opt.close(); one.close(); plain.close() }
 }
