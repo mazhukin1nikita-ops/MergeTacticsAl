@@ -252,7 +252,9 @@ class Duel(@JvmField val book: CardBook) {
         if (c != null) {
             if (!c.spell) { blast(ps[i], tx[i], ty[i], c.enterR, c.enterDmg, 0f, false, c.enterPush, c.enterStun, c.enterSlow); return }
             when (c.type) {
-                "barrel" -> for (k in 0 until c.n) { val a = 6.2831855f * k / c.n; put(c.unit, ps[i], tx[i] + .6f * Math.cos(a.toDouble()).toFloat(), ty[i] + .6f * Math.sin(a.toDouble()).toFloat(), c.deployT) }
+                // Гоблины встают треугольником, вершиной вперёд. Упали на башню — она их расталкивает: стоят вокруг неё, и дух или малое заклинание достаёт одного.
+                "barrel" -> { val f = if (ps[i] == 0) -1f else 1f; val on = (0..5).any { alive(it) && dist(x[it], y[it], tx[i], ty[i]) < .8f }; val rr = if (on) 1.6f else 1f
+                    for (k in 0 until c.n) { val a = 6.2831855f * k / c.n; put(c.unit, ps[i], tx[i] + rr * Math.sin(a.toDouble()).toFloat(), ty[i] + f * rr * Math.cos(a.toDouble()).toFloat(), c.deployT) } }
                 "deliv" -> { blast(ps[i], tx[i], ty[i], c.r, c.dmg, 1f, false, 0f, 0f, 0f); put(c.unit, ps[i], tx[i], ty[i], .3f) }
                 "log" -> if (c.unit >= 0) put(c.unit, ps[i], tx[i], ty[i], .8f)
                 else -> blast(ps[i], tx[i], ty[i], c.r, c.dmg, c.towerPct, false, c.push, c.stun, c.slowT)
@@ -276,7 +278,7 @@ class Duel(@JvmField val book: CardBook) {
                 // Бревно катится и задевает каждого один раз: урон копит полоса, пройденная за этот шаг.
                 val f = if (ty[i] > py[i]) 1f else -1f; val y0 = py[i]; py[i] += f * c.proj * DT; val m = n
                 for (j in 0 until m) if (side[j] != ps[i] && alive(j) && !u(j).fly && !under(j) && pm[i] ushr (uid[j] and 63) and 1L == 0L && abs(x[j] - px[i]) <= c.lineW + u(j).rad) {
-                    val a = (y[j] - y0) * f - .6f - u(j).rad * .5f; if (a <= c.proj * DT + 1e-4f && a > -1.2f) { pm[i] = pm[i] or (1L shl (uid[j] and 63)); hurt(j, if (isTower(j)) c.dmg * c.towerPct else c.dmg); if (alive(j) && c.push > 0f && !u(j).noPush && !u(j).building) { move(j, 0f, f * c.push); cd[j] = max(cd[j], u(j).hit - u(j).load); run[j] = 0f } }
+                    val a = (y[j] - y0) * f - .6f - u(j).rad * .5f; if (a <= c.proj * DT + 1e-4f && a > -1.5f) { pm[i] = pm[i] or (1L shl (uid[j] and 63)); hurt(j, if (isTower(j)) c.dmg * c.towerPct else c.dmg); if (alive(j) && c.push > 0f && !u(j).noPush && !u(j).building) { move(j, 0f, f * c.push); cd[j] = max(cd[j], u(j).hit - u(j).load); run[j] = 0f } }
                 }
                 if ((ty[i] - py[i]) * f <= 0f) { arrive(i); done = true }
             } else {

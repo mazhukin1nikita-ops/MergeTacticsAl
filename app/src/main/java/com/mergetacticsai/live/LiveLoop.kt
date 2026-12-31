@@ -70,7 +70,7 @@ class LiveLoop(context: Context, private val screen: () -> Pair<Int, Int>, priva
                     val shot = next ?: grab(); next = null; if (shot == null) { delay(15); if (++quiet == 650) log("Экран не меняется уже 10 секунд"); continue }
                     quiet = 0; val (bmp, frame, at) = shot; val t0 = System.nanoTime()
                     // От кадра до карты: пока не измерили — 1,2 с, дальше то, что показывает сама игра.
-                    val was = c.playing; val m = c.frame(frame, at, if (c.real > 0f) c.real else 1.2f)
+                    val was = c.playing; val m = c.frame(frame, at, if (c.real > 0f) c.real else 1.55f)
                     if (c.playing && !was) { state = "play"; rec = BattleRecord(app, "Обычный бой, версия записи 2\nПриложение: ${runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "?"}\nКолоду бот читает сам, она в строках ВИЖУ\nКолода бота: ${own?.joinToString(" ") ?: "не указана"}\nКолода соперника: ${foe?.joinToString(" ") ?: "не указана"}\nУровень: ${LiveHost.title(level)}\nКадр: ${bmp.width}x${bmp.height}\nЗапуск зрения: ${prefs.getString("speed", "")}, ядер ${Runtime.getRuntime().availableProcessors()}") }
                     val b = if (prefs.getString("panel", "") == "0") null else c.board(); if (b != null) { PanelView.show(b); up = true } else if (up) { PanelView.hide(); up = false }
                     // Нажимаем в стороне: бот в это время уже смотрит следующий кадр.

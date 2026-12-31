@@ -6,7 +6,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /** Ход: карта из слота [slot] в точку. slot = −1 — подождать. */
-class Play(@JvmField val slot: Int, @JvmField val x: Float, @JvmField val y: Float, @JvmField var v: Float = 0f) { val wait get() = slot < 0 }
+class Play(@JvmField val slot: Int, @JvmField val x: Float, @JvmField val y: Float, @JvmField var v: Float = 0f) { val wait get() = slot < 0; /** Ход хорош не сейчас, а через столько секунд: до тех пор ждём и карту бережём. */ @JvmField var after = 0f }
 
 /** Чем измеряем позицию: всё в каплях эликсира. Числа подобраны самоигрой (tools/duel). */
 class Weights(@JvmField val w: FloatArray = DEFAULT.clone()) {
@@ -55,6 +55,8 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
     /** Доля оценки на полпути: на одном мгновении просчёт легко ошибается, а два взгляда сглаживают ошибку. 0 — как раньше. */ @JvmField var blend = 0f
     /** Проигрывает поле [a] до горизонта и оценивает. */
     private fun look(h: Float, s: Int): Float { if (blend <= 0f) { roll(a, h); return value(a, s) }; roll(a, h * .5f); val v = value(a, s); roll(a, h * .5f); return blend * v + (1f - blend) * value(a, s) }
+    /** То же для хода, сделанного через [w] секунд: смотрим в те же мгновения. */
+    private fun rest(h: Float, w: Float, s: Int): Float { if (blend <= 0f || w > h * .5f) { roll(a, h - w); return value(a, s) }; roll(a, h * .5f - w); val v = value(a, s); roll(a, h * .5f); return blend * v + (1f - blend) * value(a, s) }
     private fun roll(d: Duel, secs: Float) { var k = (secs / Duel.DT).toInt(); while (k-- > 0 && !d.over) d.step() }
 
     // ───────── Кандидаты ─────────
@@ -73,12 +75,23 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
         cx[cn] = x; cy[cn] = y; cn++
     }
 
+    /** Чужая Бочка с гоблинами в полёте: куда упадёт (в координатах «я внизу») и через сколько секунд. */
+    class Falling(@JvmField val x: Float, @JvmField val y: Float, @JvmField val left: Float)
+    /** Отвечать ли на Бочку, пока она летит. */ @JvmField var early = true
+    fun falling(d: Duel, s: Int): List<Falling> { if (!early) return emptyList(); var o: ArrayList<Falling>? = null
+        for (i in 0 until d.pn) { val c = d.pc[i]; if (c < 0 || d.ps[i] == s || book.cards[c].type != "barrel" || d.pv[i] <= 0f) continue; val dx = d.tx[i] - d.px[i]; val dy = d.ty[i] - d.py[i]
+            (o ?: ArrayList<Falling>(2).also { o = it }) += Falling(if (s == 0) d.tx[i] else Duel.W - d.tx[i], if (s == 0) d.ty[i] else Duel.H - d.ty[i], max(0f, d.pw[i]) + Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat() / d.pv[i]) }
+        return o ?: emptyList() }
+    /** Куда бросить заклинание по гоблинам, которые вот-вот выпадут: Бревно катится вперёд, поэтому ставим его за башню. */
+    private fun under(d: Duel, s: Int, card: CardDef, f: Falling) { if (card.dmg <= 0f || card.pull) return; if (card.type == "log") for (k in 1..3) pt(d, s, card, f.x, f.y + k) else if (card.type == "hit" || card.type == "deliv") pt(d, s, card, f.x, f.y) }
+
     /** Разумные точки для карты [card]. */
     private fun spots(d: Duel, s: Int, card: CardDef) {
         cn = 0
         fun mx(i: Int) = if (s == 0) d.x[i] else Duel.W - d.x[i]
         fun my(i: Int) = if (s == 0) d.y[i] else Duel.H - d.y[i]
         if (card.spell && card.type != "barrel" && card.type != "grave" && !card.rage) {
+            for (f in falling(d, s)) under(d, s, card, f)
             for (i in 0 until d.n) if (d.side[i] != s && d.alive(i) && !(i >= 6 && d.u(i).worth < .3f && cn > 10)) {
                 if (i < 6 && (i % 3 == 2 || card.type == "log" || card.type == "deliv" || card.pull)) continue
                 val u = d.u(i); val lead = if (i < 6 || u.speed <= 0f || d.busy[i]) 0f else u.speed * (if (card.type == "log") 1.2f else if (card.proj > 0f) .1f + abs(my(i) - 29f) / card.proj else .3f)
@@ -114,6 +127,7 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
             for (x in SPOT) { pt(d, s, card, 9f + x, 20.5f); pt(d, s, card, 9f + x, 22.5f) }; pt(d, s, card, 5.5f, 21.5f); pt(d, s, card, 12.5f, 21.5f); pt(d, s, card, 8.5f, 24.5f)
             return
         }
+        for (f in falling(d, s)) { val c0 = if (f.x < 9f) 1f else -1f; pt(d, s, card, f.x, f.y + 2f); pt(d, s, card, f.x, f.y - 2f); pt(d, s, card, f.x + c0 * 2f, f.y) }
         if (k > 0) { pt(d, s, card, 8.5f, 21.5f); pt(d, s, card, 9.5f, 21.5f) }
         // Атака: у моста, за своим танком, издалека.
         for (x in LANE) { pt(d, s, card, x, 17.5f); pt(d, s, card, x, 21.5f); if (card.cost >= 4 || solo?.ranged == true) pt(d, s, card, x, 28.5f) }
@@ -133,7 +147,7 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
             card.kind == CardDef.Kind.BUILDING -> if (pro and 2 != 0) { val u = book.units[card.squads[0].unit]; if (u.dmg > 0f && u.range < 9f) { if (card.key == "tesla") { pt(d, s, card, 9f, 21f, true); pt(d, s, card, 9f, 22f, true) } else both(8.5f, 21.5f) } }
         }
     }
-    private val SPOT = floatArrayOf(-.5f, .5f); private val LANE = floatArrayOf(3.5f, 14.5f)
+    private val SPOT = floatArrayOf(-.5f, .5f); private val LANE = floatArrayOf(3.5f, 14.5f); private val STEP = .2f
 
     // ───────── Решение ─────────
 
@@ -151,6 +165,14 @@ class Ai(private val book: CardBook, val weights: Weights = Weights(), seed: Lon
             val card = book.cards[d.deck[s][slot]]; spots(d, s, card); val m = min(cn, lv.wide); val xs = cx.copyOf(m); val ys = cy.copyOf(m)
             for (q in 0 until m) { a.copyFrom(d); if (!a.play(s, slot, xs[q], ys[q])) continue; sims++; best += Play(slot, xs[q], ys[q], look(lv.horizon, s) - base) }
         }
+        // Бочка ещё летит: заклинание по гоблинам часто лучше бросить чуть позже. Такой ход тоже сравниваем — чтобы не потратить на неё раньше времени что попало.
+        // Карта ложится не секунда в секунду, поэтому берём не лучшее мгновение, а середину окна: смотрим и чуть раньше, и чуть позже.
+        val air = falling(d, s); if (air.isNotEmpty()) { val left = air.minOf { it.left }; val m0 = ((left + .7f) / STEP).toInt().coerceIn(1, 18)
+            for (slot in 0..3) { val card = book.cards[d.deck[s][slot]]; if (!card.spell || card.anywhere && card.cost > 4 || s == 0 && d.shut shr slot and 1 == 1) continue; cn = 0; for (f in air) under(d, s, card, f); val m = cn; val xs = cx.copyOf(m); val ys = cy.copyOf(m)
+                for (q in 0 until m) { val v = FloatArray(m0 + 1) { Float.NaN }
+                    for (k in 0..m0) { if (card.cost > d.elixir[s] + k * STEP / 2.8f) continue; a.copyFrom(d); roll(a, k * STEP); if (!a.play(s, slot, xs[q], ys[q])) continue; sims++; v[k] = rest(lv.horizon, k * STEP, s) - base }
+                    for (k in 0..m0) { if (v[k].isNaN()) continue; val b = if (k > 0 && !v[k - 1].isNaN()) v[k - 1] else v[k]; val c = if (k < m0 && !v[k + 1].isNaN()) v[k + 1] else v[k]; val g = (b + 2 * v[k] + c) / 4
+                        if (k == 0) best.removeAll { it.slot == slot && it.after == 0f && abs(it.x - xs[q]) < .1f && abs(it.y - ys[q]) < .1f }; best += Play(slot, xs[q], ys[q], g).also { it.after = k * STEP } } } } }
         // Ход игрока оцениваем так же строго, как свои: он всегда попадает во второй круг.
         for (g in given) { a.copyFrom(d); if (a.play(s, g.slot, g.x, g.y)) { g.v = look(lv.horizon, s) - base; best += g } }
         best.sortByDescending { it.v }

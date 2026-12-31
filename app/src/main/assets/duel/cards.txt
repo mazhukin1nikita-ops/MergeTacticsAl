@@ -187,9 +187,9 @@ C lightning|Молния|🌩|6|spell||t=light dmg=1057 r=3500 ct=25 n=3 stun=50
 C zap|Разряд|⚡️|2|spell||t=hit dmg=192 r=2500 ct=25 stun=500 psp=0
 C poison|Яд|☣️|4|spell||t=zone r=3500 life=8000 dps=92 ct=22 slow=15
 C graveyard|Кладбище|⚰️|5|spell||t=grave u=Skeleton r=3500 life=9000
-C log|Бревно|🪵|2|spell||t=log wat=100 dmg=268 lw=1950 len=10100 ct=13 push=700 psp=200 own=1
+C log|Бревно|🪵|2|spell||t=log wat=400 dmg=268 lw=1950 len=10100 ct=13 push=700 psp=200 own=1
 C tornado|Торнадо|🌪️|3|spell||t=zone r=5500 life=1050 dps=153 ct=30 pull=1
 C earthquake|Землетрясение|🌍|3|spell||t=zone r=3500 life=3000 dps=81 bldp=350 ct=60 slow=50
-C barb_barrel|Бочка с варваром|🍺|2|spell||t=log wat=100 dmg=215 lw=1300 len=4500 ct=100 psp=200 u=Barbarian own=1
+C barb_barrel|Бочка с варваром|🍺|2|spell||t=log wat=400 dmg=215 lw=1300 len=4500 ct=100 psp=200 u=Barbarian own=1
 C snowball|Гигантский снежок|⚪|2|spell||t=hit dmg=179 r=2500 ct=25 push=1800 slow3=3000 psp=800
 C royal_delivery|Королевская посылка|📦|3|spell||t=deliv dmg=384 r=3000 ct=100 u=DeliveryRecruit n=1 own=1

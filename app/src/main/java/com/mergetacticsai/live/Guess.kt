@@ -28,14 +28,16 @@ object Guess {
         // Порядок: лучшие несколько вариантов ведём от первых часиков к последним.
         class Way(val pick: IntArray, val v: Float)
         fun between(w: IntArray, c: Int, p: Int): Int { var q = -1; for (i in w.indices.reversed()) if (w[i] == c) { q = i; break }; if (q < 0) return 9; return p - 1 - q + other.count { it > at[q] && it < at[p] } }
+        // За пару секунд четыре карты не сыграть: та же карта так быстро не вернётся, что бы ни показала сеть (Ледяного духа среди гоблинов она звала второй Бандой).
+        fun fee(w: IntArray, c: Int, p: Int): Float { val b = between(w, c, p); var f = if (b < SOON.size) SOON[b] else 0f; for (i in w.indices.reversed()) if (w[i] == c) { val g = at[p] - at[i]; if (g < 4f) f += 14f else if (g < 7f) f += 4f; break }; return f }
         fun order(): Way { var ways = listOf(Way(IntArray(0), 0f))
             for (p in 0 until n) { val next = ArrayList<Way>(ways.size * (deck.size + 1))
-                for (w in ways) { next += Way(w.pick + -1, w.v + no); for (c in deck) { val v = s[p][c]; if (v < no - 4f) continue; val b = between(w.pick, c, p); next += Way(w.pick + c, w.v + v - (if (b < SOON.size) SOON[b] else 0f)) } }
+                for (w in ways) { next += Way(w.pick + -1, w.v + no); for (c in deck) { val v = s[p][c]; if (v < no - 4f) continue; next += Way(w.pick + c, w.v + v - fee(w.pick, c, p)) } }
                 ways = next.sortedByDescending { it.v }.take(BEAM) }
             return ways[0] }
         var best = order()
         // Колоду выше собирали без круга. Если часики остались без имени только потому, что их карта ещё не могла вернуться, пробуем добавить вторую по сходству.
-        var tries = 0; while (deck.size < room && tries++ < 2) { val c = (0 until n).filter { best.pick[it] < 0 }.mapNotNull { p -> (0 until m).filter { it !in deck && s[p][it] > no + CARD }.maxByOrNull { s[p][it] - cost[it] } }.distinct(); var win: Way? = null; var card = -1
+        var tries = 0; while (deck.size < room && tries++ < 2) { val c = (0 until n).filter { best.pick[it] < 0 || fee(best.pick.copyOf(it), best.pick[it], it) > 3f }.mapNotNull { p -> (0 until m).filter { it !in deck && s[p][it] > no + CARD }.maxByOrNull { s[p][it] - cost[it] } }.distinct(); var win: Way? = null; var card = -1
             for (x in c) { deck += x; val w = order(); deck.removeAt(deck.size - 1); if (w.v - CARD - cost[x] > (win?.let { it.v - CARD - cost[card] } ?: best.v)) { win = w; card = x } }
             if (win == null) break; deck += card; best = win }
         return best.pick }

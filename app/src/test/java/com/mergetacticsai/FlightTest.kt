@@ -53,8 +53,10 @@ class FlightTest {
     @Test fun `пока карта летит, модель видит её в руке и не играет второй раз`() { val net = Say { .0001f }; val b = brain(net); b.see(read(emptyList(), 6, 40f), 0f); val r0 = read(emptyList(), 6); val o = b.decide(r0, 1.35f)!!; b.played(o, 1.35f)
         // Место пустое, эликсир ещё старый: карта в пути.
         val empty = hog.copyOf(4).also { it[o.slot] = Reading.NONE }; val r1 = read(emptyList(), 6, hand = empty); b.see(r1, .4f); val q = b.decide(r1, 1.35f); assertEquals(1, net.obs[53]); assertTrue(net.obs[7 + o.slot] >= 0); assertEquals(1, net.obs[15 + o.slot]); assertEquals(o.card.cost * 10000, net.obs[3]); assertTrue(q == null || q.slot != o.slot)
-        // Эликсир списали: карта на поле.
-        val r2 = read(emptyList(), 6 - o.card.cost, hand = empty); b.see(r2, 1.3f); b.decide(r2, 1.35f); assertEquals(0, net.obs[53]); assertEquals(-1, net.obs[7 + o.slot]) }
+        // Эликсир на экране пропал сразу, а карта ещё летит: модель вычтет её цену сама, второй раз вычитать нельзя.
+        val r3 = read(emptyList(), 6 - o.card.cost, hand = empty); b.see(r3, .7f); b.decide(r3, 1.35f); assertEquals(1, net.obs[53]); assertTrue("${net.obs[2]}", net.obs[2] >= 60000)
+        // Пришло время: карта на поле.
+        val r2 = read(emptyList(), 6 - o.card.cost, hand = empty); b.see(r2, 1.36f); b.decide(r2, 1.35f); assertEquals(0, net.obs[53]); assertEquals(-1, net.obs[7 + o.slot]) }
     @Test fun `карта, которая не легла, забывается`() { val net = Say { .0001f }; val b = brain(net); b.see(read(emptyList(), 6, 40f), 0f); val o = b.decide(read(emptyList(), 6), 1.35f)!!; b.played(o, 1.35f); b.failed(o); b.see(read(emptyList(), 6), .4f); b.decide(read(emptyList(), 6), 1.35f); assertEquals(0, net.obs[53]) }
 
     // ── Клетки и цели ──
