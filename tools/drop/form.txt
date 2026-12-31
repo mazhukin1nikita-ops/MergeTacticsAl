@@ -1,0 +1,103 @@
+knight TROOP knight:0.00:0.00:0
+archers TROOP archer:0.50:0.00:0 archer:-0.50:0.00:0
+goblins TROOP goblin:-0.76:-0.76:0 goblin:-0.76:0.76:0 goblin:0.76:0.76:0 goblin:0.76:-0.76:0
+giant TROOP giant:0.00:0.00:0
+pekka TROOP pekka:0.00:0.00:0
+minions TROOP minion:0.00:0.58:1 minion:-0.50:-0.29:1 minion:0.50:-0.29:1
+balloon TROOP balloon:0.00:0.00:1
+witch TROOP witch:0.00:0.00:0
+barbarians TROOP barbarian:0.00:1.31:0 barbarian:1.24:0.40:0 barbarian:0.77:-1.06:0 barbarian:-0.77:-1.06:0 barbarian:-1.25:0.40:0
+golem TROOP golem:0.00:0.00:0
+skeletons TROOP skeleton:0.00:0.58:0 skeleton:-0.50:-0.29:0 skeleton:0.50:-0.29:0
+valkyrie TROOP valkyrie:0.00:0.00:0
+skeleton_army TROOP skeleton:-0.07:-0.59:0 skeleton:-0.64:-1.41:0 skeleton:-2.06:-1.85:0 skeleton:-1.08:-0.44:0 skeleton:-2.30:0.24:0 skeleton:-0.92:0.64:0 skeleton:-1.11:1.62:0 skeleton:-0.29:0.00:0 skeleton:0.25:1.43:0 skeleton:1.63:2.24:0 skeleton:1.14:0.77:0 skeleton:2.30:0.24:0 skeleton:0.89:-0.30:0 skeleton:1.37:-1.24:0 skeleton:0.31:0.53:0
+bomber TROOP bomber:0.00:0.00:0
+musketeer TROOP musketeer:0.00:0.00:0
+baby_dragon TROOP baby_dragon:0.00:0.00:1
+prince TROOP prince:0.00:0.00:0
+wizard TROOP wizard:0.00:0.00:0
+mini_pekka TROOP minipekka:0.00:0.00:0
+spear_goblins TROOP spear_goblin:0.00:0.92:0 spear_goblin:-0.80:-0.46:0 spear_goblin:0.80:-0.46:0
+giant_skeleton TROOP giant_skeleton:0.00:0.00:0
+hog TROOP hog_rider:0.00:0.00:0
+minion_horde TROOP minion:0.00:-1.34:1 minion:-1.16:-0.67:1 minion:-1.16:0.67:1 minion:0.00:1.34:1 minion:1.16:0.67:1 minion:1.16:-0.67:1
+ice_wizard TROOP ice_wizard:0.00:0.00:0
+royal_giant TROOP royal_giant:0.00:0.00:0
+guards TROOP guard:0.00:0.92:0 guard:-0.80:-0.46:0 guard:0.80:-0.46:0
+princess TROOP princess:0.00:0.00:0
+dark_prince TROOP dark_prince:0.00:0.00:0
+three_musketeers TROOP ?ThreeMusk:0.00:1.00:0 ?ThreeMusk:-1.00:-1.00:0 ?ThreeMusk:1.00:-1.00:0
+lava_hound TROOP lava_hound:0.00:0.00:1
+ice_spirit TROOP ice_spirit:0.00:0.00:0
+fire_spirit TROOP fire_spirit:0.00:0.00:0
+miner TROOP miner:0.00:0.00:0
+sparky TROOP sparky:0.00:0.00:0
+bowler TROOP bowler:0.00:0.00:0
+lumberjack TROOP lumberjack:0.00:0.00:0
+battle_ram TROOP battle_ram:0.00:0.00:0
+inferno_dragon TROOP inferno_dragon:0.00:0.00:1
+ice_golem TROOP ice_golem:0.00:0.00:0
+mega_minion TROOP mega_minion:0.00:0.00:1
+dart_goblin TROOP dart_goblin:0.00:0.00:0
+goblin_gang TROOP goblin:1.00:0.58:0 goblin:0.00:1.15:0 goblin:-1.00:0.58:0 spear_goblin:-1.00:-0.58:0 spear_goblin:0.00:-1.15:0 spear_goblin:1.00:-0.58:0
+electro_wizard TROOP electro_wizard:0.00:0.00:0
+elite_barbarians TROOP elite_barbarian:0.70:0.00:0 elite_barbarian:-0.70:0.00:0
+hunter TROOP hunter:0.00:0.00:0
+executioner TROOP executioner:0.00:0.00:0
+bandit TROOP bandit:0.00:0.00:0
+royal_recruits TROOP royal_recruit:-7.00:0.25:0 royal_recruit:-4.20:-0.25:0 royal_recruit:-1.40:0.25:0 royal_recruit:1.40:-0.25:0 royal_recruit:4.20:0.25:0 royal_recruit:7.00:-0.25:0
+night_witch TROOP night_witch:0.00:0.00:0
+bats TROOP bat:0.99:0.99:1 bat:1.25:-0.64:1 bat:-0.22:-1.39:1 bat:-1.39:-0.22:1 bat:-0.64:1.25:1
+royal_ghost TROOP royal_ghost:0.00:0.00:0
+ram_rider TROOP ram_rider:0.00:0.00:0
+zappies TROOP zappy:0.00:1.15:0 zappy:-1.00:-0.58:0 zappy:1.00:-0.58:0
+rascals TROOP rascal_boy:0.00:1.73:0 rascal_girl:-1.22:-1.22:0 rascal_girl:1.22:-1.22:0
+cannon_cart TROOP cannon_cart:0.00:0.00:0
+mega_knight TROOP mega_knight:0.00:0.00:0
+skeleton_barrel TROOP skeleton_barrel:0.00:0.00:1
+flying_machine TROOP flying_machine:0.00:0.00:1
+wall_breakers TROOP wall_breaker:0.75:0.00:0 wall_breaker:-0.75:0.00:0
+royal_hogs TROOP hog:-1.80:0.00:0 hog:-0.60:0.00:0 hog:0.57:0.00:0 hog:1.77:0.00:0
+goblin_giant TROOP goblin_giant:0.00:0.00:0
+fisherman TROOP fisherman:0.00:0.00:0
+magic_archer TROOP magic_archer:0.00:0.00:0
+electro_dragon TROOP electro_dragon:0.00:0.00:1
+firecracker TROOP firecracker:0.00:0.00:0
+elixir_golem TROOP elixir_golem_large:0.00:0.00:0
+skeleton_dragons TROOP skeleton_dragon:1.50:0.00:1 skeleton_dragon:-1.50:0.00:1
+electro_spirit TROOP electro_spirit:0.00:0.00:0
+electro_giant TROOP electro_giant:0.00:0.00:0
+goblin_demolisher TROOP goblin_demolisher:0.00:0.00:0
+berserker TROOP berserker:0.00:0.00:0
+cannon BUILDING cannon:0.00:0.00:0
+goblin_hut BUILDING goblin_hut:0.00:0.00:0
+mortar BUILDING mortar:0.00:0.00:0
+inferno_tower BUILDING inferno_tower:0.00:0.00:0
+bomb_tower BUILDING bomb_tower:0.00:0.00:0
+barbarian_hut BUILDING barbarian_hut:0.00:0.00:0
+tesla BUILDING tesla:0.00:0.00:0
+collector BUILDING elixir_collector:0.00:0.00:0
+xbow BUILDING x_bow:0.00:0.00:0
+tombstone BUILDING tombstone:0.00:0.00:0
+goblin_cage BUILDING goblin_cage:0.00:0.00:0
+goblin_drill BUILDING goblin_drill:0.00:0.00:0
+furnace TROOP furnace:0.00:0.00:0
+archer_queen TROOP archer_queen:0.00:0.00:0
+battle_healer TROOP battle_healer:0.00:0.00:0
+boss_bandit TROOP boss_bandit:0.00:0.00:0
+goblin_machine TROOP goblin_machine:0.00:0.00:0
+goblinstein TROOP goblinstein:0.00:0.00:0 goblinstein_doctor:1.00:-3.50:0
+golden_knight TROOP golden_knight:0.00:0.00:0
+heal_spirit TROOP heal_spirit:0.00:0.00:0
+little_prince TROOP little_prince:0.00:0.00:0
+mighty_miner TROOP mighty_miner:0.00:0.00:0
+monk TROOP monk:0.00:0.00:0
+mother_witch TROOP mother_witch:0.00:0.00:0
+phoenix TROOP phoenix_large:0.00:0.00:1
+rune_giant TROOP rune_giant:0.00:0.00:0
+skeleton_king TROOP skeleton_king:0.00:0.00:0
+spirit_empress TROOP spirit_empress:0.00:0.00:1
+suspicious_bush TROOP suspicious_bush:0.00:0.00:0
+barbarian_king TROOP barbarian_king:0.00:0.00:0
+ronin TROOP ?Ronin:0.00:0.00:0
+minion_giant TROOP ?MinionGiant:0.00:0.00:1

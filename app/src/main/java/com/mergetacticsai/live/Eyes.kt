@@ -44,6 +44,8 @@ interface Nets {
     fun find(view: ByteArray): FloatArray? = null
     /** Маленькая сеть: где на виде поля летит Бочка с гоблинами. null — такой сети нет. */
     fun fly(view: ByteArray): FloatArray? = null
+    /** [n] вырезок 112 × 112 вокруг часиков → логарифмы вероятности карт, см. [Under]. null — такой сети нет. */
+    fun drop(n: Int, img: ByteArray): Array<FloatArray>? = null
     /** [n] картинок 56 × 72 → вектор каждой. */
     fun cards(n: Int, img: ByteArray): Array<FloatArray>
     /** [n] картинок для чтения цифр → вероятности по столбцам. */

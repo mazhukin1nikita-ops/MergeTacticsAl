@@ -18,7 +18,8 @@ object Dials {
     /** Сколько точек кольца должны быть золотыми. */ @JvmField var GOLD = .7f
     private var width = 0; private var ringX = IntArray(0); private var ringY = IntArray(0); private var faceX = IntArray(0); private var faceY = IntArray(0); private var edgeX = IntArray(0); private var edgeY = IntArray(0)
 
-    private fun fit(w: Int) { if (w == width) return; val k = w / W; val rx = ArrayList<Int>(); val ry = ArrayList<Int>()
+    /** Во сколько раз часики крупнее клетки поля, чем на телефоне: на планшете 1,17. */ @JvmField var SIZE = 1f
+    private fun fit(w: Int) { if (w == width) return; val k = w / W * SIZE; val rx = ArrayList<Int>(); val ry = ArrayList<Int>()
         // Сверху у часиков ушко: там кольца нет. Первыми идут точки, которые лежат крест-накрест: пустое поле они отсеивают сразу.
         fun ring(r: Float, n: Int): List<Pair<Int, Int>> { val l = ArrayList<Pair<Int, Int>>(); for (i in 0 until n) { val a = i * 2 * PI / n; if (sin(a) < -.86) continue; l += (r * k * cos(a)).roundToInt() to (r * k * sin(a)).roundToInt() }; return l }
         for ((x, y) in ring(RING, 32).let { l -> l.indices.sortedBy { (it * 11) % l.size }.map { l[it] } }) { rx += x; ry += y }
@@ -28,7 +29,7 @@ object Dials {
 
     private fun gold(p: Int): Boolean { val r = p shr 16 and 255; val g = p shr 8 and 255; val b = p and 255; return r > 145 && g > 90 && g - b > 42 && r - g in 3..106 }
 
-    @Synchronized fun look(f: Frame, g: Geo): List<Dial> { fit(f.w); val k = f.w / W; val m = (EDGE * k).toInt() + 2; val px = f.px; val w = f.w; val out = ArrayList<Dial>(2)
+    @Synchronized fun look(f: Frame, g: Geo): List<Dial> { fit(f.w); val k = f.w / W * SIZE; val m = (EDGE * k).toInt() + 2; val px = f.px; val w = f.w; val out = ArrayList<Dial>(2)
         val x0 = m; val x1 = w - m; val y0 = g.sy(-1f).toInt().coerceAtLeast(m); val y1 = g.sy(33f).toInt().coerceAtMost(f.h - m); val n = ringX.size; val need = (n * GOLD).toInt()
         fun score(x: Int, y: Int): Int { var bad = 0; var i = 0; val o = y * w + x; while (i < n) { if (!gold(px[o + ringY[i] * w + ringX[i]]) && ++bad > n - need) return 0; i++ }; return n - bad }
         // Стрелка растёт из середины циферблата, поэтому сама середина всегда тёмная: этой проверки хватает, чтобы не искать кольцо почти нигде.
