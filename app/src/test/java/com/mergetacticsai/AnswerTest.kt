@@ -46,6 +46,18 @@ class AnswerTest {
         b.see(Reading(emptyList(), 60f + t, 6, IntArray(6) { -1 }, BooleanArray(6) { true }, IntArray(4) { b.mine[it] }, b.mine[4], air = air), t); t += .2f }; b.decide(Reading(emptyList(), 61f, 6, IntArray(6) { -1 }, BooleanArray(6) { true }, IntArray(4) { b.mine[it] }, b.mine[4]), 1.55f); return b.why }
     @Test fun `летящая Бочка не ждёт, пока ляжет прошлая карта`() { assertEquals("карта в пути", rush(false)); assertNotEquals("карта в пути", rush(true)) }
 
+    // ── Долгий взгляд исправляет первое имя ──
+    private val kinds = IntArray(book.cards.size + 1) { if (it < book.cards.size) it else Brain.BOMB }
+    /** Под часиками сеть не уверена: Тёмный принц чуть вероятнее Мини П.Е.К.К.А. Потом глаза [n] раз видят [unit]. */
+    private fun doubt(unit: String, n: Int, first: Float = -2.1f): Brain { val b = brain(); var t = 0f; val at = 3f; while (t < at + 2f + n * .25f) { val on = t >= at + .1f; val s = if (on) listOf(Spot(1, 14.5f, 9f + max0(t - at - 1f) * 1.2f, .85f, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(if (t < at + 2f) "dark_prince" else unit)] = 1.5f }, 1, false, 1f)) else emptyList()
+        val d = if (t in at..(at + 1.2f)) listOf(Dial(1, 14.5f, 9f + Brain.PUT_Y, minOf(1f, t - at))) else emptyList(); b.see(Reading(s, 60f + t, 5, IntArray(6) { -1 }, BooleanArray(6) { true }, IntArray(4) { b.mine[it] }, b.mine[4], dials = d), t)
+        for (p in b.asks()) b.vote(p, FloatArray(book.cards.size + 1) { -8f }.also { it[id("dark_prince")] = first; it[id("mini_pekka")] = -4f + 2f * (-2.1f - first) }, kinds); t += .25f }; return b }
+    private fun max0(v: Float) = if (v > 0f) v else 0f
+    private fun cards(b: Brain) = b.puts.filter { it.real }.map { if (it.card < 0) "?" else book.cards[it.card].key }
+    // Бой 31.12 в 12:18: Мини П.Е.К.К.А. весь бой числилась Тёмным принцем, хотя глаза десятки кадров подряд звали её верно.
+    @Test fun `долгий уверенный взгляд сильнее первого неуверенного`() { assertEquals(listOf("dark_prince"), cards(doubt("dark_prince", 2))); val b = doubt("minipekka", 30); assertEquals(b.log.toString(), listOf("mini_pekka"), cards(b)); assertFalse(b.memory.seen.contains(id("dark_prince"))) }
+    @Test fun `если сеть под часиками уверена, взгляд её не сбивает`() = assertEquals(listOf("dark_prince"), cards(doubt("minipekka", 30, -.2f)))
+
     // ── Имена ──
     @Test fun `одну карту дважды за секунду не сыграть`() { val n = book.cards.size; fun say(vararg q: Pair<String, Float>) = FloatArray(n + 1) { -13f }.also { for ((k, v) in q) it[id(k)] = v }
         val l = listOf(say("goblin_gang" to -.2f), say("goblin_gang" to -1.6f, "spear_goblins" to -4.6f, "ice_spirit" to -3.7f), say("knight" to -1f)); val r = Guess.run(l, floatArrayOf(10.9f, 11.4f, 30f), FloatArray(0), FloatArray(n), 8, -9f).map { if (it < 0) "?" else book.cards[it].key }; assertEquals("goblin_gang", r[0]); assertNotEquals("goblin_gang", r[1]); assertEquals("ice_spirit", r[1]) }
