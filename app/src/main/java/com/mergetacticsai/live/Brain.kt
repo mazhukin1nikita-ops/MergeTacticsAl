@@ -403,7 +403,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     /** Карта соперника, которую видно по часикам: где и в какую секунду её положили. [card] −1 — ещё не узнали, какая она. */
     class Put(@JvmField val x: Float, @JvmField val y: Float, @JvmField val t0: Float, @JvmField val d0: Float) { @JvmField var at = t0 - (if (d0 > .96f) 1.2f else d0); @JvmField var last = t0; @JvmField var done = d0; @JvmField var hits = 1; @JvmField var card = -1
         /** Стрелка посреди круга — это точно часики; полный круг проверяем вторым кадром. */ @JvmField var real = d0 in .02f.. .96f; @JvmField var len = 1f; @JvmField var told = false
-        /** Ответы сети под часиками: логарифмы вероятности каждой карты, сложенные по кадрам, и сколько их. */ @JvmField var votes: FloatArray? = null; @JvmField var looks = 0; /** Карту назвала эта сеть, а не войско на поле. */ @JvmField var cued = false; @JvmField var rate: FloatArray? = null; @JvmField var told2 = 0
+        /** Ответы сети под часиками: логарифмы вероятности каждой карты, сложенные по кадрам, и сколько их. */ @JvmField var votes: FloatArray? = null; @JvmField var looks = 0; /** Карту назвала эта сеть, а не войско на поле. */ @JvmField var cued = false; @JvmField var rate: FloatArray? = null; @JvmField var told2 = 0; /** Часики над бомбой, а не над картой. */ @JvmField var bomb = false
         /** Что потом увидели глаза: войско, которое долго и уверенно зовётся картой, которой по часикам не было. */ @JvmField var late: FloatArray? = null }
     /** Часики, под которыми сейчас стоит посмотреть, какая карта вышла. */
     fun asks(): List<Put> = puts.filter { it.real && it.looks < 9 && tick - it.at in Under.FROM..Under.TILL }
@@ -422,12 +422,18 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     private fun cue() { if (!CUE) return; val news = later2(); if (!news && puts.none { it.votes != null && it.looks != it.told2 && it.looks >= 2 }) return
         val l = puts.filter { it.real && it.votes != null && it.looks >= 2 }; if (l.isEmpty()) return; for (p in l) if (tick - p.at < 3.4f || p.rate == null) { p.rate = rate(p); p.told2 = p.looks }
         val z = book.cards.size; for (p in l) { val r = p.rate!!; var b = 0; for (i in 0 until z) if (r[i] > r[b]) b = i; if (p.looks >= 3 && r[z] > r[b] + 1f && p.card < 0) { p.real = false; if (WHY) log += "?? под часиками бомба" } }
+        for (p in l) if (p.real && blown(p)) { if (p.card >= 0) undo(p); p.real = false; p.bomb = true; bombs++; log += "это не карта, а бомба" }
         val q = l.filter { it.real }.sortedBy { it.at }; if (q.isEmpty()) return
         // Заклинания и карты без часиков тоже занимают место в колоде и в круге.
         val free = shown.filter { x -> val c = book.cards[x.card]; c.spell && c.type != "zone" }; val room = max(1, 8 - free.map { it.card }.distinct().size)
         val price = FloatArray(z) { i -> -.5f * Math.log((((odds?.get(i) ?: .05f) + .01f) / .06f).toDouble()).toFloat().coerceIn(-3f, 3f) }
         val pick = Guess.run(q.map { z0 -> val e = z0.late; val b = z0.rate!!; if (e == null) b else FloatArray(b.size) { b[it] + e[it] } }, FloatArray(q.size) { q[it].at }, FloatArray(free.size) { tick - (time - free[it].at) }, price, room, NO_CARD)
         for ((i, p) in q.withIndex()) { val c = pick[i]; if (c < 0 || c == p.card) continue; if (p.card < 0 && p.looks < 3 && p.rate!![c] < NO_CARD + 2.5f) continue; if (p.card >= 0 && p.rate!![c] + (p.late?.get(c) ?: 0f) < p.rate!![p.card] + (p.late?.get(p.card) ?: 0f) + 1f && p.card in pick) continue; swap(p, book.cards[c]) } }
+    /** Не считать часики над бомбой погибшего войска картой. */ @JvmField var BOMBS = true; /** Сколько бомб за бой узнал. */ var bombs = 0; private set
+    private val bombers by lazy { setOf("GiantSkeleton", "Balloon").mapNotNull { book.unitIx[it] }.toSet() }
+    /** Бой 01.01 (09:45): Гигантский скелет погиб, над его бомбой пошли такие же красные часики, и бот списал сопернику Колдуна за 5 эликсира.
+     * Сама бомба для глаз похожа на скелета, зато стрелка над ней ползёт три секунды, а над войском — одну. */
+    private fun blown(p: Put): Boolean = BOMBS && p.len >= 2.2f && p.hits >= 2 && (tracks.list + tracks.lost).any { t -> t.side == 1 && t.unit >= 0 && sim[t.unit] in bombers && t.hits >= 4 && t.last > p.t0 - 1.5f && t.born < p.t0 - 1f && abs(t.x - p.x) < 2.2f && abs(t.y - p.y + PUT_Y) < 2.6f }
     /** Карта, которая ставит ровно одно войско [u]; null — такое ставят несколько карт или пачкой. */
     private val alone1 by lazy { arrayOfNulls<CardDef>(Names.N).also { o -> for (u in 0 until Names.N) { if (sim[u] < 0 || !Names.exact(units[u]) || units[u] in Names.IGNORE) continue; val k = book.cards.filter { c -> !c.spell && c.squads.any { kind(it.unit) == kind(sim[u]) } }; o[u] = k.singleOrNull()?.takeIf { c -> c.squads.sumOf { it.n } == 1 } } } }
     /**
@@ -485,9 +491,10 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
             log += "башню бьёт издалека не ${if (old >= 0) book.cards[old].name else "что-то"}, а Арбалет"
             if (q != null) { (q.late ?: FloatArray(book.cards.size + 1).also { q.late = it })[bow] += 20f; if (q.rate == null) q.rate = q.votes?.let { rate(q) }; swap(q, book.cards[bow]) }
             t.fixed = bowUnit; t.unit = bowUnit; t.sure = max(t.sure, 3f); t.card = bow; t.paid = true; falls.clear(); return } }
-    private fun swap(p: Put, c: CardDef) { val o = p.card
+    private fun undo(p: Put) { val o = p.card
         if (o >= 0) { val d = book.cards[o]; val at = time - (tick - p.at); if (times[o] <= 1) forget(o) else { times[o]--; spent = max(0f, spent - d.cost); shown.indices.filter { shown[it].card == o }.minByOrNull { abs(shown[it].at - at) }?.let { shown.removeAt(it) } }; rival = min(10f, rival + d.cost)
-            for (t in tracks.list) if (t.card == o && abs(t.born - p.at) < 2.6f) { t.card = -1; t.fixed = -1 }; if (closed) { closed = false; tracks.allowed[1] = null }; log += "поправка: под часиками была не ${d.name}"; fixed2++ }
+            for (t in tracks.list) if (t.card == o && abs(t.born - p.at) < 2.6f) { t.card = -1; t.fixed = -1 }; if (closed) { closed = false; tracks.allowed[1] = null }; log += "поправка: под часиками была не ${d.name}"; p.card = -1; fixed2++ } }
+    private fun swap(p: Put, c: CardDef) { undo(p)
         if (memory.seen.size >= 8 && c.id !in memory.seen) memory.seen.filter { x -> !book.cards[x].spell && puts.none { it !== p && it.card == x } }.minByOrNull { proof[it] }?.let { forget(it) }
         proof[c.id] = max(proof[c.id], 6f); p.card = -1; val keep = puts.filter { it !== p }.associateWith { it.card }; buy(c, p.at, p.x, p.y - PUT_Y); for ((k, v) in keep) k.card = v; p.card = c.id; p.cued = true; drops += Drop(c, p.at + .9f); if (drops.size > 12) drops.removeAt(0); cued++ }
     /** Сколько имён исправлено задним числом. */ var fixed2 = 0; private set
@@ -508,7 +515,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
             if (p == null) { puts += Put(d.x, d.y, tick, d.done); continue }
             // Почти все войска выходят за секунду, но есть и медленные: тогда стрелка ползёт дольше.
             if (d.done < .97f && d.done - p.d0 > .2f) { p.len = ((tick - p.t0) / (d.done - p.d0)).coerceIn(.7f, 4f); if (p.len < 1.5f) p.len = 1f; p.at = p.t0 - p.d0 * p.len }
-            p.last = tick; p.done = max(p.done, d.done); p.hits++; p.real = true } }
+            p.last = tick; p.done = max(p.done, d.done); p.hits++; if (!p.bomb) p.real = true } }
     /** Смотрел ли бот на поле без пропусков, когда появилось войско, и видел ли уже часики в этом бою: тогда войско без часиков — не новая карта. */
     private fun watched(at: Float): Boolean { if (!DIAL || !STRICT || puts.count { it.real && it.hits >= 2 } < 2) return false
         var n = 0; var old = at - 1.6f; for (z in looks) { if (z < at - 1.6f || z > at + .5f) continue; if (z - old > .65f) return false; old = z; n++ }; return n >= 4 }
@@ -743,11 +750,17 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         yardBy?.let { d.grave(yard!!, 1, it.x0, it.y0, tick - it.born); yardBy = null }
         if (bolts.isNotEmpty()) throwIn(d)
         d.hide(0) { it !in covered && gone(it) }; d.hide(1) { it !in covered && gone(it) }; covered.clear()
+        if (ROOM) crowd(d)
         for (t in firm) { if (t in hit || tick - t.last > .06f) continue; val u = sim[t.unit]
             val i = d.seen(u, t.side, t.x, land(book.units[u].fly || book.units[u].jump, t.x, t.y), if (BARS && t.hp >= 0f) max(.01f, t.hp) else if (tick - t.born > 2f) .6f else 1f, landing(t, u)); if (i < 0) break; seenAt[d.uid[i]] = t.last; if (t.side == 0) eyed[d.uid[i]] = tick }
         if (seenAt.size > 400) { val ids = (0 until d.n).map { d.uid[it] }.toSet(); seenAt.keys.retainAll(ids); eyed.keys.retainAll(ids) }
         return d
     }
+    /** Не держать в просчёте больше войск отряда, чем соперник мог выставить. */ @JvmField var ROOM = true
+    /** Отряд из четырёх кабанов мог раздвоиться: одних видно, а прежних просчёт ещё помнит заслонёнными. Лишних из тех, кого сейчас не видно, убираем. */
+    private fun crowd(d: Duel) { val seen = HashMap<Int, Int>(); for (j in 6 until d.n) if (d.side[j] == 1 && d.hp[j] > 0f) seen.merge(kind(d.def[j]), 1, Int::plus)
+        for ((k, have) in seen) { var most = 0; for (q in shown) if (q.at > time - 30f) for (z in book.cards[q.card].squads) if (kind(z.unit) == k && z.n in 2..6) most += z.n; if (most == 0 || have <= most) continue
+            val spare = (6 until d.n).filter { d.side[it] == 1 && d.hp[it] > 0f && kind(d.def[it]) == k && (seenAt[d.uid[it]] ?: -9f) < tick - .06f }.sortedBy { seenAt[d.uid[it]] ?: -9f }.take(have - most).map { d.uid[it] }.toSet(); if (spare.isNotEmpty()) d.hide(1) { it in spare } } }
     /** Карта, которую сыграл бот: только она объясняет своё войско на поле. [card] null — видны одни синие часики, значит, сходил сам игрок. */
     private inner class Own(val card: CardDef?, /** Когда карта легла: сначала по расчёту, потом точно, по синим часикам. */ var at: Float, val x0: Float, val y0: Float, /** Кадр, по которому её решили сыграть. */ val from: Float = -1f) { var timed = false; var lx = x0; var ly = y0; var last = at; var seen = false; val who = HashSet<Int>()
         /** Сколько войск может за ней стоять: скелеты с эволюцией ещё и размножаются. */ val room = card?.squads?.sumOf { it.n }?.let { if (it >= 3) 8 else it } ?: 8
@@ -895,6 +908,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         val l = ai.plays(d, 0, level, known, mine); if (l.isEmpty()) return null
         // Полная шкала: эликсир уже пропадает, ждать нельзя. Заклинание в пустоту хуже пропавшей капли, поэтому берём войско или здание, а место — привычное для топа.
         val must = brim > 0f && d.elixir[0] >= brim; val raw = if (WHY) l.map { Triple(it.slot, floatArrayOf(it.x, it.y), it.v) } else emptyList()
+        if (WHY) lastPlays = l.map { Play(it.slot, it.x, it.y, it.v) }
         if (outs > 0f) house(l, d); if (keep > 0f) save(l, d)
         // Бочка в воздухе: модель оценивает только «сейчас», и её вкус не должен перевесить точный расчёт.
         val air = ai.falling(d, 0)
@@ -907,7 +921,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         val go = Math.log((m.play / (1f - m.play).coerceAtLeast(1e-3f)).coerceAtLeast(1e-4f).toDouble()).toFloat(); val bar = ai.bar(d, 0) - lean * (go + 2.5f).coerceIn(-shy, 4f)
         if (p.v > bar) return p
         hold = " (лучше всех «${book.cards[d.deck[0][p.slot]].name}»: ${"%.1f".format(java.util.Locale.US, p.v)} при пороге ${"%.1f".format(java.util.Locale.US, bar)}, желание ${"%.0f".format(java.util.Locale.US, m.play * 100)}%)"; return null }
-    /** Для разбора записей: поле просчёта и лучшие ходы, см. [WHY]. */ var plan = ""
+    /** Для разбора записей: поле просчёта и лучшие ходы, см. [WHY]. */ var plan = ""; var lastPlays: List<Play>? = null
     /** Чем кончился последний отказ от хода: идёт в запись, чтобы потом было видно, почему бот стоял. */ private var hold = ""
 
     /** Проверяет решение модели; null — решает она одна. На одинаковых раскладах правила прибавки не дали (0.41.0), поэтому судья выключен. */ @JvmField var referee: Referee? = null
