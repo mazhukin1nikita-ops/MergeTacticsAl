@@ -1,23 +1,26 @@
-"""Наборы Roboflow (выгрузка YOLOv8 или COCO, zip) → строки того же индекса. roboflow.py файл.zip имя_набора выход_папка
+"""Наборы Roboflow (выгрузка YOLOv8 или COCO, zip) → строки того же индекса. roboflow.py файл.zip имя_набора выход_папка [real|synthetic]
 Сайт отдаёт zip только вошедшему в аккаунт, поэтому файл скачивает человек. Из каждой тройки «размноженных» картинок (имя до «.rf.» одно) берём одну.
 Сторона (ally/enemy) — отдельный столбец side, исходный номер и имя класса сохраняются. Класс без пары в общей таблице печатаем, а не выбрасываем молча."""
 import sys,os,re,io,csv,json,zipfile
 from collections import Counter,defaultdict
 HERE=os.path.dirname(os.path.abspath(__file__)); CL=list(csv.DictReader(open(HERE+'/classes.csv',encoding='utf8'))); BY={c['name']:c for c in CL}
-ALIAS={'ewiz':'electro-wizard','e-wiz':'electro-wizard','edrag':'electro-dragon','pekka':'pekka','p-e-k-k-a':'pekka','mini-p-e-k-k-a':'mini-pekka','minipekka':'mini-pekka','log':'the-log','xbow':'x-bow','hog':'hog-rider','ice-wiz':'ice-wizard','mk':'mega-knight','wall-breakers':'wall-breaker','archers':'archer','goblins':'goblin','skeletons':'skeleton','barbarians':'barbarian','minions':'minion','bats':'bat','guards':'guard','zappies':'zappy','spear-goblins':'spear-goblin','royal-hogs':'royal-hog','royal-recruits':'royal-recruit','elite-barbarians':'elite-barbarian','elixir-pump':'elixir-collector','barb-barrel':'barbarian-barrel','phoenix':'phoenix-big','elixir-golem':'elixir-golem-big','princess-tower':'queen-tower','collector':'elixir-collector'}
+# Имена в наборах пишут слитно, сокращённо и с опечатками: сравниваем без дефисов и пробелов
+FLAT={n.replace('-',''):n for n in BY}
+ALIAS=dict(l.split() for l in """ewiz electro-wizard|edragon electro-dragon|edrag electro-dragon|egiant electro-giant|ebarbs elite-barbarian|egolem elixir-golem-big|elixirgolem elixir-golem-big|elixirgolemminiman elixir-golem-mid|elixirblob elixir-golem-small|espirit electro-spirit|ispirit ice-spirit|minipekka mini-pekka
+log the-log|xbow x-bow|hog hog-rider|icewiz ice-wizard|mk mega-knight|archerer archer|archererqueeninvis archer-queen|archererqueenvisible archer-queen|queen archer-queen|marcher magic-archer|magicarcherer magic-archer|closedtesla tesla|opentesla tesla|teslahidden tesla|royalpigs royal-hog|motherwitchpiggies hog|pig hog
+elixerpump elixir-collector|elixirpump elixir-collector|collector elixir-collector|pump elixir-collector|goldennight golden-knight|valkeyrie valkyrie|valkeryie valkyrie|valk valkyrie|cannoncarts2 cannon-cart|snowball giant-snowball|arrow arrows|rascalslinger rascal-girl|littleprinceguardian royal-guardian|guardian royal-guardian|deathbomb bomb|golemet golemite
+royaleghost royal-ghost|royaleghostvisible royal-ghost|recruit royal-recruit|wallbraker wall-breaker|barbbarrel barbarian-barrel|pheonix phoenix-big|phoenix phoenix-big|pheonixegg phoenix-egg|skellyking skeleton-king|skellykingability skeleton-king-skill|lavahound lava-hound|princesstower queen-tower|elixericon0 elixir|elixericon05 elixir|elixericon1 elixir""".replace('\n','|').split('|'))
 def name(n):
     """имя класса источника → (имя общей таблицы или None, сторона)"""
-    s=re.sub(r'[\s_]+','-',n.strip().lower()).strip('-').replace('.','-').replace('--','-').strip('-'); side=''
-    m=re.match(r'(ally|own|friendly|blue|enemy|opponent|red)-(.+)',s) or None
-    if m: side='own' if m[1] in('ally','own','friendly','blue') else 'enemy'; s=m[2]
-    else:
-        m=re.match(r'(.+)-(ally|own|friendly|blue|enemy|opponent|red)$',s)
-        if m: side='own' if m[2] in('ally','own','friendly','blue') else 'enemy'; s=m[1]
-    f=''; m=re.match(r'(?:evo|evolution|evolved)-(.+)|(.+)-(?:evo|evolution|evolved)$',s)
-    if m: f='-evolution'; s=m[1] or m[2]
-    m=re.match(r'hero-(.+)|(.+)-hero$',s)
-    if m: f='-hero'; s=m[1] or m[2]
-    s=ALIAS.get(s,s); s=s if s in BY else s.rstrip('s') if s.rstrip('s') in BY else s
+    s=re.sub(r'[^a-z0-9]+',' ',n.lower()).strip(); side=''; f=''
+    m=re.match(r'(ally|own|friendly|blue|enemy|opponent|red) (.+)',s) or re.match(r'(.+) (ally|own|friendly|blue|enemy|opponent|red)$',s)
+    if m:
+        a,b=m.groups(); w,s=(a,b) if a in('ally','own','friendly','blue','enemy','opponent','red') else (b,a); side='own' if w in('ally','own','friendly','blue') else 'enemy'
+    s=re.sub(r'^c ','',s)   # «-C-» у одного автора — копия от карты «Клон»
+    for k,v in (('evolution','-evolution'),('evolved','-evolution'),('evo','-evolution'),('hero','-hero')):
+        m=re.match(k+r' ?(.+)|(.+) '+k+'$',s)
+        if m: f=v; s=m[1] or m[2]; break
+    s=s.replace(' ',''); s=next((x for x in (ALIAS.get(s),FLAT.get(s),ALIAS.get(s.rstrip('s')),FLAT.get(s.rstrip('s')),FLAT.get(s[:-3]+'y' if s.endswith('ies') else '')) if x),s)
     return (s+f if s+f in BY else s if s in BY else None),side
 def read(zp):
     """выдаёт (часть, имя картинки, ширина, высота, [(номер, имя, x0, y0, x1, y1 в долях кадра)])"""
@@ -40,7 +43,7 @@ def read(zp):
             else: b=(v[0]-v[2]/2,v[1]-v[3]/2,v[0]+v[2]/2,v[1]+v[3]/2)
             L.append((c,names[c],*b))
         yield n.split('/')[-3] if n.count('/')>=2 else '',os.path.basename(n)[:-4],0,0,L
-def main(zp,src,O):
+def main(zp,src,O,kind='real'):
     seen=set(); miss=Counter(); rows=[]; dup=0; img=0
     for part,f,w,h,L in read(zp):
         k=re.split(r'\.rf\.',f)[0]
@@ -49,6 +52,6 @@ def main(zp,src,O):
         for c,n,x0,y0,x1,y1 in L:
             u,s=name(n)
             if u is None: miss[n]+=1; continue
-            rows.append((src,'real',k,part,f,c,n,BY[u]['id'],u,s,round(x0,5),round(y0,5),round(x1,5),round(y1,5)))
+            rows.append((src,kind,k,part,f,c,n,BY[u]['id'],u,s,round(x0,5),round(y0,5),round(x1,5),round(y1,5)))
     os.makedirs(O,exist_ok=True); w=csv.writer(open('%s/%s.csv'%(O,src),'w',newline='',encoding='utf8')); w.writerow('source kind image split_src file orig_id orig_name cls name side x0 y0 x1 y1'.split()); w.writerows(rows); print(src,'картинок',img,'размноженных копий убрано',dup,'рамок',len(rows),'без пары в таблице',dict(miss.most_common(30))); return rows,miss,dup
-if __name__=='__main__': main(*sys.argv[1:4])
+if __name__=='__main__': main(*sys.argv[1:5])
