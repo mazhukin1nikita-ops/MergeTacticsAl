@@ -23,6 +23,8 @@ class Judge(exe: String, tables: String) : Closeable {
 
     /** Новый бой; false — судья не умеет играть такой колодой. */
     fun start(seed: Int, a: List<String>, b: List<String>): Boolean { o.write('R'.code); put(seed); for (n in a + b) { val z = n.toByteArray(); o.write(z.size); o.write(z) }; return read() }
+    /** Облики (0 — обычная, 1 — эволюция, 2 — герой) и уровни карт, короля и башен для всех следующих боёв. */
+    fun forms(f: Array<IntArray>, lv: Array<IntArray>, king: IntArray, towers: IntArray) { o.write('F'.code); for (s in 0..1) { f[s].forEach(::put); lv[s].forEach(::put); put(king[s]); put(towers[s]) } }
     /** Одно решение обеих сторон: четверть секунды боя. */
     fun step(a: Int, b: Int): Boolean { o.write('S'.code); put(a); put(b); return read() }
     private fun read(): Boolean { o.flush(); val s = i.read(); if (s < 0) throw EOFException("судья остановился"); if (s == 2) { why = text(); done = true; return false }
@@ -45,12 +47,16 @@ class Words(val book: CardBook, smashNames: String, onnx: ByteArray, j: Judge) {
         val v = org.json.JSONObject(String(onnx, at, n)).getJSONObject("vocabulary"); fun list(k: String) = v.getJSONArray(k).let { a -> List(a.length()) { a.getString(it) } }
         old = list("names"); oldBuffs = list("buff_names"); val ix = j.names.withIndex().associate { it.value to it.index }
         for (l in smashNames.lineSequence()) { val z = l.trim().split(' '); if (z.size < 3) continue; val name = old.getOrNull(z[2].toInt()) ?: continue; val id = ix[name] ?: continue
-            when (z[0]) { "C" -> book.cardIx[z[1]]?.let { card[it] = name; cards[id] = it }; "U" -> book.unitIx[z[1]]?.let { units[id] = it }; "S" -> book.cardIx[z[1]]?.let { spells[id] = it } } }
+            when (z[0]) { "C" -> book.cardIx[z[1]]?.let { card[it] = name; if (cards[id] < 0) cards[id] = it }; "U" -> book.unitIx[z[1]]?.let { if (units[id] < 0) units[id] = it }; "S" -> book.cardIx[z[1]]?.let { spells[id] = it } } }
+        // Эволюция и герой — то же войско под другим именем.
+        for ((n, id) in ix) { if (units[id] >= 0) continue; val s = n.replace(Regex("(_EV1|Hero(_Base)?|_hero)$"), ""); if (s != n) { val u = when (s) { "SkeletonArmy" -> "Skeleton"; "MiniPekka" -> "MiniPekka"; else -> s }; (book.unitIx[u] ?: book.unitIx[u + "s"])?.let { units[id] = it } } }
+        // Модель не знает Короля варваров и считает его Мегарыцарем, а судья знает.
+        ix["BarbarianKing"]?.let { id -> book.cardIx["barbarian_king"]?.let { card[it] = "BarbarianKing"; cards[id] = it }; book.unitIx["BarbarianKing"]?.let { units[id] = it } }
         // Войска, которых нет среди карт: части составных карт и вторые обличья.
         for ((n, u) in mapOf("ThreeMusketeer_Rework_Character_2" to "ThreeMusk", "ThreeMusketeer_Rework_Character_3" to "ThreeMusk", "Graveyard_rework_Skeleton" to "Skeleton", "MergeMaiden_Mounted" to "SpiritEmpress", "BushGoblin" to "BushGoblin", "PhoenixEgg" to "PhoenixEgg", "SpearGoblin_Dummy" to "SpearGoblin", "VoodooHog" to "VoodooHog", "BrokenCannon" to "BrokenCannon", "GoblinDrillDig" to "GoblinDrill", "GoblinDemolisher_kamikaze_form" to "GoblinDemolisherRun")) { val i = ix[n] ?: continue; units[i] = book.unitIx[u] ?: continue }
         // Стрелы в полёте: чьи они.
         for (l in "TowerPrincessProjectile Princess_tower KingProjectile King_tower MusketeerProjectile Musketeer SpearGoblinProjectile SpearGoblin ArcherArrow Archer BabyDragonProjectile BabyDragon xbow_projectile Xbow SkeletonDragonProjectile SkeletonDragon BlowdartGoblinProjectile BlowdartGoblin LittlePrinceProjectile LittlePrince DartBarrellProjectile DartBarrell ice_wizardProjectile IceWizard TowerCannonball Cannon RascalGirlProjectile RascalGirl WitchProjectile Witch MovingCannonProjectile MovingCannon BombSkeletonProjectile Bomber chr_wizardProjectile Wizard LavaHoundProjectile LavaHound MinionSpit Minion ArcherQueenArrow ArcherQueen RoyalGiantProjectile RoyalGiant VoodooProjectile MotherWitch MegaMinionSpit MegaMinion MortarProjectile Mortar BombTowerProjectile BombTower Furnace_Rework_Projectile Furnace_rework".split(' ').chunked(2)) { val i = ix[l[0]] ?: continue; arrows[i] = if (l[1] == "Princess_tower") book.princess else if (l[1] == "King_tower") book.king else book.unitIx[l[1]] ?: continue }
-        val back = old.withIndex().associate { it.value to it.index }; for (i in to.indices) to[i] = back[j.names[i]] ?: -1
+        val back = old.withIndex().associate { it.value to it.index }; for (i in to.indices) to[i] = back[j.names[i]] ?: back[j.names[i].replace(Regex("(_EV1|Hero(_Base)?|_hero)$"), "")] ?: -1
         val bb = oldBuffs.withIndex().associate { it.value to it.index }; for (i in toBuff.indices) toBuff[i] = bb[j.buffs[i]] ?: -1 }
 
     private val rolls = mapOf("LogProjectileRolling" to "log", "LogProjectile" to "log", "BarbLogProjectileRolling" to "barb_barrel", "BarbLogProjectile" to "barb_barrel").mapNotNull { (n, c) -> j.names.indexOf(n).takeIf { it >= 0 }?.let { it to (book.cardIx[c] ?: -1) } }.toMap()

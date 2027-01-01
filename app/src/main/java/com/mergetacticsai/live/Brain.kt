@@ -140,7 +140,7 @@ class Order(val slot: Int, val card: CardDef, val x: Float, val y: Float, val ga
  * Свою колоду узнаёт по ходу боя ([learn]). [foe] — колода соперника, если она известна: тогда войска узнаются лучше. Время везде в секундах боя.
  */
 class Brain(private val book: CardBook, net: String?, deck: IntArray, private var foe: IntArray?, private val level: Ai.Level, seed: Long = 7,
-            /** Если задана, ходы выбирает она, а не [Ai]. */ private val smash: Smash? = null, /** Известные колоды: по ним угадываем карты соперника. */ private val decks: Decks? = null) {
+            /** Если задана, ходы выбирает она, а не [Ai]. */ private val smash: Smash? = null, /** Известные колоды: по ним угадываем карты соперника. */ private var decks: Decks? = null) {
     private val units = Names.UNITS; private val sim = IntArray(Names.N) { i -> Names.sim(units[i])?.let { book.unitIx[it] } ?: -1 }
     /** Узнанные карты своей колоды. */
     var mine: IntArray = deck; private set
@@ -186,12 +186,16 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     /** Сколько стоит карта, которой бот не увидел. */ private var guess = Count.GUESS
     /** Насколько ждём от соперника каждую карту. */ private var odds: FloatArray? = null; private var known = -1
     private val byCard by lazy { Array(book.cards.size) { allow(intArrayOf(it)) } }
+    /** Соперник — тренер игры, а у него всего несколько готовых колод: ждём карты только из них. */ fun school(k: Decks) { if (common != null) return; common = decks; decks = k; known = -1; for (p in puts) p.rate = null }
+    /** Список колод людей, пока вместо него стоит список тренера. Три карты не сходятся ни с одной его колодой или первые же две в них не встречаются — значит, колода новая, и список тренера только мешает. */ private var common: Decks? = null
     /** Пересчитывает ожидания, когда узнали новую карту. */
     private fun expect() { val k = decks ?: return; if (foe != null || closed) { if (known != -2) { known = -2; tracks.hint.fill(0f); odds = null; guess = Count.GUESS }; return }
-        val sign = memory.seen.fold(7) { a, c -> a * 31 + c }; if (sign == known) return; known = sign; val p = k.guess(memory.seen); odds = p
+        val sign = memory.seen.fold(7) { a, c -> a * 31 + c }; if (sign == known) return
+        common?.let { c -> if (k !== c && k.odd(memory.seen).let { it >= 3 || it == 2 && memory.seen.size == 2 }) { decks = c; log += "у тренера колода не из списка"; for (p in puts) p.rate = null; return expect() } }
+        known = sign; val p = k.guess(memory.seen); odds = p
         // Невидимая карта — почти всегда заклинание: цену берём ту, что чаще бывает в таких колодах.
         var a = 0f; var w = 0f; for (c in p.indices) { val d = book.cards[c]; if (!d.spell || d.type == "zone" || c in memory.seen) continue; val q = p[c] * p[c]; w += q; a += q * d.cost }; guess = if (w > .01f) a / w else Count.GUESS
-        for (i in 0 until Names.N) { var q = 0f; for (c in p.indices) if (p[c] > q && byCard[c][i]) q = p[c]; tracks.hint[i] = (HINT * Math.log((q + .004) / .08).toFloat()).coerceIn(-HOLD, HOLD * .3f) } }
+        for (i in 0 until Names.N) { var q = 0f; for (c in p.indices) if (p[c] > q && byCard[c][i]) q = p[c]; val h = if (k.hold > 0f) k.hold else HOLD; tracks.hint[i] = ((if (k.pull > 0f) k.pull else HINT) * Math.log((q + .004) / .08).toFloat()).coerceIn(-h, h * .3f) } }
 
     init { hp.fill(1f); full.fill(0f); gone.fill(-1f); tracks.allowed[0] = allow(mine); tracks.allowed[1] = foe?.let { allow(it) } ?: any() }
 
@@ -426,7 +430,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         val q = l.filter { it.real }.sortedBy { it.at }; if (q.isEmpty()) return
         // Заклинания и карты без часиков тоже занимают место в колоде и в круге.
         val free = shown.filter { x -> val c = book.cards[x.card]; c.spell && c.type != "zone" }; val room = max(1, 8 - free.map { it.card }.distinct().size)
-        val price = FloatArray(z) { i -> -.5f * Math.log((((odds?.get(i) ?: .05f) + .01f) / .06f).toDouble()).toFloat().coerceIn(-3f, 3f) }
+        val q0 = decks?.price ?: .5f; val price = FloatArray(z) { i -> -q0 * Math.log((((odds?.get(i) ?: .05f) + .01f) / .06f).toDouble()).toFloat().coerceIn(-3f, 3f) }
         val pick = Guess.run(q.map { z0 -> val e = z0.late; val b = z0.rate!!; if (e == null) b else FloatArray(b.size) { b[it] + e[it] } }, FloatArray(q.size) { q[it].at }, FloatArray(free.size) { tick - (time - free[it].at) }, price, room, NO_CARD)
         for ((i, p) in q.withIndex()) { val c = pick[i]; if (c < 0 || c == p.card) continue; if (p.card < 0 && p.looks < 3 && p.rate!![c] < NO_CARD + 2.5f) continue; if (p.card >= 0 && p.rate!![c] + (p.late?.get(c) ?: 0f) < p.rate!![p.card] + (p.late?.get(p.card) ?: 0f) + 1f && p.card in pick) continue; swap(p, book.cards[c]) } }
     /** Не считать часики над бомбой погибшего войска картой. */ @JvmField var BOMBS = true; /** Сколько бомб за бой узнал. */ var bombs = 0; private set
@@ -764,7 +768,8 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     /** Карта, которую сыграл бот: только она объясняет своё войско на поле. [card] null — видны одни синие часики, значит, сходил сам игрок. */
     private inner class Own(val card: CardDef?, /** Когда карта легла: сначала по расчёту, потом точно, по синим часикам. */ var at: Float, val x0: Float, val y0: Float, /** Кадр, по которому её решили сыграть. */ val from: Float = -1f) { var timed = false; var lx = x0; var ly = y0; var last = at; var seen = false; val who = HashSet<Int>()
         /** Сколько войск может за ней стоять: скелеты с эволюцией ещё и размножаются. */ val room = card?.squads?.sumOf { it.n }?.let { if (it >= 3) 8 else it } ?: 8
-        val speed = card?.squads?.maxOfOrNull { book.units[it.unit].speed } ?: 2f }
+        val speed = card?.squads?.maxOfOrNull { book.units[it.unit].speed } ?: 2f
+        /** На сколько клеток войско может отойти назад: кто бежит только к зданиям, не отходит вовсе, остальные могут развернуться к врагу за спиной. */ val back = if (card == null) 99f else if (card.squads.all { book.units[it.unit].bldOnly }) 1.8f else 4f }
     private val owns = ArrayList<Own>(); private var opened = -1f
     /**
      * Своя карта появляется на экране почти сразу, но это тень: на поле она ложится, когда над ней пошли синие часики. От кадра до этого проходит 1,4–1,7 с, а бот
@@ -785,7 +790,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         class Tie(val c: Float, val o: Own, val t: Track, val fits: Boolean); val ties = ArrayList<Tie>()
         for (t in mine) { if (!t.firm || t.unit < 0) continue
             for (o in owns) { val bound = t.id in o.who; if (!bound && t.born < o.at - 1.6f) continue; val far = if (o.room > 1) 2.5f else 0f
-                val d = if (bound) 0f else dist(t.x0, t.y0, o.lx, o.ly); if (d > 2.4f + far + o.speed * 1.3f * max(0f, t.born - o.last)) continue; val fits = o.card == null || shows(o.card, t.unit)
+                val d = if (bound) 0f else dist(t.x0, t.y0, o.lx, o.ly); if (d > 2.4f + far + o.speed * 1.3f * max(0f, t.born - o.last) || BACK && !bound && o.seen && t.y0 - o.ly > o.back) continue; val fits = o.card == null || shows(o.card, t.unit)
                 ties += Tie((if (bound) -2.5f else 0f) + d * .5f + (if (fits) 0f else 3f) - min(t.hits, 10) * .1f, o, t, fits) } }
         ties.sortBy { it.c }; val got = HashMap<Own, ArrayList<Track>>()
         for (z in ties) { val g = got.getOrPut(z.o) { ArrayList() }; if (z.t.own || g.size >= z.o.room) continue; g += z.t; z.t.own = true
@@ -793,6 +798,8 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
             if (!z.fits && z.o.card != null) unitOf(z.o.card)?.let { z.t.unit = it } }
         for ((o, g) in got) { if (g.isEmpty()) continue; o.who.clear(); for (t in g) o.who += t.id; o.seen = true; o.last = g.maxOf { it.last }; o.lx = g.map { it.x }.average().toFloat(); o.ly = g.map { it.y }.average().toFloat() }
         for (t in mine) if (t.own) spooks -= t.id else if (t.firm && t.hits >= 4 && tick - t.born > .8f) spooks += t.id }
+    /** Свои войска идут вперёд. Всадник, погибший у чужой башни, не может через две секунды стоять у моей: там сеть приняла за него Бревно или вспышку. В бою 1.01 в 11:30
+     *  бот три раза подряд видел такого «Всадника» у своей башни, считал, что она прикрыта, и ждал, пока Мини П.Е.К.К.А. сносила половину её здоровья. */ @JvmField var BACK = true
     /** Сколько своих войск-призраков бот отсеял за бой. */ val spooks = HashSet<Int>()
     private fun unitOf(c: CardDef): Int? { val u = c.squads.firstOrNull()?.unit ?: return null; return (0 until Names.N).firstOrNull { sim[it] >= 0 && kind(sim[it]) == kind(u) && tracks.allowed[0]?.get(it) != false } }
     /** Сколько войску ещё высаживаться. Кто уже идёт, ранен или только что терялся из виду, тот высадился раньше. */

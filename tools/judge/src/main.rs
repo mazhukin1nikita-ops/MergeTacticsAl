@@ -3,7 +3,8 @@
 //!
 //! Запуск: judge ПАПКА_ТАБЛИЦ
 //! Сразу после запуска: u32 длина и текст: версия таблиц, пустая строка, имена по номерам, пустая строка, имена эффектов.
-//! Команды: «R» i32 зерно, 16 имён карт (u8 длина и текст) — новый бой; «S» i32 ход нижнего, i32 ход верхнего — одно решение.
+//! Команды: «R» i32 зерно, 16 имён карт (u8 длина и текст) — новый бой;
+//! «F» 36 чисел i32 — облики и уровни для следующих боёв; «S» i32 ход нижнего, i32 ход верхнего — одно решение.
 //! Ответ: u8 состояние (0 — идёт, 1 — кончился, 2 — отказ, дальше u32 и текст), потом f32 награда нижнего,
 //! i32 тик и для каждой стороны: i32 чисел, сами числа (заголовок и заполненные строки поля), 2307 байт разрешённых ходов.
 
@@ -11,7 +12,7 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crsim_env::config::EnvConfig;
+use crsim_env::config::{EnvConfig, SideSetup};
 use crsim_env::env::Env;
 use crsim_env::ladder::{ResetArgs, Shared};
 use crsim_env::schema;
@@ -71,6 +72,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     w.flush()?;
     let mut env = Env::new(shared.clone());
     let mut open = false;
+    let mut slots = [Vec::new(), Vec::new()];
+    let mut setups = [None, None];
     loop {
         let mut cmd = [0u8; 1];
         if r.read_exact(&mut cmd).is_err() {
@@ -85,10 +88,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         deck.push(text(&mut r)?);
                     }
                 }
-                let args = ResetArgs { seed, decks, slots: [Vec::new(), Vec::new()], setups: [None, None] };
+                let args = ResetArgs { seed, decks, slots: slots.clone(), setups: setups.clone() };
                 match env.reset(&args) {
                     Ok(()) => { open = env.fault().is_none(); show(&mut w, &env)? }
                     Err(why) => { open = false; refuse(&mut w, &why)? }
+                }
+            }
+            // Облики и уровни для всех следующих боёв: у каждой стороны 8 обликов (1 — эволюция, 2 — герой), 8 уровней карт, уровень короля и уровень башен.
+            b'F' => {
+                for side in 0..2 {
+                    let mut v = Vec::new();
+                    for _ in 0..2 * schema::DECK_SIZE + 2 {
+                        v.push(int(&mut r)?);
+                    }
+                    let n = schema::DECK_SIZE as usize;
+                    slots[side] = v[..n].to_vec();
+                    setups[side] = Some(SideSetup { king_level: v[2 * n], tower_level: v[2 * n + 1], card_levels: v[n..2 * n].to_vec(), ..SideSetup::standard(&EnvConfig::default()) });
                 }
             }
             b'S' => {

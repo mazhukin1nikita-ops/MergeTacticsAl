@@ -131,11 +131,12 @@ class LiveCore(
         return barrels.map { f -> val g = f.ground(book.cards[c].proj); Bolt(c, g[0], g[1]) } }
     /** Бочки этого кадра. Обычное зрение принимает их за войска: такие отметки убираем. */ private var barrels: List<Barrels.Fly> = emptyList()
     private fun small(n: FloatArray): Boolean { var b = 0; for (i in n.indices) if (n[i] > n[b]) b = i; return b in LITTLE }
+    /** Готовые колоды тренера игры, assets/live/coach_decks.txt. */ var lessons: Decks? = null
     private val referee = Tutor(tutor); /** Соперник — тренер игры или человек, который знает про бота и согласен: можно показывать полоску. */ var coach = false; private set
     /** Имена тех, кто знает про бота и согласен, см. [Header]. */ var friends: List<FloatArray> = emptyList()
     /** Последний живой соперник, о котором ещё не спрашивали: буквы имени и картинка. */ class Stranger(val name: FloatArray, val shot: Pic); @Volatile var stranger: Stranger? = null
     private fun meet(f: Frame) { if (turn > 61 || coach) return
-        if (turn >= 2 && turn % 2 == 0 && turn <= 60) { if (referee.sees(f)) { coach = true; stranger = null; say("Соперник — тренер игры") } else if (friends.any { Header.like(f, it) > Header.SAME }) { coach = true; stranger = null; say("Этот соперник знает про бота: показываю полоску") } }
+        if (turn >= 2 && turn % 2 == 0 && turn <= 60) { if (referee.sees(f)) { coach = true; stranger = null; say("Соперник — тренер игры"); lessons?.let { brain?.school(it) } } else if (friends.any { Header.like(f, it) > Header.SAME }) { coach = true; stranger = null; say("Этот соперник знает про бота: показываю полоску") } }
         if (!coach && turn == 8) stranger = Header.letters(f)?.let { Stranger(it, Header.shot(f)) }
         if (!coach && turn == 61) say("Соперник — живой игрок. Полоску не показываю: если он знает про бота и согласен, отметь это в окне бота") }
     /** Игрок отметил последнего соперника: полоска появится сразу, если бой ещё идёт. */

@@ -12,6 +12,10 @@ class Decks(text: String, private val book: CardBook) {
     val size get() = cards.size
     /** Во сколько раз реже встречается колода, в которой нет уже виденной карты: зрение тоже ошибается, поэтому не в бесконечность. */
     @JvmField var miss = .04f
+    /** Насколько список склоняет выбор имени и сколько самое большее; как дорого обходится карта, которой в нём нет. Меньше нуля — как у списка колод высших лиг. */ @JvmField var pull = -1f; @JvmField var hold = -1f; @JvmField var price = .5f
+
+    /** Сколько из виденных карт не влезает даже в самую похожую колоду списка. */
+    fun odd(seen: Collection<Int>) = seen.size - (cards.maxOfOrNull { d -> seen.count { it in d } } ?: 0)
 
     /** Насколько вероятна каждая карта у соперника, если карты [seen] уже видели. */
     fun guess(seen: Collection<Int>): FloatArray { val p = FloatArray(book.cards.size); var all = 0f; val base = FloatArray(p.size)

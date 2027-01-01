@@ -1,0 +1,6 @@
+archers barbarian_king bats dark_prince electro_spirit electro_wizard elite_barbarians firecracker giant_skeleton goblin_barrel goblin_gang goblin_giant heal_spirit ice_spirit inferno_tower knight mega_knight mini_pekka princess rage royal_giant royal_hogs skeleton_army skeletons sparky tesla valkyrie witch wizard xbow
+10 21 8 16 26 27 7 2 1
+10 29 25 0 15 23 4
+10 20 7 22 28 16 17 26
+10 9 10 13 14 15 18
+10 11 24 3 5 6 12 19
