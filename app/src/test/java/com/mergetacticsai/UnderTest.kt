@@ -36,6 +36,8 @@ class UnderTest {
         for (q in l) { if (q.unit != null && t in q.at..(q.at + 5f)) s += spot(q.x, q.y, q.unit); if (t in q.at..(q.at + 1.4f)) d += Dial(1, q.x, q.y + Brain.PUT_Y, minOf(1f, t - q.at)) }
         b.see(Reading(s, 60f + t, 5, IntArray(6) { -1 }, BooleanArray(6) { true }, IntArray(4) { it }, 4, dials = d), t)
         for (p in b.asks()) { val q = l.minByOrNull { kotlin.math.abs(it.at - p.at) + kotlin.math.abs(it.x - p.x) }!!; if (q.card != null) b.vote(p, FloatArray(n + 1) { -7f }.also { it[if (q.card == Under.NONE) n else id(q.card)] = q.sure }, kinds) }; t += .2f } }
+    @Test fun `карта под часиками стоит в просчёте раньше, чем её увидят глаза`() { fun run(on: Boolean, till: Float, sure: Float = -.3f): Boolean { val b = brain(); b.EARLY = on; play(b, till, listOf(Out(4f, null, 9f, 2.5f, "royal_giant", sure))); val d = b.world(IntArray(4) { it }, 4); return (6 until d.n).any { d.side[it] == 1 && d.hp[it] > 0f && d.u(it).name == "RoyalGiant" } }
+        assertTrue(run(true, 5.5f)); assertFalse("раньше просчёт ждал глаз", run(false, 5.5f)); assertFalse("неуверенной карте не верим", run(true, 5.5f, -6.5f)) }
     private fun paid(b: Brain) = b.puts.filter { it.real }.map { name(it.card) }
 
     // Берсерка за 2 капли бот три раза за бой принял за Электроколдуна за 4.

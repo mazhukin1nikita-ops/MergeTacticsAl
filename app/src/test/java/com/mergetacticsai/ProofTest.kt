@@ -34,6 +34,8 @@ class ProofTest {
     @Test fun `красные значки видны над разрядниками и рекрутами`() {
         val b = Proof().find(xmas.view(frame("rec5_115"))).filter { it.side == 1 && it.y > 60 }; assertTrue("значков ${b.size}", b.size >= 6)
         val c = Proof().find(cake.view(frame("b2_61"))).count { it.side == 1 && it.y > 60 }; assertTrue("на другой арене $c", c >= 2) }
+    @Test fun `значок без войска и значок отброшенной отметки остаются без хозяина`() { val v = xmas.view(frame("rec5_115")); val a = Proof(); a.check(v, emptyList(), 99f, 1f, BooleanArray(6) { true }); val n = a.lone.count { it[3] == 1f }; assertTrue("без хозяина $n", n >= 4)
+        val z = a.lone.first { it[3] == 1f && it[1] in 7f..23f }; val b = Proof(); val out = b.check(v, listOf(spot(1, z[0], z[1], "knight", .9f)), 99f, 1f, BooleanArray(6) { true }); assertEquals(1, out.size); assertTrue(b.lone.count { it[3] == 1f } < n) }
     // Бой 30.12 19:00: значок эволюции — ромб, а не квадрат. Чужого Мушкетёра-эволюцию бот считал своим и не защищался.
     @Test fun `красный ромб эволюции — чужое войско`() { val text = asset("live/badge.txt").readText()
         for ((n, x, y) in listOf(Triple("b17_222", 4, 10), Triple("b17_147", 14, 9), Triple("b14_88", 11, 5))) { val v = Geo.guess(540, 1200).view(frame(n)); val old = Proof().find(v); val now = Proof().apply { teach(text) }.find(v); val add = now.filter { a -> old.none { it === a || it.x == a.x && it.y == a.y } }

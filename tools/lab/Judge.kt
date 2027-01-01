@@ -25,6 +25,9 @@ class Judge(exe: String, tables: String) : Closeable {
     fun start(seed: Int, a: List<String>, b: List<String>): Boolean { o.write('R'.code); put(seed); for (n in a + b) { val z = n.toByteArray(); o.write(z.size); o.write(z) }; return read() }
     /** Облики (0 — обычная, 1 — эволюция, 2 — герой) и уровни карт, короля и башен для всех следующих боёв. */
     fun forms(f: Array<IntArray>, lv: Array<IntArray>, king: IntArray, towers: IntArray) { o.write('F'.code); for (s in 0..1) { f[s].forEach(::put); lv[s].forEach(::put); put(king[s]); put(towers[s]) } }
+    /** Запомнить бой в месте [k] и вернуться к нему: так один миг можно продолжить по-разному. */ fun keep(k: Int) { o.write('K'.code); o.write(k) }
+    fun back(k: Int): Boolean { o.write('B'.code); o.write(k); return read() }
+    /** Оба ждут [n] решений подряд. */ fun idle(n: Int): Boolean { o.write('W'.code); put(n); return read() }
     /** Одно решение обеих сторон: четверть секунды боя. */
     fun step(a: Int, b: Int): Boolean { o.write('S'.code); put(a); put(b); return read() }
     private fun read(): Boolean { o.flush(); val s = i.read(); if (s < 0) throw EOFException("судья остановился"); if (s == 2) { why = text(); done = true; return false }

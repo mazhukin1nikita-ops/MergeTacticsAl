@@ -18,5 +18,5 @@ class Master(text: String) {
     private fun f(k: String, d: Float) = keys[k]?.toFloatOrNull() ?: d
     val weights = Weights.DEFAULT.clone().also { w -> for (i in w.indices) w[i] = f("w$i", w[i]) }
     val lv = Ai.Level(f("h", 5.5f), f("r", 12f).toInt(), f("top", 4f).toInt(), 0f, f("e", .4f))
-    fun tune(b: Brain) { weights.copyInto(b.ai.weights.w, 0, 0, min(weights.size, b.ai.weights.w.size)); b.ai.pro = f("pro", 3f).toInt(); b.ai.blend = f("m", 0f); b.calm = f("cm", 1f) > 0f; b.trust = f("tr", 0f); b.lean = f("ln", 0f); b.hints = f("hi", 4f).toInt(); b.brim = f("fu", 0f); b.press = f("pr", 0f); b.shy = f("lo", 3f); b.outs = f("cy", 0f); b.keep = f("kp", 0f); b.ai.early = f("ea", 1f) > 0f }
+    fun tune(b: Brain) { weights.copyInto(b.ai.weights.w, 0, 0, min(weights.size, b.ai.weights.w.size)); b.ai.pro = f("pro", 3f).toInt(); b.ai.blend = f("m", 0f); b.calm = f("cm", 1f) > 0f; b.trust = f("tr", 0f); b.lean = f("ln", 0f); b.hints = f("hi", 4f).toInt(); b.brim = f("fu", 0f); b.press = f("pr", 0f); b.shy = f("lo", 3f); b.outs = f("cy", 0f); b.keep = f("kp", 0f); b.place = f("pc", 0f); b.SKILL = f("sk", 1f) > 0f; b.ai.early = f("ea", 1f) > 0f }
 }

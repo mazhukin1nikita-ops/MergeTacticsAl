@@ -39,6 +39,7 @@ class Proof {
     var dropped = 0; private set
     fun reset() { ready = false; dropped = 0; badges = emptyList(); yard = null }
     /** Красные значки без полосы, над которыми сеть никого не нашла: где под ними ноги, в клетках. */ val spare = ArrayList<FloatArray>()
+    /** Значки обеих сторон, под которыми сеть никого не нашла, по всему полю: где ноги, здоровье, чей. */ val lone = ArrayList<FloatArray>()
     /** Все красные значки, которым не досталось войска, и с полосой здоровья тоже: где ноги, в клетках, и сколько здоровья (1 — целое). */ val orphans = ArrayList<FloatArray>()
     /** Середина фиолетового круга на нашей половине, в клетках: соперник бросил Кладбище. null — круга нет. */
     var yard: FloatArray? = null; private set
@@ -72,11 +73,13 @@ class Proof {
         val mark = IntArray(spots.size) { -1 }; pair(spots, mark, towers); spare.clear(); for ((k, b) in badges.withIndex()) if (b.side == 1 && b.hp < 0f && k !in whose && badges.none { it !== b && it.hp >= 0f && abs(it.x - b.x) <= 9 && abs(it.y - b.y) <= 3 }) { val x = (b.x + 4.5f - Geo.GX) / Geo.GW; val y = (b.y + LOW + Geo.VTOP - Geo.GY) / Geo.GH; if (y in 6.5f..31f && x in 0f..18f) spare += floatArrayOf(x, y) }
         // Раненый стоит правее своего значка: слева от полосы.
         orphans.clear(); for ((k, b) in badges.withIndex()) if (b.side == 1 && k !in whose && badges.withIndex().none { (j, o) -> o !== b && abs(o.x - b.x) <= 9 && abs(o.y - b.y) <= 3 && (o.side != 1 || j in whose || o.x < b.x) }) { val x = (b.x + 4.5f - Geo.GX) / Geo.GW + (if (b.hp >= 0f) .95f else 0f); val y = (b.y + LOW + Geo.VTOP - Geo.GY) / Geo.GH; if (y in 6.5f..31f && x in 0f..18f) orphans += floatArrayOf(x, y, if (b.hp >= 0f) b.hp else 1f) }
-        val out = ArrayList<Spot>(spots.size)
+        val out = ArrayList<Spot>(spots.size); val kept = HashSet<Int>()
         for ((i, s) in spots.withIndex()) { val m = mark[i]
             if (outside(s) || core(s, towers) || m < 0 && (still(s) || throne(s) || inside(s, towers) || rubble(s, towers)) || s.side == 1 && s.p < .85f && home(s, towers)) { dropped++; continue }
-            val hp = if (m < 0) -1f else badges[whose[i]].hp.let { if (it >= 0f) it else if (m == 1) 1f else -1f }
+            if (m >= 0) kept += whose[i]; val hp = if (m < 0) -1f else badges[whose[i]].hp.let { if (it >= 0f) it else if (m == 1) 1f else -1f }
             out += Spot(s.side, s.x, s.y, s.p, s.name, if (m < 0) 0 else if (m == s.side) 1 else -1, m < 0 && blind(s), hp) }
+        lone.clear(); for ((k, b) in badges.withIndex()) if (k !in kept && badges.withIndex().none { (j, o) -> o !== b && abs(o.x - b.x) <= 9 && abs(o.y - b.y) <= 3 && (o.side != b.side || j in kept || o.x < b.x) }) { val x = (b.x + 4.5f - Geo.GX) / Geo.GW + (if (b.hp >= 0f) .95f else 0f); val y = (b.y + LOW + Geo.VTOP - Geo.GY) / Geo.GH
+            if (y in 1f..31f && x in .3f..17.7f) lone += floatArrayOf(x, y, if (b.hp >= 0f) b.hp else 1f, b.side.toFloat()) }
         learn(out, now, towers); return out
     }
 
