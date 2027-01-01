@@ -6,8 +6,8 @@ U BossBandit hp=2624 dmg=245 hit=1100 load=700 rng=800 sight=6000 spd=90 rad=600
 U GoblinMachine hp=2265 dmg=232 hit=1200 load=700 rng=1200 sight=5500 spd=60 rad=750 mass=18 depl=1000
 U Goblinstein hp=2240 dmg=128 hit=1500 load=700 rng=1200 sight=7500 spd=60 rad=750 mass=18 depl=1000 bld=1
 U GoblinsteinDoctor hp=721 dmg=135 hit=1800 load=1300 rng=5500 sight=5500 spd=60 rad=500 mass=4 depl=1000 air=1 psp=600
-U GoldenKnight hp=1799 dmg=168 hit=900 load=700 rng=1200 sight=5500 spd=60 rad=800 mass=10 depl=1000
-U LittlePrince hp=698 dmg=104 hit=800 load=800 rng=5500 sight=5500 spd=60 rad=500 mass=4 depl=1000 air=1 psp=600
+U GoldenKnight hp=1799 dmg=184 hit=900 load=700 rng=1200 sight=5500 spd=60 rad=800 mass=10 depl=1000
+U LittlePrince hp=698 dmg=110 hit=800 load=800 rng=5500 sight=5500 spd=60 rad=500 mass=4 depl=1000 air=1 psp=600
 U MightyMiner hp=2250 dmg=43 hit=400 load=700 rng=1150 sight=5500 spd=60 rad=500 mass=6 depl=1000 v2=110 v3=220
 U Monk hp=2214 dmg=140 hit=800 load=600 rng=1200 sight=5500 spd=60 rad=500 mass=6 depl=1000 combo=422
 U VoodooHog hp=629 dmg=53 hit=1200 load=950 rng=750 sight=9500 spd=120 rad=600 mass=2 depl=0 bld=1 jump=1
@@ -16,7 +16,7 @@ U Phoenix hp=1052 dmg=217 hit=1000 load=400 rng=1600 sight=5500 spd=60 rad=500 m
 U PhoenixSmall hp=1052 dmg=217 hit=1000 load=400 rng=1600 sight=5500 spd=60 rad=500 mass=2 depl=733 air=1 fly=1 aoe=1000
 U PhoenixEgg hp=317 hit=1000 load=500 rng=500 sight=500 rad=600 mass=3 depl=1000 nopush=1 sp=PhoenixSmall spn=1 hatch=4300
 U RuneGiant hp=2816 dmg=153 hit=1500 load=1000 rng=1200 sight=7500 spd=60 rad=750 mass=18 depl=1000 bld=1 nopush=1
-U SkeletonKing hp=2298 dmg=204 hit=1600 load=1300 rng=1200 sight=5500 spd=60 rad=1000 mass=10 depl=1000 aoe=1300
+U SkeletonKing hp=2298 dmg=222 hit=1600 load=1300 rng=1200 sight=5500 spd=60 rad=1000 mass=10 depl=1000 aoe=1300
 U SpiritEmpress hp=1121 dmg=320 hit=1400 load=900 rng=5000 sight=5500 spd=60 rad=600 mass=5 depl=1000 air=1 fly=1 psp=600 aoe=1000
 U SuspiciousBush hp=81 dmg=1 hit=300 load=300 rng=1600 sight=7500 spd=60 rad=500 mass=2 depl=1000 bld=1 ds=BushGoblin dsn=2 dsr=500 kam=1 invis=100
 U BushGoblin hp=337 dmg=256 hit=1400 load=1100 rng=800 sight=5500 spd=60 rad=500 mass=2 depl=1000

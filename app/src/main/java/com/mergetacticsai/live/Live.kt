@@ -38,6 +38,7 @@ class LiveCore(
     private val foeIds = foe?.map { book.cardIx.getValue(it) }?.toIntArray()
     var brain: Brain? = null; private set
     val playing get() = brain != null
+    /** Общая таблица классов; null — номера в запись не пишем. */ var classes: Classes? = null
     /** Сколько боёв сыграно, выиграно и проиграно с запуска. */
     val score = IntArray(3)
     private var nextLook = 0f; private var gone = 0f; private var nextMove = 0f; private var free = 0f; private var seed = 1L; private var refit = 0f; private var fits = 0; private var said = 0; private val told = HashSet<String>(); private var turn = 0; private var ck = -1f
@@ -192,5 +193,7 @@ class LiveCore(
     private fun json(b: Brain, r: Reading): String { val q = StringBuilder("{\"time\":${b.time.toInt()},\"el\":${r.elixir},\"foe\":${"%.1f".format(java.util.Locale.US, b.rival)},\"mine\":${"%.1f".format(java.util.Locale.US, b.mineCount)},\"turn\":[${(b.count.hand + b.count.queue).joinToString(",") { c -> if (c < 0) "\"?\"" else "\"${book.cards[c].key}\"" }}],\"hand\":["); r.hand.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append(if (h < 0) "\"\"" else "\"${book.cards[h].key}\"") }
         q.append("],\"next\":\"${if (r.next < 0) "" else book.cards[r.next].key}\",\"deck\":\"${deck.joinToString(" ")}\",\"hp\":["); b.hp.forEachIndexed { i, h -> if (i > 0) q.append(','); q.append((h * 100).toInt()) }; q.append("],\"seen\":["); b.memory.seen.forEachIndexed { i, c -> if (i > 0) q.append(','); q.append("\"${book.cards[c].key}\"") }; q.append("],\"units\":["); var n = 0
         for (t in b.tracks.list) { if (!t.firm || t.unit < 0 || t.side == 0 && !t.own && Brain.ALIBI) continue; if (n++ > 0) q.append(','); q.append("[${t.side},${"%.1f".format(java.util.Locale.US, t.x)},${"%.1f".format(java.util.Locale.US, t.y)},\"${b.title(t.unit)}\"]") }
+        // Номера классов тех же войск из общей таблицы: по ним запись боя складывается с чужими наборами разметки, см. [Classes].
+        classes?.let { k -> q.append("],\"cls\":["); var c = 0; for (t in b.tracks.list) { if (!t.firm || t.unit < 0 || t.side == 0 && !t.own && Brain.ALIBI) continue; if (c++ > 0) q.append(','); q.append(k.id(Names.UNITS[t.unit])) } }
         q.append("],\"ghost\":${b.tracks.list.count { it.firm && it.unit >= 0 && it.side == 0 && !it.own }}"); return q.append(",\"eyes\":$eyesMs,\"net\":$netMs,\"think\":$thinkMs,\"why\":\"${b.why.replace('"', '\'')}\"}").toString() }
 }

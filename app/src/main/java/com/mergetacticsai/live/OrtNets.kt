@@ -51,9 +51,20 @@ class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoClos
     private val env = OrtEnvironment.getEnvironment()
     private val opt = options(setup)
     private val one = OrtSession.SessionOptions().apply { setIntraOpNumThreads(1) }; private val plain = OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }
+    /** Что показал замер сжатых сетей на этом телефоне: идёт в запись боя. */ val notes = ArrayList<String>()
     private val unit = env.createSession(open("units.onnx"), opt)
     /** Лёгкая сеть «где войска» и сеть имён крупным планом. */
-    private val eye = runCatching { env.createSession(open("find.onnx"), opt) }.getOrNull(); private val zoom = runCatching { pick(open("names.onnx")) }.getOrNull()
+    private val eye = runCatching { race("где войска", env.createSession(open("find.onnx"), opt), { env.createSession(open("find8.onnx"), plain) }, 1, Geo.VH, Geo.VW, "pres") }.getOrNull()
+    private val zoom = runCatching { race("имена", pick(open("names.onnx")), { env.createSession(open("names8.onnx"), plain) }, 6, Zoom.S, Zoom.S, "names") }.getOrNull()
+    /**
+     * Сжатые копии сетей (int8, tools/data/q8.py) отвечают так же точно, но быстрее ли они — зависит от процессора: без особых команд для восьмибитных чисел
+     * выигрыша может не быть. Поэтому при запуске меряем оба варианта и сжатый берём, только если он быстрее хотя бы на 7 %.
+     */
+    private fun race(title: String, full: OrtSession, small: () -> OrtSession, n: Int, h: Int, w: Int, out: String): OrtSession {
+        val q = runCatching(small).getOrNull() ?: return full; val b = ByteArray(n * h * w * 3) { (it * 37 % 253).toByte() }
+        fun ms(s: OrtSession) = Speed.typical(FloatArray(6) { val t = System.nanoTime(); run(s, b, n, h, w) { floats(it, out) }; (System.nanoTime() - t) / 1e6f })
+        val win = runCatching { val a = ms(full); val c = ms(q); val k = Speed.best(listOf("a" to a, "b" to c)) == "b"; notes += "%s: обычная %.0f мс, сжатая %.0f мс, беру %s".format(java.util.Locale.US, title, a, c, if (k) "сжатую" else "обычную"); k }.getOrDefault(false)
+        return if (win) q.also { full.close() } else full.also { runCatching { q.close() } } }
     /** Сеть имён получает каждый раз разное число вырезок. Быстрый запуск берём, только если на такой пробе он отвечает так же, как обычный. */
     private fun pick(m: ByteArray): OrtSession { val calm = env.createSession(m, plain); val fast = runCatching { env.createSession(m, opt) }.getOrNull() ?: return calm
         val same = runCatching { listOf(1, 5, 2).all { n -> val b = ByteArray(n * Zoom.S * Zoom.S * 3) { (it * 37 % 253).toByte() }; val ask = { s: OrtSession -> run(s, b, n, Zoom.S, Zoom.S) { floats(it, "names") } }; Speed.same(ask(calm), ask(fast)) } }.getOrDefault(false)
