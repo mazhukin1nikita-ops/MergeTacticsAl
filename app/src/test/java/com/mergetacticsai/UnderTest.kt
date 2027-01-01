@@ -29,15 +29,22 @@ class UnderTest {
 
     private fun brain() = Brain(book, null, "hog musketeer ice_golem ice_spirit skeletons knight fireball log".split(' ').map { id(it) }.toIntArray(), null, Ai.Level(5.5f, 2, 1, 0f, .3f), 3, null)
     private fun spot(x: Float, y: Float, unit: String) = Spot(1, x, y, .85f, FloatArray(Names.N) { -6f }.also { it[Names.UNITS.indexOf(unit)] = 3f }, 1, false, 1f)
-    private class Out(val at: Float, val unit: String?, val x: Float, val y: Float, val card: String?, val sure: Float = -.3f)
+    private class Out(val at: Float, val unit: String?, val x: Float, val y: Float, val card: String?, val sure: Float = -.3f, val clock: Boolean = true, val till: Float = 5f)
     private val kinds = IntArray(n + 1) { if (it < n) it else Brain.BOMB }
     /** Бой с частотой телефона: под каждыми часиками сеть отвечает картой [Out.card]. */
-    private fun play(b: Brain, till: Float, l: List<Out>) { var t = 0f; while (t < till) { val s = ArrayList<Spot>(); val d = ArrayList<Dial>()
-        for (q in l) { if (q.unit != null && t in q.at..(q.at + 5f)) s += spot(q.x, q.y, q.unit); if (t in q.at..(q.at + 1.4f)) d += Dial(1, q.x, q.y + Brain.PUT_Y, minOf(1f, t - q.at)) }
+    private fun play(b: Brain, till: Float, l: List<Out>, field: Boolean = false) { var t = 0f; while (t < till) { val s = ArrayList<Spot>(); val d = ArrayList<Dial>()
+        for (q in l) { if (q.unit != null && t in q.at..(q.at + q.till)) s += spot(q.x, q.y, q.unit); if (q.clock && t in q.at..(q.at + 1.4f)) d += Dial(1, q.x, q.y + Brain.PUT_Y, minOf(1f, t - q.at)) }
         b.see(Reading(s, 60f + t, 5, IntArray(6) { -1 }, BooleanArray(6) { true }, IntArray(4) { it }, 4, dials = d), t)
-        for (p in b.asks()) { val q = l.minByOrNull { kotlin.math.abs(it.at - p.at) + kotlin.math.abs(it.x - p.x) }!!; if (q.card != null) b.vote(p, FloatArray(n + 1) { -7f }.also { it[if (q.card == Under.NONE) n else id(q.card)] = q.sure }, kinds) }; t += .2f } }
+        for (p in b.asks()) { val q = l.filter { it.clock }.minByOrNull { kotlin.math.abs(it.at - p.at) + kotlin.math.abs(it.x - p.x) }!!; if (q.card != null) b.vote(p, FloatArray(n + 1) { -7f }.also { it[if (q.card == Under.NONE) n else id(q.card)] = q.sure }, kinds) }; if (field) b.world(IntArray(4) { it }, 4); t += .2f } }
     @Test fun `карта под часиками стоит в просчёте раньше, чем её увидят глаза`() { fun run(on: Boolean, till: Float, sure: Float = -.3f): Boolean { val b = brain(); b.EARLY = on; play(b, till, listOf(Out(4f, null, 9f, 2.5f, "royal_giant", sure))); val d = b.world(IntArray(4) { it }, 4); return (6 until d.n).any { d.side[it] == 1 && d.hp[it] > 0f && d.u(it).name == "RoyalGiant" } }
         assertTrue(run(true, 5.5f)); assertFalse("раньше просчёт ждал глаз", run(false, 5.5f)); assertFalse("неуверенной карте не верим", run(true, 5.5f, -6.5f)) }
+    // Бой 01.01 18:21: Бревно закрыло карту, часики прочлись как Мегарыцарь, и бот девять секунд ждал танка, пока Колдун жёг башню.
+    @Test fun `глаза долго видят Колдуна - Мегарыцаря с часиков на поле нет`() { fun run(on: Boolean): List<String> { val b = brain(); b.GLANCE = on; play(b, 8f, listOf(Out(4f, "wizard", 3.5f, 14.5f, "mega_knight", -1.6f))); val d = b.world(IntArray(4) { it }, 4); return (6 until d.n).filter { d.side[it] == 1 && d.hp[it] > 0f }.map { d.u(it).name } }
+        assertEquals(listOf("Wizard"), run(true)); assertEquals("раньше имя с часиков было сильнее", listOf("MegaKnight"), run(false)) }
+    @Test fun `войско вышло из-за башни короля - второй раз карту не списываем`() { fun run(on: Boolean): Int { val b = brain(); b.AGAIN = on; play(b, 9f, listOf(Out(4f, null, 8.5f, .6f, "wizard"), Out(6.8f, "valkyrie", 6.5f, 4f, null, clock = false))); return b.memory.order.size }
+        assertEquals(1, run(true)); assertEquals("раньше списывали две", 2, run(false)) }
+    @Test fun `надпись закрыла войско на секунду - бот его помнит`() { fun run(keep: Float): Boolean { val b = brain(); b.HIDDEN = keep; play(b, 7.4f, listOf(Out(4f, "wizard", 3.5f, 20f, "wizard", till = 2f)), true); val d = b.world(IntArray(4) { it }, 4); return (6 until d.n).any { d.side[it] == 1 && d.hp[it] > 0f && d.u(it).name == "Wizard" } }
+        assertTrue(run(2f)); assertFalse(run(.8f)) }
     private fun paid(b: Brain) = b.puts.filter { it.real }.map { name(it.card) }
 
     // Берсерка за 2 капли бот три раза за бой принял за Электроколдуна за 4.

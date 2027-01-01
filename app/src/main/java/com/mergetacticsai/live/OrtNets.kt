@@ -62,8 +62,9 @@ class OrtNets(open: (String) -> ByteArray, setup: String = "4") : Nets, AutoClos
      */
     private fun race(title: String, full: OrtSession, small: () -> OrtSession, n: Int, h: Int, w: Int, out: String): OrtSession {
         val q = runCatching(small).getOrNull() ?: return full; val b = ByteArray(n * h * w * 3) { (it * 37 % 253).toByte() }
-        fun ms(s: OrtSession) = Speed.typical(FloatArray(6) { val t = System.nanoTime(); run(s, b, n, h, w) { floats(it, out) }; (System.nanoTime() - t) / 1e6f })
-        val win = runCatching { val a = ms(full); val c = ms(q); val k = Speed.best(listOf("a" to a, "b" to c)) == "b"; notes += "%s: обычная %.0f мс, сжатая %.0f мс, беру %s".format(java.util.Locale.US, title, a, c, if (k) "сжатую" else "обычную"); k }.getOrDefault(false)
+        fun ms(s: OrtSession): Float { val t = System.nanoTime(); run(s, b, n, h, w) { floats(it, out) }; return (System.nanoTime() - t) / 1e6f }
+        // Сети меряем по очереди и сравниваем самые быстрые прогоны: бой 01.01 в 18:21 начался, пока телефон был занят, сжатая сеть имён показала 191 мс вместо 13, и бот весь бой смотрел медленной.
+        val win = runCatching { val x = FloatArray(7); val y = FloatArray(7); for (i in 0 until 7) { x[i] = ms(full); y[i] = ms(q) }; val a = Speed.fastest(x); val c = Speed.fastest(y); val k = Speed.best(listOf("a" to a, "b" to c)) == "b"; notes += "%s: обычная %.0f мс, сжатая %.0f мс, беру %s".format(java.util.Locale.US, title, a, c, if (k) "сжатую" else "обычную"); k }.getOrDefault(false)
         return if (win) q.also { full.close() } else full.also { runCatching { q.close() } } }
     /** Сеть имён получает каждый раз разное число вырезок. Быстрый запуск берём, только если на такой пробе он отвечает так же, как обычный. */
     private fun pick(m: ByteArray): OrtSession { val calm = env.createSession(m, plain); val fast = runCatching { env.createSession(m, opt) }.getOrNull() ?: return calm
