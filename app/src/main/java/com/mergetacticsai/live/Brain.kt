@@ -176,7 +176,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         /** Своё войско на поле должно объясняться картой, которую сыграл бот; выключается только для сравнений. */ @JvmField var ALIBI = true
         /** Сеть «какая карта вышла под часиками», см. [Under]; выключается только для сравнений. */ @JvmField var CUE = true; /** Вес её ответа, вес имени войска и сколько секунд решает она. */ @JvmField var CUE_W = .55f; @JvmField var CUE_T = .6f; @JvmField var CUE_WAIT = 3.6f; /** Сколько весит ответ «не узнал». */ @JvmField var NO_CARD = -9f
         const val BOMB = -1000; const val OTHER = -2000; private const val MISS = -6f
-        /** Считать карты соперника по часикам, см. [Dials]; выключается только для сравнений. */ @JvmField var DIAL = true; /** Войску без часиков не верить; выключается для записей с редкими кадрами. */ @JvmField var STRICT = true; /** Какого перевеса имени хватает, когда есть часики и карта могла вернуться в руку. */ @JvmField var SOFT = 1.5f; /** Насколько ниже клетки нарисованы часики. */ const val PUT_Y = .45f
+        /** Считать карты соперника по часикам, см. [Dials]; выключается только для сравнений. */ @JvmField var SIEGE = true; const val SIEGE_T = 4.5f; @JvmField var DIAL = true; /** Войску без часиков не верить; выключается для записей с редкими кадрами. */ @JvmField var STRICT = true; /** Какого перевеса имени хватает, когда есть часики и карта могла вернуться в руку. */ @JvmField var SOFT = 1.5f; /** Насколько ниже клетки нарисованы часики. */ const val PUT_Y = .45f
         @JvmField var LOOSE = true; /** Дробная часть эликсира, полное время высадки и приход следующей карты; выключается только для сравнений. */ @JvmField var FRAC = true
         /** Писать в журнал, почему карта соперника посчитана или нет: для разбора записей. */ var WHY = false }
     /** Очередь карт бота: что уже сыграно, появится нескоро. */
@@ -245,7 +245,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
                 if (part > hp[i] + .07f) { if (++rise[i] >= 5) { hp[i] = part; rise[i] = 0 } } else rise[i] = 0
                 bar[i] = part; mute[i]++
             } else if (i % 3 != 2 && hp[i] > 0f && r.looked?.get(i) != false) { if (r.bars[i] || BARE && w >= 100) gone[i] = -1f else { if (gone[i] < 0f) { gone[i] = time; miss[i] = 0 }; miss[i]++; if (time - gone[i] > 2.5f && miss[i] >= 4 && full[i] > 0f) { hp[i] = 0f; log += "упала башня " + (if (i < 3) "бота" else "соперника") } } } }
-        flying(r); tracks.update(r.spots, tick); clocks(r.dials); vouch(r.dials); if (r.air.isNotEmpty() || bolts.isNotEmpty()) bolt(r.air); doubt(); if (r.yard != null) ring(r.yard) else if (rings > 0) rings--; charge(); if (DIAL) { tie(); note() }
+        flying(r); tracks.update(r.spots, tick); clocks(r.dials); vouch(r.dials); siege(); if (r.air.isNotEmpty() || bolts.isNotEmpty()) bolt(r.air); doubt(); if (r.yard != null) ring(r.yard) else if (rings > 0) rings--; charge(); if (DIAL) { tie(); note() }
         if (began < 0f && synced) began = if (time < 12f) 0f else time
         if (began >= 0f) { val all = if (closed) memory.seen else foe?.toList() ?: emptyList(); settled = count.run(shown, time, began, all, miss = guess); val e = count.run(shown, time, began, all, fresh(), guess, if (DIAL) memory.seen else emptyList()); if (TALLY && plain()) rival = e }
     }
@@ -302,6 +302,8 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
                 // Кадров после боя нет: верим тому, что полоса слабой башни пропала перед самым концом.
                 else side && hp[i] > 0f && hp[i] <= .3f && gone[i] >= 0f && time - gone[i] > .5f
             if (fell) down += i }
+        // Бой 31.12 в 19:59: у нашего короля оставался 1 %, у чужого 78 %, но после конца чужого заслонила надпись, и поражение записалось победой. Король с большим запасом за миг не падает.
+        for (k in intArrayOf(2, 5)) { val o = 7 - k; if (k in down && hp[k] > .3f && hp[o] > 0f && hp[o] < hp[k] * .4f) { down -= k; if (o !in down) down += o } }
         if (over && !even) down.clear() else if (over && down.size > 1) { val i = down.minByOrNull { hp[it] * full[it].coerceAtLeast(1f) }!!; down.clear(); down += i }; for (i in down) hp[i] = 0f
         // Панель пропала, часы ещё шли, а дополнительного времени не было: так бой кончается, только когда упал король.
         if (ends >= 1 && synced && time < 178f && hp[2] > 0f && hp[5] > 0f) hp[if (hp[2] * 10f + hp[0] + hp[1] <= hp[5] * 10f + hp[3] + hp[4]) 2 else 5] = 0f
@@ -413,6 +415,8 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         for (c in book.cards) if (c.spell && c.type != "zone" || told != null && c.id !in told) s[c.id] = -99f
         for (t in tracks.list) { if (t.side != 1 || t.unit < 0 || t.fixed >= 0 || !t.firm || t.sure <= 0f || ours(t) || !Names.exact(units[t.unit])) continue; if (t.born < p.at - .3f || t.born - p.at > 2.6f || off(p, t.born, t.x0, t.y0, 3f) >= 1f) continue
             val c = cardOf(t) ?: continue; val add = CUE_T * min(t.sure, 5f) / (1 + tracks.list.count { it !== t && it.side == 1 && it.unit == t.unit && abs(it.born - t.born) < 1.2f }); s[c.id] += add }
+        // Арбалет в этом бою уже прятался под этим именем: второй раз не верим.
+        if (mask >= 0) s[bow] = max(s[bow], s[mask] + 2f)
         return s }
     /** Все часики боя разом: какие восемь карт их объясняют и что где вышло, см. [Guess]. Имя прежней карты может смениться. */
     private fun cue() { if (!CUE) return; val news = later2(); if (!news && puts.none { it.votes != null && it.looks != it.told2 && it.looks >= 2 }) return
@@ -455,6 +459,32 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
             add(q ?: continue) }
         return any }
     /** Часикам [p] даём карту [c], а прежнюю, если была, забираем вместе с её эликсиром. */
+    /** Башня бота, секунда и сколько здоровья ушло: последние падения. */ private class Fall(val tower: Int, val at: Float, val by: Float)
+    private val falls = ArrayDeque<Fall>(); private val was = floatArrayOf(1f, 1f, 1f)
+    /** Под каким чужим именем в этом бою прятался Арбалет: номер карты; −1 — ни под каким. */ var mask = -1; private set
+    private val bow by lazy { book.cardIx["xbow"] ?: -1 }; private val bowUnit by lazy { if (bow < 0) -1 else { val n = book.units[book.cards[bow].squads[0].unit].name; units.indices.firstOrNull { sim[it] >= 0 && Names.exact(units[it]) && book.units[sim[it]].name == n } ?: -1 } }
+    /**
+     * Бой 31.12 в 19:59: Арбалет все четыре раза назван Пушкой, и бот смотрел, как он расстреливает башни из-за реки. Глаза могут ошибиться и дальше, а физика нет:
+     * башня быстро и ровно теряет здоровье, рядом с ней никого, а здание соперника стоит там, откуда со своим именем не достаёт. Так бьёт только Арбалет.
+     */
+    private fun siege() { if (!SIEGE || bow < 0 || bowUnit < 0) return
+        for (i in 0..2) { if (hp[i] < was[i] - .004f) falls.addLast(Fall(i, tick, was[i] - hp[i])); was[i] = hp[i] }
+        while (falls.isNotEmpty() && tick - falls.first().at > SIEGE_T) falls.removeFirst()
+        for (i in 0..2) { val f = falls.filter { it.tower == i }; if (f.size < 3 || f.last().at < tick - .01f) continue; val lost = f.sumOf { it.by.toDouble() }.toFloat() - f[0].by; val span = f.last().at - f[0].at
+            if (span < 1.2f || lost < .05f || lost / span < .025f || f.any { it.by > .16f }) continue
+            val tx = if (i == 0) 3.5f else if (i == 1) 14.5f else 9f; val ty = if (i == 2) 29f else 25.5f; fun house(t: Track) = t.unit >= 0 && sim[t.unit] >= 0 && book.units[sim[t.unit]].building
+            if (tracks.list.any { it.side == 1 && tick - it.last < 1.5f && !house(it) && dist(it.x, it.y, tx, ty) < 8f }) continue
+            // Арбалет или Мортира уже узнаны и достают: всё объяснено.
+            val near = tracks.list.filter { it.side == 1 && it.firm && it.hits >= 4 && tick - it.last < 2f && house(it) && dist(it.x, it.y, tx, ty) < 13.6f }; if (near.any { dist(it.x, it.y, tx, ty) < book.units[sim[it.unit]].range + 2.6f }) continue
+            // Арбалет уже найден и ещё стоит: виноват он, а не постройка рядом. Глаза могли его переименовать — возвращаем имя.
+            val had = puts.lastOrNull { it.real && it.card == bow && tick - it.at < 35f && dist(it.x, it.y - PUT_Y, tx, ty) < 13.6f }
+            if (had != null) { near.filter { dist(had.x, had.y - PUT_Y, it.x, it.y) < 1.8f }.minByOrNull { dist(had.x, had.y - PUT_Y, it.x, it.y) }?.let { it.fixed = bowUnit; it.unit = bowUnit; it.sure = max(it.sure, 3f); it.card = bow; it.paid = true }; continue }
+            val t = near.maxByOrNull { (it.name[bowUnit] - it.name[it.unit]) / max(1f, it.mass) } ?: continue
+            val q = puts.filter { it.real && it.at < tick && dist(it.x, it.y - PUT_Y, t.x, t.y) < 1.8f }.maxByOrNull { it.at }; val old = if (q != null && q.card >= 0) q.card else t.card; if (old == bow) { t.fixed = bowUnit; t.unit = bowUnit; continue }
+            if (old >= 0 && !book.cards[old].spell && book.cards[old].squads.any { book.units[it.unit].building }) mask = old
+            log += "башню бьёт издалека не ${if (old >= 0) book.cards[old].name else "что-то"}, а Арбалет"
+            if (q != null) { (q.late ?: FloatArray(book.cards.size + 1).also { q.late = it })[bow] += 20f; if (q.rate == null) q.rate = q.votes?.let { rate(q) }; swap(q, book.cards[bow]) }
+            t.fixed = bowUnit; t.unit = bowUnit; t.sure = max(t.sure, 3f); t.card = bow; t.paid = true; falls.clear(); return } }
     private fun swap(p: Put, c: CardDef) { val o = p.card
         if (o >= 0) { val d = book.cards[o]; val at = time - (tick - p.at); if (times[o] <= 1) forget(o) else { times[o]--; spent = max(0f, spent - d.cost); shown.indices.filter { shown[it].card == o }.minByOrNull { abs(shown[it].at - at) }?.let { shown.removeAt(it) } }; rival = min(10f, rival + d.cost)
             for (t in tracks.list) if (t.card == o && abs(t.born - p.at) < 2.6f) { t.card = -1; t.fixed = -1 }; if (closed) { closed = false; tracks.allowed[1] = null }; log += "поправка: под часиками была не ${d.name}"; fixed2++ }
