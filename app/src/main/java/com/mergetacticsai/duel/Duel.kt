@@ -17,6 +17,7 @@ class Duel(@JvmField val book: CardBook) {
     companion object {
         const val W = 18f; const val H = 32f; const val DT = 0.1f; const val MAX = 128; const val PMAX = 96; const val ZMAX = 12
         const val RIVER_TOP = 15f; const val RIVER_BOT = 17f; const val BRIDGE_L = 3.5f; const val BRIDGE_R = 14.5f; const val BRIDGE_W = 1.4f
+        /** Предел взгляда вбок у охотников за зданиями, см. hunt; выключается только для сравнений. */ @JvmField var SIDES = true
         /** Обычный бой — 3 минуты, добавочное время — 2. */
         /** Насколько в стороне от середины моста войска идут по своей дороге. */ const val LANE = .8f
         /** Скорость под землёй, клеток в секунду. */ const val DIG = 6f
@@ -34,6 +35,7 @@ class Duel(@JvmField val book: CardBook) {
     @JvmField var n = 0
     @JvmField val def = IntArray(MAX); private val ud = arrayOfNulls<UnitDef>(MAX); private val rd = FloatArray(MAX); private val air = BooleanArray(MAX); private val bl = BooleanArray(MAX)
     @JvmField val ti = IntArray(MAX); @JvmField val side = IntArray(MAX); @JvmField val x = FloatArray(MAX); @JvmField val y = FloatArray(MAX)
+    /** Свой [SIDES] у каждого поля: так две настройки можно сравнить на одном бою. */ @JvmField var sides = SIDES
     @JvmField val hp = FloatArray(MAX); @JvmField val shield = FloatArray(MAX); @JvmField val uid = IntArray(MAX); @JvmField val target = IntArray(MAX)
     @JvmField val deploy = FloatArray(MAX); @JvmField val cd = FloatArray(MAX); @JvmField val stun = FloatArray(MAX); @JvmField val slowT = FloatArray(MAX); @JvmField val slowV = FloatArray(MAX)
     @JvmField val rage = FloatArray(MAX); @JvmField val run = FloatArray(MAX); @JvmField val focus = FloatArray(MAX); @JvmField val spawnT = FloatArray(MAX); @JvmField val quiet = FloatArray(MAX)
@@ -70,6 +72,7 @@ class Duel(@JvmField val book: CardBook) {
     @JvmField var events: ArrayList<FloatArray>? = null
 
     fun copyFrom(o: Duel): Duel {
+        sides = o.sides
         n = o.n; shut = o.shut; val k = n
         System.arraycopy(o.def, 0, def, 0, k); System.arraycopy(o.ud, 0, ud, 0, k); System.arraycopy(o.rd, 0, rd, 0, k); System.arraycopy(o.air, 0, air, 0, k); System.arraycopy(o.bl, 0, bl, 0, k); System.arraycopy(o.ti, 0, ti, 0, k); System.arraycopy(o.jam, 0, jam, 0, k); System.arraycopy(o.side, 0, side, 0, k); System.arraycopy(o.x, 0, x, 0, k); System.arraycopy(o.y, 0, y, 0, k)
         System.arraycopy(o.hp, 0, hp, 0, k); System.arraycopy(o.shield, 0, shield, 0, k); System.arraycopy(o.uid, 0, uid, 0, k); System.arraycopy(o.target, 0, target, 0, k)
@@ -334,8 +337,18 @@ class Duel(@JvmField val book: CardBook) {
     private fun can(i: Int, j: Int): Boolean { val a = u(i); val b = u(j); return side[i] != side[j] && alive(j) && (!b.fly || a.air) && (!a.bldOnly || b.building) && !unseen(j) }
     private fun gap(i: Int, j: Int) = dist(x[i], y[i], x[j], y[j]) - u(i).rad - u(j).rad
 
+    /**
+     * Войско, которое бьёт только здания, вбок видит хуже, чем вперёд: Всадник не дальше 6,7 клетки, Гигант и Голем — 6,8. Поэтому Всадник, который перепрыгнул реку
+     * у края, здание у дальней от него стороны центра просто не замечает. Проверено на 4800 пробегах точного симулятора: без этого правила наш просчёт
+     * ошибался как раз на здании в середине поля, куда его обычно и ставят.
+     */
+    private fun hunt(i: Int, a: UnitDef): Int { val side = if (a.sight > 9f) 4f else 2f; var b = -1; var best = Float.MAX_VALUE
+        for (q in 0 until bn) { val j = bi[q]; if (j == i || this.side[j] == this.side[i] || hp[j] <= 0f) continue; val far = a.sight + a.rad + rd[j] + (if (j < 6) 2f else 0f); val dx = x[j] - x[i]; val dy = y[j] - y[i]; val d = dx * dx + dy * dy
+            if (d >= best || d > far * far || j >= 6 && abs(dx) > far - side || !can(i, j)) continue; best = d; b = j }
+        return b }
     private fun look(i: Int): Int {
-        val a = u(i); var b = -1; var bd = a.sight; val xi = x[i]; val yi = y[i]; val si = side[i]
+        val a = u(i); if (sides && a.bldOnly && !a.building && a.minRange <= 0f) return hunt(i, a)
+        var b = -1; var bd = a.sight; val xi = x[i]; val yi = y[i]; val si = side[i]
         for (j in 0 until n) if (side[j] != si && hp[j] > 0f) {
             val lim = bd + a.rad + rd[j]; val dy = y[j] - yi; if (dy > lim || dy < -lim) continue
             val dx = x[j] - xi; val q = dx * dx + dy * dy; if (q >= lim * lim) continue
@@ -348,6 +361,11 @@ class Duel(@JvmField val book: CardBook) {
 
     private fun step(i: Int, ex: Float, ey: Float, v: Float) {
         val a = u(i); var gx = ex; var gy = ey
+        // Кто прыгает через реку, идёт к башне не напрямик, а наискосок к своей дороге: с края поля — к дальнему углу моста, из середины — под 45°. За рекой с краю сперва бежит прямо.
+        // Клетки пути взяты из точного симулятора; от них зависит, заметит ли Всадник здание.
+        if (sides && a.jump && !a.fly && abs(ex - (if (ex > W / 2) BRIDGE_R else BRIDGE_L)) < .6f) { val b = if (ex > W / 2) BRIDGE_R else BRIDGE_L; val off = x[i] - b; val more = abs(off) - .3f; val f = if (ey < y[i]) -1f else 1f
+            if (more > .03f && abs(ey - y[i]) > 3f) { val out = (b > W / 2) == (off > 0f); val past = if (f < 0f) RIVER_TOP - y[i] else y[i] - RIVER_BOT; val k = if (past < -.05f) (if (out) ((abs(off) - .8f) / -past).coerceIn(.48f, 1f) else 1f) else if (out && past < 2.4f) 0f else .35f
+                if (k == 0f) { gx = x[i]; gy = y[i] + f } else { val m = min(more, k); gx = x[i] - (if (off > 0f) m else -m); gy = y[i] + f * m / k } } }
         if (!a.fly && !a.jump) {
             val up = y[i] < RIVER_TOP + .01f; val eUp = ey < RIVER_TOP + 1f
             if (overRiver(y[i])) { gx = if (abs(x[i] - BRIDGE_L) < abs(x[i] - BRIDGE_R)) x[i].coerceIn(BRIDGE_L - 1f, BRIDGE_L + 1f) else x[i].coerceIn(BRIDGE_R - 1f, BRIDGE_R + 1f); gy = if (eUp) RIVER_TOP - .5f else RIVER_BOT + .5f }

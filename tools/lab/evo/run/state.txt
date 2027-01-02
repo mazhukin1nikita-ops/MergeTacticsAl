@@ -1,0 +1,7 @@
+games 100028
+champ 8
+gate 10
+hours 3.5912127354849996
+elo 1148.6187
+fails 0
+lr 0.0003

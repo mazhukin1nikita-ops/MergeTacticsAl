@@ -1,0 +1,29 @@
+import com.mergetacticsai.duel.*
+import com.mergetacticsai.lab.*
+import com.mergetacticsai.live.*
+import java.io.File
+import java.util.*
+/** Мимо каких зданий Всадник проходит в нашем просчёте: сверка с точным симулятором (/tmp/lane.txt). */
+object J72 { @JvmStatic fun main(z: kotlin.Array<String>) { val b = H.book; val hog = b.cards[b.cardIx.getValue("hog")]; val my = H.hog; val nm = listOf("inferno_tower", "cannon", "tesla", "tombstone", "bomb_tower", "goblin_cage"); val cells = listOf(17 to 18, 17 to 17, 16 to 17, 15 to 17, 14 to 17, 13 to 17, 12 to 17)
+  for (on in listOf(false, true)) { Duel.SIDES = on; var same = 0; var n = 0; val e = Array(2) { IntArray(2) }; var err = 0.0; val ex = HashMap<String, IntArray>()
+   for (l in File("/tmp/lane.txt").readLines()) { val (p, q) = l.split('|'); val (bi, bx, by) = p.trim().split(' ').map { it.toInt() }; val t = q.trim().split(' ')
+    for ((h, c) in cells.withIndex()) { if (h == 1) continue; for (w in 0..1) { val r = t[h * 3 + w].split(','); val dmg = r[0].toFloat(); val pass = r[2] == "1"; val u = b.cards[b.cardIx.getValue(nm[bi])]
+      val d = Duel(b); d.start(my, my, 1); repeat(40) { d.elixir[0] = 0f; d.elixir[1] = 0f; d.step() }; if (w == 0) d.seen(u.squads[0].unit, 1, bx + .5f, by + .5f, 1f, 0f); d.cast(0, hog, c.first + .5f, c.second + .5f); val h0 = d.hp[4]; var k = 0; var near = false
+      while (k++ < 120) { d.elixir[0] = 0f; d.elixir[1] = 0f; if (w == 1 && k == 10) d.cast(1, u, bx + .5f, by + .5f); d.step(); val i = (6 until d.n).firstOrNull { d.side[it] == 0 && d.hp[it] > 0f }; val live = (6 until d.n).any { d.side[it] == 1 && d.u(it).building && d.hp[it] > 0f }; if (i != null && live && Math.hypot((d.x[i] - 14.5).toDouble(), (d.y[i] - 6.5).toDouble()) < 2.55) near = true }
+      val mine = (h0 - maxOf(0f, d.hp[4])) / h0; n++; if (near == pass) same++; e[if (pass) 1 else 0][if (near) 1 else 0]++; err += Math.abs(mine - dmg); if (near != pass) ex.getOrPut("${nm[bi]} Хог ${c.first}:${c.second}") { IntArray(1) }[0]++ } } }
+   println("правило $on: совпало %.1f%% из $n; точный мимо, у нас нет %d; у нас мимо, точный нет %d; ошибка урона %.3f".format(100.0 * same / n, e[1][0], e[0][1], err / n)); println(ex.entries.sortedByDescending { it.value[0] }.take(8).joinToString("; ") { it.key + " " + it.value[0] }) } } }
+/** Как просчёт оценивает Всадника с разных клеток, когда здание уже стоит. */
+object J73 { @JvmStatic fun main(z: kotlin.Array<String>) { val b = H.book; val my = H.hog; val y = H.Way("x;r=0;e=.7;m=.25;tr=1;ln=.7;hi=4;fu=9.5;pr=1"); val br = com.mergetacticsai.live.Brain(b, y.text, my, null, Ai.Level(5.5f, 0, 4, 0f, .7f), 3L, null); y.tune(br); val ai = br.ai; 
+  for (n in listOf("inferno_tower", "cannon", "tesla")) for (bx in listOf(8, 9)) for (on in listOf(false, true)) { val d = Duel(b); d.sides = on; d.start(my, my, 1); repeat(40) { d.step() }; d.seen(b.cards[b.cardIx.getValue(n)].squads[0].unit, 1, bx + .5f, 10.5f, 1f, 0f); d.elixir[0] = 9f; d.elixir[1] = 4f; val s = (0..3).firstOrNull { b.cards[d.deck[0][it]].key == "hog" } ?: run { val i = d.deck[0].indexOfFirst { b.cards[it].key == "hog" }; val t = d.deck[0][0]; d.deck[0][0] = d.deck[0][i]; d.deck[0][i] = t; 0 }
+   val g = listOf(1, 2, 3, 4, 13, 14, 15, 16).map { Play(s, it + .5f, 17.5f, 0f) }; for (h in listOf(5.5f, 8f)) { val l = ai.plays(d, 0, Ai.Level(h, 0, 4, 0f, .7f), null, g); println("%s на %d, правило %s, вперёд %.1f с: %s".format(n, bx, if (on) "есть" else "нет", h, g.joinToString(" ") { q -> "%d:%.1f".format(q.x.toInt(), q.v) })) } } } }
+/** Стоит чужое здание, а у бота Всадник и эликсир: 20 секунд обе настройки играют сами, с одного и того же мига. */
+object J75 { @JvmStatic fun main(z: kotlin.Array<String>) { val n = z[0].toInt(); val base = z[1].toLong(); val way = z[2]; val coach = z[3]; val W = z[4].toFloat(); val alts = z.drop(6); com.mergetacticsai.live.Brain.STRICT = false; com.mergetacticsai.live.Brain.DIAL = false
+  val names = File(J3.A + "live/smash_names.txt").readText(); val onnx = File(J3.A + "live/smash.onnx").readBytes(); val book = H.book; val j = Judge(J3.EXE, J3.TAB); val w = Words(book, names, onnx, j); val gn = OrtSmash(onnx, 1); val t = Table(j, w, gn, names, J47.my); val out = File(z[5]).printWriter(); val y0 = H.Way(way); val ya = alts.map { H.Way(way + it) }; val hog = book.cardIx.getValue("hog")
+  for (k in 0 until n) { val (me, he, s) = t.start(k, base, way, coach) ?: continue; var wait = 0f
+   while (!j.done) { val o = j.obs[s]; val now = o[55] / 1000f
+    if (now >= wait && me.plan == null && o[2] >= 70_000 && (0..3).any { o[7 + it] >= 0 && w.cards[o[7 + it]] == hog }) { val d = Duel(book); w.fill(d, o, emptyList(), emptyList(), 5L); val h = (6 until d.n).firstOrNull { d.side[it] == 1 && d.hp[it] > 0f && d.u(it).building && d.hp[it] / d.u(it).hp > .45f && d.y[it] in 7f..15f }
+     if (h != null && d.hp[3] > 0f && d.hp[4] > 0f) { j.keep(0); val m0 = Twin.of(me); val h0 = Twin.of(he); val s0 = t.score(s); wait = now + 12f
+      fun run(y: H.Way): Pair<Float, String> { val a = Twin.of(m0); y.tune(a.brain); val b = Twin.of(h0); if (!j.back(0)) return 0f to "-"; val end = now + W; var first = "-"; while (!j.done && j.obs[s][55] / 1000f < end) { val c = a.act(j, s); a.plan?.let { if (first == "-" && it.card.id == hog) first = "%d:%d@%.0f".format(Locale.US, it.x.toInt(), it.y.toInt(), j.obs[s][55] / 1000f - now) }; val e = b.act(j, 1 - s); if (!(if (s == 0) j.step(c, e) else j.step(e, c))) break }; return t.score(s) - s0 to first }
+      val a = run(y0); out.println("$k %.0f ${d.u(h).name} %.1f %.1f | %.3f ${a.second} | ".format(Locale.US, now, d.x[h], d.y[h], a.first) + ya.joinToString(" | ") { val q = run(it); "%.3f ${q.second}".format(Locale.US, q.first) }); out.flush(); j.back(0) } }
+    val x = me.act(j, s); val y = he.act(j, 1 - s); if (!(if (s == 0) j.step(x, y) else j.step(y, x))) break } }
+  out.close(); System.exit(0) } }

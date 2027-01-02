@@ -1,0 +1,30 @@
+[package]
+name = "evo"
+version = "0.1.0"
+edition = "2021"
+description = "Эволюция чемпионов: лига, отбор и независимая проверка на точном симуляторе crsim"
+license = "Apache-2.0"
+
+# Симулятор crsim, автор Hexay, Apache-2.0: https://github.com/Hexay/crsim, версия 0a777f5.
+# Папка sim — его исходники без изменений (crates, Cargo.toml, LICENSE). В архив она не входит, как и таблицы игры.
+[dependencies]
+crsim-env = { path = "sim/crates/crsim-env" }
+crsim-tables = { path = "sim/crates/crsim-tables" }
+mimalloc = { version = "0.1.52", default-features = false }
+
+[profile.release]
+debug = false
+lto = "thin"
+
+[profile.prof]
+inherits = "release"
+debug = 1
+lto = "off"
+
+[profile.fast]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
+[workspace]
+exclude = ["sim"]

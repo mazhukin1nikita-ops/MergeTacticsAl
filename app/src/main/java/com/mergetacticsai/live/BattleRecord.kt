@@ -23,8 +23,12 @@ class BattleRecord(private val app: Context, private val head: String) {
         /** Журналы прошлых боёв без картинок: лежат в каждом новом архиве, чтобы по одному файлу было видно всю серию. */
         const val PAST = 15; fun past(app: Context) = File(app.filesDir, "battles").apply { mkdirs() } }
     private val out = file(app); private var zip: ZipOutputStream? = runCatching { ZipOutputStream(FileOutputStream(out)) }.getOrNull()
-    private val name = "battle_${clock("yyyyMMdd_HHmmss")}.zip"; private val text = StringBuilder("$head\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n"); private var n = 0; private var bytes = 0L; @Volatile private var next = 0L
+    private val name = "battle_${clock("yyyyMMdd_HHmmss")}.zip"; private val text = StringBuilder("$head\nТелефон: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n${heat()}\n"); private var n = 0; private var bytes = 0L; @Volatile private var next = 0L
 
+    /** Нагрев, заряд и экономия: когда телефон горячий или бережёт батарею, зрение бота медленнее, и карты ложатся позже. */
+    private fun heat(): String = runCatching { val b = app.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)); fun x(k: String) = b?.getIntExtra(k, -1) ?: -1
+        val p = app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager; val t = if (Build.VERSION.SDK_INT >= 29) p.currentThermalStatus else -1
+        "Батарея ${x("level")}%, ${x("temperature") / 10f}°C, зарядка ${if (x("plugged") > 0) "идёт" else "нет"}, экономия ${if (p.isPowerSaveMode) "включена" else "нет"}, перегрев $t из 6" }.getOrDefault("Батарея: не прочитал")
     @Synchronized fun line(s: String) { text.append('[').append(clock("HH:mm:ss.SSS")).append("] ").append("f$n | ").append(s).append('\n') }
     /** [soon] — кадр после хода, пишем сразу. */
     fun frame(b: Bitmap, json: String?, soon: Boolean) { val now = System.currentTimeMillis(); if (!wants(now, soon)) return; next = now + 1000
@@ -45,6 +49,7 @@ class BattleRecord(private val app: Context, private val head: String) {
     private fun brief() = text.lineSequence().filter { "| ВИЖУ {" !in it }.joinToString("\n")
     /** Закрывает архив. Короткие обрывки не сохраняем. */
     @Synchronized fun close(): Boolean { val z = zip ?: return false; zip = null
+        line("В конце боя: ${heat()}")
         return runCatching { z.putNextEntry(ZipEntry("battle.txt")); z.write(text.toString().toByteArray()); z.closeEntry()
             val pics = sheet(); if (pics != null) { z.putNextEntry(ZipEntry("faces.jpg")); z.write(pics); z.closeEntry() }
             // На бой приходится два файла: журнал и лист снимков.

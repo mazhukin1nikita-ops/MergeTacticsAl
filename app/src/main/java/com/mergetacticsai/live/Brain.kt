@@ -18,6 +18,7 @@ import kotlin.math.sqrt
 class Track(@JvmField val id: Int, @JvmField val side: Int, @JvmField var x: Float, @JvmField var y: Float, @JvmField val born: Float) {
     /** Сколько взглядов подряд уверены, что здесь другое войско, и с какой секунды. */ @JvmField var clash = 0; @JvmField var clashAt = 0f; /** Не карта соперника: своё войско или без часиков, см. [Dials]. */ @JvmField var dumb = false; /** Заметили не сразу, а под чужим именем: где войско поставили, уже не узнать. */ @JvmField var taken = false
     @JvmField var vx = 0f; @JvmField var vy = 0f; @JvmField var last = born; @JvmField var hits = 1; @JvmField var top = 0f; @JvmField val name = FloatArray(Names.N)
+    /** Среднее место: здание с него не сходит, см. Tracker.ROOT. */ @JvmField var ax = x; @JvmField var ay = y
     /** Где появилось. */ @JvmField val x0 = x; @JvmField val y0 = y; /** Своё войско, за которым стоит сыгранная карта, см. Brain.vouch. */ @JvmField var own = false
     /** Войско сети ([Names.UNITS]) и насколько мы в этом уверены. */
     @JvmField var unit = -1; @JvmField var sure = 0f; /** Уже учтено в эликсире соперника. */ @JvmField var paid = false
@@ -78,6 +79,8 @@ class Tracker(/** Настолько разные войска, что сеть 
         val o = (list + lost).filter { it.side == 0 && it.unit == u && t - it.last < 1.6f }.minByOrNull { dist(it.x, it.y, s.x, s.y) } ?: return s; if (dist(o.x, o.y, s.x, s.y) > 1.4f + 2.2f * (t - o.last)) return s
         if (all.any { it.side == 0 && loudest(it.name) == u && dist(it.x, it.y, o.x, o.y) < 2.2f }) return s
         turned++; return Spot(0, s.x, s.y, s.p, s.name, 0, s.blind, -1f, s.odd) }
+    /** Насколько клеток здание может «сдвинуться» из-за дрожания рамки; дальше — это уже другое войско. В бою b31 башня сломалась, а её имя переехало на Рыцаря, который рядом шёл к нашей башне. 0 — не проверять. */ @JvmField var ROOT = 1.4f
+    private fun rooted(r: Track, x: Float, y: Float) = ROOT > 0f && r.hits >= 5 && r.unit >= 0 && still(r.unit) && dist(x, y, r.ax, r.ay) > ROOT
     private fun loudest(n: FloatArray): Int { var b = 0; for (i in n.indices) if (n[i] > n[b]) b = i; return b }
     /** Похоже ли войско на кого-то из колоды бота. */
     private fun own(s: Spot): Boolean { val a = allowed[0] ?: return false; var top = -1e9f; var mine = -1e9f; for (i in 0 until Names.N) { if (Names.UNITS[i] !in Names.IGNORE && s.name[i] > top) top = s.name[i]; if (a[i] && s.name[i] > mine) mine = s.name[i] }; return mine > top - OWN }
@@ -86,7 +89,7 @@ class Tracker(/** Настолько разные войска, что сеть 
         class Pair3(val c: Float, val i: Int, val k: Int)
         val pairs = ArrayList<Pair3>()
         for ((i, s) in spots.withIndex()) for ((k, r) in list.withIndex()) { if (r.side != s.side) continue
-            val dt = min(1f, t - r.last); val d = dist(s.x, s.y, r.x + r.vx * dt, r.y + r.vy * dt); if (d > 1.5f + 1.4f * dt) continue
+            val dt = min(1f, t - r.last); val d = dist(s.x, s.y, r.x + r.vx * dt, r.y + r.vy * dt); if (d > 1.5f + 1.4f * dt) continue; if (rooted(r, s.x, s.y)) continue
             val b = best(s.name, s.side); if (r.hits >= 3 && r.unit >= 0 && b != r.unit && r.sure > 1.5f && s.name[b] - s.name[r.unit] > 2.5f && unlike(b, r.unit)) continue
             pairs += Pair3(d + (if (r.unit >= 0 && b != r.unit) .7f else 0f), i, k) }
         for (q in list) q.frames++
@@ -99,7 +102,7 @@ class Tracker(/** Настолько разные войска, что сеть 
             us[p.i] = true; ur[p.k] = true; val dt = max(.05f, t - r.last)
             val nx = r.x + r.vx * dt; val ny = r.y + r.vy * dt; val a = .65f; val x = nx + (s.x - nx) * a; val y = ny + (s.y - ny) * a
             val vx = ((x - r.x) / dt).coerceIn(-2.5f, 2.5f); val vy = ((y - r.y) / dt).coerceIn(-2.5f, 2.5f); r.vx += (vx - r.vx) * .35f; r.vy += (vy - r.vy) * .35f
-            r.x = x; r.y = y; r.last = t; r.hits++; r.top = max(r.top, s.p); mark(r, s); life(r, s, t); vote(r, s) }
+            r.x = x; r.y = y; r.last = t; r.hits++; val w = 1f / min(r.hits, 10); r.ax += (s.x - r.ax) * w; r.ay += (s.y - r.ay) * w; r.top = max(r.top, s.p); mark(r, s); life(r, s, t); vote(r, s) }
         for (r in gone) { list.remove(r); if (r.firm) lost += r }
         for ((i, s) in spots.withIndex()) if (!us[i] && s.p >= OPEN) { val r = Track(next++, s.side, s.x, s.y, t); r.top = s.p; mark(r, s); life(r, s, t); vote(r, s); list += r }
         // Заметное войско пропало — значит, погибло; плохо заметному даём больше времени показаться снова.
@@ -177,6 +180,9 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         /** Отвечать на летящую Бочку, даже если прошлая карта ещё не легла; выключается только для сравнений. */ @JvmField var HURRY = true
         /** С каким перевесом имени верим новой карте соперника и карте, которую уже видели. */ @JvmField var SURE = 5f; @JvmField var MAYBE = 2f
         /** Насколько список известных колод склоняет выбор имени и сколько самое большее. */ @JvmField var TWINS = true /* не считать своё войско дважды; выключается только для сравнений */; @JvmField var HINT = .6f; @JvmField var HOLD = 1.5f
+        /** Насколько капель другая клетка должна быть лучше, чтобы Всадник пошёл оттуда. */ @JvmField var PASS = .8f
+        /** Связки в порядке битов [chain]; следующий бит за ними — просто ставить Всадника на 16:17. Клетки для правой линии. */
+        @JvmField var LINKS = arrayOf(Link("skeletons", 14, 18, .4f, 16, 17), Link("ice_spirit", 13, 17, .4f, 16, 17), Link("knight", 14, 17, 3f, 16, 17), Link("musketeer", 13, 19, 2.5f, 16, 17), Link("ice_golem", 15, 17, .4f, 16, 17))
         /** Верить полосам здоровья над войсками; выключается только для сравнений. */ @JvmField var BARS = true
         /** Новые правила учёта колоды соперника; выключается только для сравнений. */ /** Не верить двузначному здоровью короля без полосы; выключается только для сравнений. */ @JvmField var BARE = true; /** Эликсир соперника считать заново по всему бою. */ @JvmField var TALLY = true; /** Списывать эликсир за войско, имя которого ещё не доказано. */ @JvmField var HASTE = true; /** Девять скелетов разом — Армия, а не «Скелеты» за одну каплю. */ @JvmField var HERD = true
         /** Своё войско на поле должно объясняться картой, которую сыграл бот; выключается только для сравнений. */ @JvmField var ALIBI = true
@@ -758,6 +764,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
      * прочитать. Глаза его поправляют: двигают войска, добавляют новых и убирают тех, кого на экране уже нет.
      */
     fun world(hand: IntArray, next: Int): Duel {
+        now.sides = sides == 1
         val d = now; if (!begun) { begun = true; val z = IntArray(8) { it }; d.start(z, z, 1); d.time = time; done = tick }
         val known = memory.seen.take(8); val all = (foe?.toList() ?: known); val back = if (TALLY && began >= 0f) count.queue.filter { it >= 0 } else memory.order.takeLast(4)
         val pool = (all.filter { it !in back } + back + all).distinct().toMutableList(); var z = 0; while (pool.size < 8) { if (z !in pool) pool += z; z++ }
@@ -894,8 +901,36 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
     private val heroes = Heroes(book); /** Нажимать ли способности героев. */ @JvmField var SKILL = true
     /** Кнопка способности горит: пора ли её нажать и почему. Поле берём то, что посчитано к этому кадру. */
     fun ability(r: Reading): String? { if (!SKILL) return null; val (h, why) = heroes.want(world(r.hand, r.next), mine) ?: return null; return "${h.title}: $why" }
+    /**
+     * Связки: войско выходит первым, толкает или прикрывает Всадника, и тот бьёт башню, а не защитное здание. Места и паузы найдены перебором в точном симуляторе:
+     * 555 тысяч пробных атак, потом лучшие 836 — каждая против шести зданий на восьми местах в шесть разных мгновений. [chain] — какие связки можно, по битам.
+     */
+    class Link(@JvmField val mate: String, @JvmField val x: Int, @JvmField val y: Int, @JvmField val gap: Float, @JvmField val hx: Int, @JvmField val hy: Int)
+    /** Всегда проверять Всадника у обоих краёв поля, 1:17 и 16:17. */ @JvmField var edges = false
+    /** Предел взгляда вбок у охотников за зданиями, см. Duel.SIDES: 0 — не учитывать, 1 — во всём просчёте, 2 — только когда бот уже решил пустить Всадника и выбирает, откуда. */ @JvmField var sides = 0
+    /** Сколько раз Всадник пошёл не там, где собирался, чтобы пробежать мимо здания. */ var bypass = 0; private set; private val far = Duel(book); private val narrow = Ai.Level(5.5f, 0, 1, 0f, 1f, 0)
+    /** Чужое здание стоит, а Всадник уже выбран: сравниваем его клетки ещё раз, зная, что вбок он видит не дальше 6,7 клетки. */
+    private fun around(p: Play, l: List<Play>, d: Duel): Play { if (sides != 2 || book.cards[d.deck[0][p.slot]].key != "hog" || p.y < 16f || d.hp[3] <= 0f || d.hp[4] <= 0f) return p
+        if ((6 until d.n).none { d.side[it] == 1 && d.hp[it] > 0f && d.u(it).building }) return p; val z = far.copyFrom(d); z.sides = true
+        val g = ArrayList<Play>(); fun add(x: Float, y: Float) { if (g.none { abs(it.x - x) < .3f && abs(it.y - y) < .3f }) g += Play(p.slot, x, y, 0f) }; add(p.x, p.y); add(1.5f, 17.5f); add(16.5f, 17.5f); for (q in l.filter { it.slot == p.slot && it.y > 16f && it.after == 0f }.sortedByDescending { it.v }.take(3)) add(q.x, q.y)
+        ai.plays(z, 0, narrow, null, g); val b = g.maxByOrNull { it.v } ?: return p; if (b === g[0] || b.v < g[0].v + PASS) return p
+        bypass++; return Play(p.slot, b.x, b.y, p.v + b.v - g[0].v) }
+    @JvmField var chain = 0; /** Сколько связок начал и сколько довёл до Всадника. */ @JvmField val linked = IntArray(2)
+    /** Вторая карта начатой связки: куда, когда и до какого времени она ещё нужна. */ private class Duty(@JvmField val card: CardDef, @JvmField val x: Float, @JvmField val y: Float, @JvmField val at: Float, @JvmField val till: Float)
+    private var duty: Duty? = null
+    /** Просчёт выбрал Всадника: если под рукой есть напарник и эликсира хватит на обоих, начинаем связку. */
+    private fun link(p: Play, c: CardDef, hand: IntArray): Order? { if (chain == 0 || c.key != "hog" || duty != null || p.y < 16f) return null; val right = p.x > 9f; val cell = { x: Int -> (if (right) x else 17 - x) + .5f }; val rate = 1f / now.rate(time)
+        for ((i, l) in LINKS.withIndex()) { if ((chain shr i) and 1 == 0) continue; val k = hand.indexOfFirst { it >= 0 && book.cards[it].key == l.mate }; if (k < 0) continue; val m = book.cards[hand[k]]
+            if (m.cost > elixir || m.cost + c.cost > elixir + l.gap * rate) continue
+            duty = Duty(c, cell(l.hx), l.hy + .5f, tick + l.gap, tick + l.gap + 2.5f); linked[0]++; why = "связка: «${m.name}», через ${"%.1f".format(java.util.Locale.US, l.gap)} с «${c.name}»"; return Order(k, m, cell(l.x), l.y + .5f, p.v) }
+        return if (chain shr LINKS.size and 1 == 1 && p.y > 16f) Order(p.slot, c, cell(16), 17.5f, p.v) else null }
+    /** Идёт ли связка: true — ход уже решён в [pending] или надо ждать. */ private var pending: Order? = null
+    private fun chained(hand: IntArray): Boolean { pending = null; val q = duty ?: return false; val i = hand.indexOf(q.card.id)
+        if (tick > q.till || tick >= q.at && i < 0) { duty = null; return false }; if (tick < q.at - .08f || elixir < q.card.cost) { why = "связка: жду «${q.card.name}»"; return true }
+        duty = null; linked[1]++; why = "связка: «${q.card.name}» вслед за напарником"; pending = Order(i, q.card, q.x, q.y, 0f); return true }
     fun decide(r: Reading, lag: Float = .5f): Order? {
         val hand = r.hand; if (hand.none { it >= 0 }) { why = "карт в руке не вижу"; return null }
+        if (chained(hand)) return pending
         if (smash != null && trust <= 0f) return strong(smash, r, lag)
         val o = plan(r, lag); if (o != null) { stuck = -1f; return o }
         return if (WATCH) watch(r) else null
@@ -919,7 +954,7 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         val seen = memory.hand(); val known = if (seen.isEmpty()) null else seen; val p = (if (smash != null) advised(smash, d, known, r.elixir) else ai.decide(d, 0, level, known)) ?: run { why = "просчёт советует ждать$hold"; return null }; why = "просчёт: польза ${"%.1f".format(java.util.Locale.US, p.v)}"
         if (hand[p.slot] < 0) { why = "карта ещё не пришла в руку"; return null }
         val c = book.cards[hand[p.slot]]; if (c.cost > r.elixir.let { if (it < 0) elixir.toInt() else it }) { why = "не хватает эликсира на выбранную карту"; return null }
-        return Order(p.slot, c, p.x, p.y, p.v)
+        return link(p, c, hand) ?: Order(p.slot, c, p.x, p.y, p.v)
     }
 
     private val soon = Duel(book)
@@ -973,6 +1008,8 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         m.view(d, 0, d.elixir[0], rival, shown); m.decide(0, 0f); if (!m.any()) return null; var mine: List<Play> = m.ideas(0, hints)
         val at = if (place > 0f) places?.find(d) else null; val pl = places
         if (at != null && pl != null) mine = mine + (0..3).filter { d.affordable(0, it) }.flatMap { i -> pl.best(at, d.deck[0][i], 3).map { q -> Play(i, q[0], q[1], 0f) } }
+        // У самого края реки Всадник не замечает здание по ту сторону центра: обе такие клетки просчёт всегда проверяет сам, даже если модель их не предложила.
+        if (edges) { val i = (0..3).firstOrNull { d.affordable(0, it) && book.cards[d.deck[0][it]].key == "hog" }; if (i != null) mine = mine + listOf(1.5f, 16.5f).filter { x -> mine.none { it.slot == i && abs(it.x - x) < .3f && abs(it.y - 17.5f) < .3f } }.map { Play(i, it, 17.5f, 0f) } }
         val l = ai.plays(d, 0, level, known, mine); if (l.isEmpty()) return null
         // Полная шкала: эликсир уже пропадает, ждать нельзя. Заклинание в пустоту хуже пропавшей капли, поэтому берём войско или здание, а место — привычное для топа.
         val must = brim > 0f && d.elixir[0] >= brim; val raw = if (WHY) l.map { Triple(it.slot, floatArrayOf(it.x, it.y), it.v) } else emptyList()
@@ -986,10 +1023,10 @@ class Brain(private val book: CardBook, net: String?, deck: IntArray, private va
         if (WHY) plan = "поле: " + (6 until d.n).filter { d.hp[it] > 0f }.joinToString(" ") { "%s%s(%.0f,%.0f)%.0f%%".format(if (d.side[it] == 0) "" else "В:", d.u(it).name.take(10), d.x[it], d.y[it], 100 * d.hp[it] / d.u(it).hp) } + "; ходы: " + raw.groupBy { it.first }.values.map { g -> g.maxByOrNull { it.third }!! }.sortedByDescending { it.third }.joinToString(" ") { z -> val c = book.cards[d.deck[0][z.first]].key; "%s(%.0f,%.0f) выгода %.1f вкус %.1f".format(c, z.second[0], z.second[1], z.third, m.taste(0, Play(z.first, z.second[0], z.second[1], 0f))) }
         val p = l.maxByOrNull { it.v }!!
         if (p.after > 0f && p.v > 0f) { waited++; again = tick + p.after; hold = " (летит Бочка: «${book.cards[d.deck[0][p.slot]].name}» через ${"%.1f".format(java.util.Locale.US, p.after)} с)"; return null }
-        if (must) { hold = ""; return if (p.v > 0f || !book.cards[d.deck[0][p.slot]].spell) p else l.filter { !book.cards[d.deck[0][it.slot]].spell }.maxByOrNull { it.v } ?: p }
+        if (must) { hold = ""; return if (p.v > 0f || !book.cards[d.deck[0][p.slot]].spell) around(p, l, d) else l.filter { !book.cards[d.deck[0][it.slot]].spell }.maxByOrNull { it.v } ?: p }
         // Топ в таком положении обычно ходит — порог ниже, обычно ждёт — выше.
         val go = Math.log((m.play / (1f - m.play).coerceAtLeast(1e-3f)).coerceAtLeast(1e-4f).toDouble()).toFloat(); val bar = ai.bar(d, 0) - lean * (go + 2.5f).coerceIn(-shy, 4f)
-        if (p.v > bar) return p
+        if (p.v > bar) return around(p, l, d)
         hold = " (лучше всех «${book.cards[d.deck[0][p.slot]].name}»: ${"%.1f".format(java.util.Locale.US, p.v)} при пороге ${"%.1f".format(java.util.Locale.US, bar)}, желание ${"%.0f".format(java.util.Locale.US, m.play * 100)}%)"; return null }
     /** Для разбора записей: поле просчёта и лучшие ходы, см. [WHY]. */ var plan = ""; var lastPlays: List<Play>? = null
     /** Чем кончился последний отказ от хода: идёт в запись, чтобы потом было видно, почему бот стоял. */ private var hold = ""
